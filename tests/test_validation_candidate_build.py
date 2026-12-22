@@ -2,7 +2,6 @@
 builder."""
 
 import importlib.resources
-import io
 import json
 import tarfile
 from concurrent.futures import ThreadPoolExecutor
@@ -14,7 +13,16 @@ import pytest
 from web_router.routing.data_driven import table as web_router_table
 
 from tests.storage_fakes import MemoryStore
-from tests.validation_fakes import GOLDEN_TABLE, SHIPPED, FakeBaseline, FakeWheels, candidate_folder, ports
+from tests.validation_fakes import (
+    GOLDEN_TABLE,
+    SHIPPED,
+    FakeBaseline,
+    FakePyPI,
+    FakeWheels,
+    candidate_folder,
+    ports,
+    webrouter_sdist,
+)
 from webench.errors import (
     BaselineCannotRead,
     BaselineUnavailable,
@@ -27,7 +35,7 @@ from webench.errors import (
 from webench.hashing import file_sha256, sha256_hex
 from webench.storage import upload_folder
 from webench.validation import candidate_build, wheels
-from webench.validation.candidate_build import DATA_DIR, BuiltCandidate, build_candidate, record_candidate
+from webench.validation.candidate_build import BuiltCandidate, Package, build_candidate, record_candidate
 from webench.validation.pypi import PyPI
 
 
@@ -160,42 +168,20 @@ def test_a_build_that_fails_its_smoke_check_leaves_no_build_to_reuse(tmp_path: P
     assert len(wheels.built) == 1
 
 
-def sdist(version: str) -> bytes:
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
-        for name in ("manifest.json", "tool_table.json"):
-            archive.add(SHIPPED / name, arcname=f"webrouter-{version}/{DATA_DIR.as_posix()}/{name}")
-    return buffer.getvalue()
-
-
-class FakePyPI:
-    """PyPI's JSON API and files, from memory; ``published`` is the sha256 the API gives for the sdist."""
-
-    def __init__(self, body: bytes, published: str | None = None) -> None:
-        self.body, self.published = body, published or sha256_hex(body)
-        self.urls: list[str] = []
-
-    def __call__(self, url: str) -> bytes:
-        self.urls.append(url)
-        if url.endswith("/webrouter/json"):
-            return json.dumps({"info": {"version": "0.18.0"}}).encode()
-        if url.endswith("/json"):
-            sdist = {"packagetype": "sdist", "filename": "webrouter-0.18.0.tar.gz", "url": "https://files/sdist"}
-            return json.dumps({"urls": [{**sdist, "digests": {"sha256": self.published}}]}).encode()
-        return self.body
+W18 = ("webrouter", "0.18.0")
 
 
 def test_a_baseline_sdist_with_the_wrong_sha256_is_refused(tmp_path: Path) -> None:
-    body = sdist("0.18.0")
+    body = webrouter_sdist("0.18.0")
     with pytest.raises(BaselineUnavailable, match="sha256"):
-        PyPI(get=FakePyPI(body, published="00" * 32)).fetch("0.18.0", tmp_path)
-    baseline = PyPI(get=FakePyPI(body)).fetch("0.18.0", tmp_path)
+        PyPI(get=FakePyPI({W18: body}, published="00" * 32)).fetch("0.18.0", tmp_path)
+    baseline = PyPI(get=FakePyPI({W18: body})).fetch("0.18.0", tmp_path)
     assert baseline.release == json.loads((SHIPPED / "manifest.json").read_bytes())["version"]
     assert baseline.sdist_sha256 == sha256_hex(body)
 
 
 def test_pypis_latest_version_is_the_one_its_index_names() -> None:
-    assert PyPI(get=FakePyPI(b"")).latest() == "0.18.0"
+    assert PyPI(get=FakePyPI({})).latest() == "0.18.0"
 
 
 @pytest.mark.parametrize("omitted", ["candidate.json", "tool_table.json"])
@@ -250,7 +236,7 @@ def test_smoke_check_accepts_a_relative_wheel(tmp_path: Path, monkeypatch: pytes
         return "0.1.3+abc123\n"
 
     monkeypatch.setattr(wheels, "_run", run)
-    assert wheels.UvWheels().release_of(wheel) == "0.1.3+abc123"
+    assert wheels.UvWheels().release_of(wheel, "webrouter") == "0.1.3+abc123"
     assert f"webrouter @ {wheel.resolve().as_uri()}" in commands[0]
 
 
@@ -335,7 +321,7 @@ def test_indexed_candidate_download_lives_only_until_its_snapshot(tmp_path: Path
 def test_simultaneous_baseline_fetches_publish_complete_immutable_source(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    index = FakePyPI(sdist("0.18.0"))
+    index = FakePyPI({W18: webrouter_sdist("0.18.0")})
     source = PyPI(get=index)
     both_extracting = Barrier(2)
     extracted: list[Path] = []
@@ -350,31 +336,31 @@ def test_simultaneous_baseline_fetches_publish_complete_immutable_source(
     with ThreadPoolExecutor(2) as pool:
         futures = [pool.submit(source.fetch, "0.18.0", tmp_path) for _ in range(2)]
         a, b = [future.result(timeout=10) for future in futures]
-    assert a.tree == b.tree and index.published in a.tree.parts
+    assert a.tree == b.tree and index.sha256(*W18) in a.tree.parts
     assert a.release == b.release and len(set(extracted)) == 2
     assert all(not path.exists() for path in extracted)
     assert source.fetch("0.18.0", tmp_path) == a
     monkeypatch.setattr(tarfile.TarFile, "extractall", extract)
-    updated = FakePyPI(index.body + b"\0")
+    updated = FakePyPI({W18: index.sdists[W18] + b"\0"})
     other = PyPI(get=updated).fetch("0.18.0", tmp_path)
     assert other.tree != a.tree and other.release == a.release
 
 
 def test_bad_sdist_leaves_no_partial_source(tmp_path: Path) -> None:
-    index = FakePyPI(b"invalid tar")
+    index = FakePyPI({W18: b"invalid tar"})
     with pytest.raises(BaselineUnavailable):
         PyPI(get=index).fetch("0.18.0", tmp_path)
-    assert not any(p.is_file() or p.name == index.published for p in tmp_path.rglob("*"))
+    assert not any(p.is_file() or p.name == index.sha256(*W18) for p in tmp_path.rglob("*"))
 
 
 def test_concurrent_builds_publish_one_smoke_checked_wheel(tmp_path: Path) -> None:
     checking, release = Event(), Event()
 
     class SlowSmoke(FakeWheels):
-        def release_of(self, wheel: Path) -> str:
+        def release_of(self, wheel: Path, package: Package) -> str:
             checking.set()
             assert release.wait(timeout=5)
-            return super().release_of(wheel)
+            return super().release_of(wheel, package)
 
     wheels = SlowSmoke()
     baseline = FakeBaseline().fetch("0.18.0", tmp_path / "baseline")
@@ -420,7 +406,7 @@ def test_wheel_smoke_loads_each_optional_table_the_release_names(loader: str, mo
 
     monkeypatch.setattr(f"web_router.routing.data_driven.{loader}", bad_model)
     with pytest.raises(ValueError, match="unusable table"):
-        exec(wheels.SMOKE, {})  # noqa: S102 (the same constant script run in the isolated wheel)
+        exec(wheels.SMOKES["webrouter"], {})  # noqa: S102 (the same constant script run in the isolated wheel)
 
 
 def test_replay_wheel_smoke_guards_the_candidate_import(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -432,7 +418,7 @@ def test_replay_wheel_smoke_guards_the_candidate_import(tmp_path: Path, monkeypa
 
     monkeypatch.setattr(wheels, "_run", run)
     runner = wheels.UvWheels(replay_env={"PATH": "/usr/bin"})
-    runner.release_of(tmp_path / "candidate.whl")
+    runner.release_of(tmp_path / "candidate.whl", "webrouter")
     [(command, env)] = commands
     assert env == {"PATH": "/usr/bin"}
     script = command[command.index("-c") + 1]

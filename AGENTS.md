@@ -370,10 +370,12 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
 - **The candidate** is exactly one of:
   - `--candidate`: a candidate folder `webench router build` wrote, local or `s3://` (an `s3://` one is read only
     when its upload has an `index.json`). Every file must match `candidate.json`. webench builds the candidate
-    WebRouter itself: the baseline's PyPI sdist (checked against PyPI's sha256), each candidate file over the
-    baseline's file of the same name, `manifest.json` rewritten with the new sha256s and the release
-    `<baseline release>+<candidate id>`, built into a wheel under `--cache` (`.cache/candidates/<id>/`, with
-    `build.json`; the same candidate reuses it), and smoke-checked in a throwaway environment before anything is
+    WebRouter itself: the PyPI sdist that ships the baseline's tables (checked against PyPI's sha256): WebRouter's
+    own up to 0.19, else the `webrouter-data-driven` version the release pins, whose wheel is then installed beside
+    `webrouter[all]==<baseline>`. Each candidate file goes over the baseline's file of the same name, and
+    `manifest.json` is rewritten with the new sha256s and the release `<baseline release>+<candidate id>`. The tree
+    is built into a wheel under `--cache` (`.cache/candidates/<id>/`, with `build.json`; the same candidate reuses
+    it) and smoke-checked in a throwaway environment before anything is
     asked. A file the candidate lacks is kept from the baseline; a file the baseline's manifest doesn't name is
     refused (that WebRouter can't read it). A candidate whose files are the baseline's own is refused unless
     `--allow-identical`, which runs it as an A/A check and says so in `report.json` (`a_a_check`).
@@ -664,8 +666,9 @@ uv run webench validate replay --calls <...> --candidate <folder> --min-tool-agr
   An empty backend order or a router failure that falls back to the static order counts as a plan error.
   The report and the side's log in the attempt directory named by `replay.json.logs` both give the reason.
 - **`replay.json`** (under `runs/validation/replay/`, printed as a summary) names each side's build (requirement,
-  `web_router.__version__`, sha256 over the package's files), then tool agreement, provider-and-tier agreement, plan
-  errors, and both picks for every call that changed or failed to plan. Each side's predictions include its own
+  `web_router.__version__`, sha256 over the package's files, and over `webrouter_data_driven`'s when the tables
+  are there), then tool agreement, provider-and-tier agreement, plan errors, and both picks for every call that
+  changed or failed to plan. Each side's predictions include its own
   successful picks, even when the other side fails. The candidate's `method_table.json` supplies quality and cost for
   measured picks. When it has no search rows, replay uses `provider_table.json` for search. The report averages
   those measurements and counts `unmeasured` picks by name.

@@ -4,7 +4,8 @@ Base and candidate need different WebRouter builds, and webench itself pins a th
 ``uv run --isolated --no-project`` with exactly: its WebRouter build, the pinned SDKs, and this repo's ``src`` on
 the path for the agent package. A released build is installed by its requirement. A candidate is installed from a
 checkout, which must be at the commit the agent config names with nothing uncommitted (the config's hash says which
-code answered), or from the wheel ``candidate_build`` made of a candidate folder over a release.
+code answered), or from the wheel ``candidate_build`` made of a candidate folder over a release: a WebRouter wheel
+alone, or a ``webrouter-data-driven`` wheel beside the baseline WebRouter release that pins it.
 """
 
 import subprocess
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from webench.errors import CandidateBuildFailed, CandidateCheckoutMismatch
 from webench.models import AgentConfig, Record
-from webench.validation.candidate_build import BUILT
+from webench.validation.candidate_build import BUILT, TABLES_PACKAGE
 
 WORKER_MODULE = "webench.agent.worker"
 GIT_BUILD = "git:"  # an agent config's ``webrouter`` for a build from a checkout: "git:<commit>"
@@ -25,6 +26,7 @@ class CandidateInstall(Record):
 
     checkout: Path | None = None
     wheel: Path | None = None
+    beside: str | None = None  # for a webrouter-data-driven wheel: the released WebRouter it installs beside
 
 
 def _git(checkout: Path, *args: str) -> str:
@@ -67,25 +69,25 @@ def check_candidate_checkout(config: AgentConfig, checkout: Path | None) -> None
         _checked(config.name, config.web_tool().webrouter, checkout)
 
 
-def build_args(name: str, webrouter: str, *, checkout: Path | None = None, wheel: Path | None = None) -> list[str]:
+def build_args(name: str, webrouter: str, *, install: CandidateInstall | None = None) -> list[str]:
     """``uv run``'s arguments that install one WebRouter build: a ``git:`` build from its checkout, a ``built:`` one
-    from its wheel, a release by its requirement. ``name`` is what an error calls the build's user."""
+    from its wheel (beside the release it names, for a webrouter-data-driven wheel), a release by its requirement.
+    ``name`` is what an error calls the build's user."""
+    install = install or CandidateInstall()
+    checkout, wheel = install.checkout, install.wheel
     if webrouter.startswith(GIT_BUILD):
         return ["--with-editable", f"{_checked(name, webrouter, checkout)}{CHECKOUT_EXTRAS}"]
     if webrouter.startswith(BUILT):
         if wheel is None or not wheel.is_file():
             raise CandidateBuildFailed(f"{name} is the built WebRouter {webrouter}; its wheel isn't there")
+        if install.beside is not None:
+            return ["--with", install.beside, "--with", f"{TABLES_PACKAGE} @ {wheel.resolve().as_uri()}"]
         return ["--with", f"webrouter{CHECKOUT_EXTRAS} @ {wheel.resolve().as_uri()}"]
     return ["--with", webrouter]
 
 
 def worker_command(
-    config: AgentConfig,
-    *,
-    requirements: Sequence[str],
-    concurrency: int,
-    checkout: Path | None = None,
-    wheel: Path | None = None,
+    config: AgentConfig, *, requirements: Sequence[str], concurrency: int, install: CandidateInstall | None = None
 ) -> list[str]:
     """The command for ``config``'s worker, answering ``concurrency`` questions at once: as many as the parent keeps
     out to it, so neither waits on the other. CandidateCheckoutMismatch when a ``git:`` build has no checkout at that
@@ -96,7 +98,7 @@ def worker_command(
     if config.arm == "webrouter":
         tool = config.web_tool()
         router = ["--router", tool.router]
-        build = build_args(config.name, tool.webrouter, checkout=checkout, wheel=wheel)
+        build = build_args(config.name, tool.webrouter, install=install)
     packages = [part for requirement in requirements for part in ("--with", requirement)]
     worker = [*("python", "-m", WORKER_MODULE), *router, *("--concurrency", str(concurrency))]
     return ["uv", "run", "--no-project", "--isolated", *build, *packages, *worker]
