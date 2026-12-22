@@ -21,6 +21,16 @@ ToolName = Literal["search", "extract", "answer", "research", "browse"]
 Prefer = Literal["cheap", "fast", "accurate"]
 """What a call may prefer: the cheapest, the fastest or the most accurate backend first."""
 
+OptimizeFor = Literal["balanced", "cost", "speed", "quality"]
+"""What the router is built to put first: the name and values to use in new code, each a :data:`Prefer` or none."""
+
+PREFER_OF: dict[OptimizeFor, Prefer | None] = {
+    "balanced": None,
+    "cost": "cheap",
+    "speed": "fast",
+    "quality": "accurate",
+}
+
 WIRE_SCHEMA = 1
 """The wire format's major version this router speaks."""
 

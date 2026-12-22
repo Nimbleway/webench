@@ -53,6 +53,7 @@ from webrouter_data_driven.constants import (
     DATA_DRIVEN_ROUTER_NAME,
     DATA_DRIVEN_TIERED,
     MSG_DATA_DRIVEN_BROWSE,
+    MSG_OPTIMIZE_FOR,
     MSG_PREFER,
 )
 from webrouter_data_driven.errors import RouterConfigError
@@ -61,7 +62,16 @@ from webrouter_data_driven.methods import MethodRow, MethodTable, shipped_method
 from webrouter_data_driven.providers import ProviderTable, shipped_providers
 from webrouter_data_driven.stage2 import Stage2, shipped_stage2
 from webrouter_data_driven.table import Row, ToolTable, shipped_table
-from webrouter_data_driven.wire import WIRE_SCHEMA, Decision, Prefer, Request, ToolName, request_from_wire
+from webrouter_data_driven.wire import (
+    PREFER_OF,
+    WIRE_SCHEMA,
+    Decision,
+    OptimizeFor,
+    Prefer,
+    Request,
+    ToolName,
+    request_from_wire,
+)
 
 
 def checked_prefer(prefer: object) -> Prefer | None:
@@ -76,6 +86,19 @@ def checked_prefer(prefer: object) -> Prefer | None:
     raise RouterConfigError(MSG_PREFER.format(known=", ".join(map(repr, known)), got=prefer))
 
 
+def preference(prefer: object, optimize_for: object) -> Prefer | None:
+    """The preference to rank by, from either name: ``optimize_for`` wins, and ``balanced`` is none.
+
+    Raises:
+        RouterConfigError: for an unknown value of the one that counts.
+    """
+    if optimize_for is None:
+        return checked_prefer(prefer)
+    if isinstance(optimize_for, str) and optimize_for in PREFER_OF:
+        return PREFER_OF[optimize_for]
+    raise RouterConfigError(MSG_OPTIMIZE_FOR.format(known=", ".join(map(repr, PREFER_OF)), got=optimize_for))
+
+
 def _first(tool: ToolName, tools: list[ToolName]) -> list[ToolName]:
     return [tool, *(other for other in tools if other != tool)]
 
@@ -85,21 +108,24 @@ class DataDrivenRouter:
 
     router_name = DATA_DRIVEN_ROUTER_NAME
 
-    def __init__(self, *, browse: bool = False, prefer: Prefer | None = None) -> None:
+    def __init__(
+        self, *, browse: bool = False, prefer: Prefer | None = None, optimize_for: OptimizeFor | None = None
+    ) -> None:
         """
         Args:
             browse: Whether ``browse`` may be ranked; without it, the row's next method is.
-            prefer: How measured backends are ordered: ``cheap``, ``fast`` or ``accurate``. Unset, a request's own
-                ``prefer`` is used; with neither, the best quality for its cost goes first, or under a budget the
-                best quality that fits it.
+            prefer: The older name of ``optimize_for``: ``cheap``, ``fast`` or ``accurate``.
+            optimize_for: How measured backends are ordered: ``cost``, ``speed``, ``quality`` or ``balanced``. It wins
+                over ``prefer``. Unset or ``balanced``, a request's own ``prefer`` is used; with neither, the best
+                quality for its cost goes first, or under a budget the best quality that fits it.
 
         Raises:
-            RouterConfigError: for a ``browse`` that is not a bool, or an unknown ``prefer``.
+            RouterConfigError: for a ``browse`` that is not a bool, or an unknown goal or preference.
             ReleaseError: for a shipped release this version cannot read.
         """
         if not isinstance(browse, bool):
             raise RouterConfigError(MSG_DATA_DRIVEN_BROWSE.format(got=browse))
-        self.browse, self.prefer = browse, checked_prefer(prefer)
+        self.browse, self.prefer = browse, preference(prefer, optimize_for)
         self.table: ToolTable = shipped_table()
         self.providers: ProviderTable = shipped_providers()
         self.methods: MethodTable = shipped_methods()

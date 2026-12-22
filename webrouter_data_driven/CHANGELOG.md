@@ -2,6 +2,13 @@
 
 Each version is the data release the package ships.
 
+## [Unreleased]
+
+### Added
+
+- `optimize_for` (`balanced`, `cost`, `speed`, `quality`): the router's goal, beside the older `prefer`, which keeps
+  working. Given both, `optimize_for` wins.
+
 ## [0.2.0]
 
 ### Added

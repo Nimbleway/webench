@@ -127,4 +127,5 @@ MSG_DATA_DRIVEN_TABLE_DEPTH = "it needs one table per key length"
 MSG_DATA_DRIVEN_ROW_WIDTH = "a row needs one count per method and their total"
 MSG_DATA_DRIVEN_ROOT = "it has no row for every request"
 
+MSG_OPTIMIZE_FOR = "optimize_for takes {known} or None; got {got!r}."
 MSG_PREFER = "prefer takes {known} or None; got {got!r}."

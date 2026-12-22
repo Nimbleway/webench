@@ -12,13 +12,14 @@ pip install webrouter webrouter-data-driven
 ```python
 from web_router import WebRouter
 
-with WebRouter(router="data-driven", router_config={"prefer": "cheap"}) as router:
+with WebRouter(router="data-driven", router_config={"optimize_for": "cost"}) as router:
     print(router.plan("compare EV battery chemistries in depth"))
 ```
 
 webrouter finds the router through the `webrouter.routers` entry point `data-driven` and builds it as
-`DataDrivenRouter(**router_config)`. The config takes `prefer` (`"cheap"`, `"fast"`, `"accurate"` or none) and
-`browse` (whether a request that needs a browser goes to `browse`).
+`DataDrivenRouter(**router_config)`. The config takes `optimize_for` (`"balanced"`, `"cost"`,
+`"speed"` or `"quality"`) and `browse` (whether a request that needs a browser goes to `browse`). The older
+`prefer` (`"cheap"`, `"fast"`, `"accurate"` or none) still works; given both, `optimize_for` wins.
 
 ## What it answers
 
