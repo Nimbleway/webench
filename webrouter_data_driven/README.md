@@ -19,7 +19,9 @@ with WebRouter(router="data-driven", router_config={"optimize_for": "cost"}) as 
 webrouter finds the router through the `webrouter.routers` entry point `data-driven` and builds it as
 `DataDrivenRouter(**router_config)`. The config takes `optimize_for` (`"balanced"`, `"cost"`,
 `"speed"` or `"quality"`) and `browse` (whether a request that needs a browser goes to `browse`). The older
-`prefer` (`"cheap"`, `"fast"`, `"accurate"` or none) still works; given both, `optimize_for` wins.
+`prefer` (`"cheap"`, `"fast"`, `"accurate"` or none) still works; given both, `optimize_for` wins. Release 0.2.0 takes
+only `prefer`: `optimize_for` needs a later one. A request that carries its own `optimize_for` is ordered by that
+instead of the router's.
 
 ## What it answers
 
@@ -45,7 +47,8 @@ and a test keeps the two equal. A new release is cut in three steps:
    A candidate that `webench release run` built and validated is imported instead with
    `make import-candidate CANDIDATE=<run folder>/candidate [VERSION=0.3.0]`. webench trained it with this
    package's features, so there is no training code to replay: the golden file is rebuilt from the new files. The
-   version defaults to the next patch above the shipped release, and the `CHANGELOG.md` section is written too.
+   version defaults to the next patch above the shipped release, and the `CHANGELOG.md` section is written too, with
+   what was under `[Unreleased]`.
 2. Add a `CHANGELOG.md` section for the version, open a pull request and merge it.
 3. Tag the merge commit `ddrm-v0.3.0` and push the tag. The release workflow
    (`.github/workflows/ddrm-release.yml`) checks the package and publishes it to PyPI. webrouter then moves

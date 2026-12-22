@@ -2,8 +2,9 @@
 
 web-router hands a router plugin's ``route()`` the JSON object its ``remote`` router posts to a router service, and
 reads the answer as a service's. This module holds the little of that format the router reads: the prompt, the
-candidates (``tool``, ``provider``, ``mode``, ``measured``, ``id``), the URLs, the budget, the pinned tool and the
-preference. Fields it does not read are ignored, as the format asks, so a later web-router can add some.
+candidates (``tool``, ``provider``, ``mode``, ``measured``, ``id``), the URLs, the budget, the pinned tool, the
+preference and the call's own goal. Fields it does not read are ignored, as the format asks, so a later web-router
+can add some.
 """
 
 from __future__ import annotations
@@ -11,7 +12,8 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields
-from typing import Any, Literal, cast, get_args
+from types import MappingProxyType
+from typing import Any, Final, Literal, cast, get_args
 
 from webrouter_data_driven.errors import WireError
 
@@ -24,12 +26,9 @@ Prefer = Literal["cheap", "fast", "accurate"]
 OptimizeFor = Literal["balanced", "cost", "speed", "quality"]
 """What the router is built to put first: the name and values to use in new code, each a :data:`Prefer` or none."""
 
-PREFER_OF: dict[OptimizeFor, Prefer | None] = {
-    "balanced": None,
-    "cost": "cheap",
-    "speed": "fast",
-    "quality": "accurate",
-}
+PREFER_OF: Final[Mapping[OptimizeFor, Prefer | None]] = MappingProxyType(
+    {"balanced": None, "cost": "cheap", "speed": "fast", "quality": "accurate"}
+)
 
 WIRE_SCHEMA = 1
 """The wire format's major version this router speaks."""
@@ -72,6 +71,8 @@ class Request:
     budget: Budget | None = None
     pinned_tool: ToolName | None = None
     prefer: Prefer | None = None
+    optimize_for: OptimizeFor | None = None
+    """The goal set on this one call, which wins over the router's own."""
 
 
 @dataclass(frozen=True)
@@ -141,7 +142,7 @@ def request_from_wire(data: Mapping[str, Any]) -> Request:
         raise WireError(MSG_WIRE_SCHEMA.format(got=schema, want=WIRE_SCHEMA))
     try:
         candidates: Sequence[Mapping[str, Any]] = data["candidates"]
-        prefer = data.get("prefer")
+        prefer, goal = data.get("prefer"), data.get("optimize_for")
         return Request(
             prompt=str(data["prompt"]),
             candidates=tuple(_candidate(candidate) for candidate in candidates),
@@ -149,6 +150,7 @@ def request_from_wire(data: Mapping[str, Any]) -> Request:
             budget=_budget(data.get("budget")),
             pinned_tool=_pinned(data.get("pinned_tool")),
             prefer=prefer if prefer in get_args(Prefer) else None,  # a later version's preference: no opinion on it
+            optimize_for=goal if goal in get_args(OptimizeFor) else None,  # the same for a later version's goal
         )
     except (KeyError, TypeError) as exc:
         raise WireError(MSG_WIRE_SHAPE.format(why=f"{type(exc).__name__} {exc}")) from exc

@@ -18,10 +18,10 @@ The method that runs then has its backends ranked from what a benchmark measured
 (:mod:`.methods`), with the tier as the call's ``effort`` or a vendor mode. A release with no search rows there
 ranks search from its provider table (:mod:`.providers`). :mod:`.lines` orders them: with no budget, the best
 quality for its cost (the cheapest tier as good as the best within the measures' confidence intervals); under a
-budget, the best quality that fits the budget left. ``prefer`` walks the cost or speed line instead. Every other
-backend runs after, in ``auto``'s order. web-router builds it from the ``webrouter.routers`` entry point when a call
-names ``router="data-driven"``, and speaks to it in the router wire format (:mod:`.wire`); it declares
-``route_tools=[]``, so only web-router's ``plan()`` and ``run()`` ask it.
+budget, the best quality that fits the budget left. ``optimize_for`` (or the older ``prefer``) walks the cost or
+speed line instead. Every other backend runs after, in ``auto``'s order. web-router builds it from the
+``webrouter.routers`` entry point when a call names ``router="data-driven"``, and speaks to it in the router wire
+format (:mod:`.wire`); it declares ``route_tools=[]``, so only web-router's ``plan()`` and ``run()`` ask it.
 
 ``browse`` is ranked only by a router built with ``browse=True``: a browser agent is slow and billed, so a caller
 opts in. ``answer`` is not a method the table was trained on, so it is never picked.
@@ -95,7 +95,7 @@ def preference(prefer: object, optimize_for: object) -> Prefer | None:
     if optimize_for is None:
         return checked_prefer(prefer)
     if isinstance(optimize_for, str) and optimize_for in PREFER_OF:
-        return PREFER_OF[optimize_for]
+        return PREFER_OF[cast("OptimizeFor", optimize_for)]
     raise RouterConfigError(MSG_OPTIMIZE_FOR.format(known=", ".join(map(repr, PREFER_OF)), got=optimize_for))
 
 
@@ -117,7 +117,8 @@ class DataDrivenRouter:
             prefer: The older name of ``optimize_for``: ``cheap``, ``fast`` or ``accurate``.
             optimize_for: How measured backends are ordered: ``cost``, ``speed``, ``quality`` or ``balanced``. It wins
                 over ``prefer``. Unset or ``balanced``, a request's own ``prefer`` is used; with neither, the best
-                quality for its cost goes first, or under a budget the best quality that fits it.
+                quality for its cost goes first, or under a budget the best quality that fits it. A request that
+                carries its own ``optimize_for`` is ordered by that instead.
 
         Raises:
             RouterConfigError: for a ``browse`` that is not a bool, or an unknown goal or preference.
@@ -166,7 +167,7 @@ class DataDrivenRouter:
         row = self.table.row(req.prompt)
         tools, reason = self._chosen(row, req)
         share = row.counts.get(tools[0], 0) / sum(row.counts.values())
-        prefer = self.prefer or req.prefer
+        prefer = PREFER_OF[req.optimize_for] if req.optimize_for else self.prefer or req.prefer
         runs = req.pinned_tool or next((t for t in tools if any(c.tool == t for c in req.candidates)), None)
         if runs == "search" and req.pinned_tool is None and tools[0] != runs:  # the first method has no backend
             reason = DATA_DRIVEN_REASON_NO_BACKEND.format(reason=reason, tool=tools[0])

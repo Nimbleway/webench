@@ -25,3 +25,16 @@ def test_the_goal_wins_over_the_older_name() -> None:
 def test_an_unknown_goal_names_the_four(goal: Any) -> None:
     with pytest.raises(RouterConfigError, match="'balanced', 'cost', 'speed', 'quality'"):
         DataDrivenRouter(optimize_for=goal)
+
+
+@pytest.mark.parametrize(("asked", "ranked_by"), [("speed", "fast"), ("balanced", None), ("a-later-goal", "cheap")])
+def test_the_goal_of_a_call_wins_over_the_routers(asked: str, ranked_by: str | None) -> None:
+    shown = ("search:exa", "search:parallel:parallel-turbo+fast", "search:perplexity:fast")
+    parts = [name.split(":", 2) for name in shown]
+    candidates = [
+        {"tool": tool, "provider": provider, "mode": mode[0] if mode else None} for tool, provider, *mode in parts
+    ]
+    request = {"schema": 1, "prompt": "who won", "candidates": candidates, "optimize_for": asked}
+    expected = DataDrivenRouter(prefer=ranked_by).route({**request, "optimize_for": None})  # type: ignore[arg-type]
+    assert expected.get("attempts")
+    assert DataDrivenRouter(optimize_for="cost").route(request) == expected
