@@ -5,7 +5,6 @@ Built the same way by the dry run and the real one, before anything is asked or 
 unknown model, a wrong candidate or a candidate WebRouter that doesn't build stops both before any money is spent.
 """
 
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
@@ -20,7 +19,14 @@ from webench.release import RELEASE_FILE, StageCaps, read_validation_release
 from webench.scoring.policy import EvidencePolicy
 from webench.storage.results import check_results_destination
 from webench.store import RunFolder, folder_name
-from webench.validation.candidate_build import TABLES_PACKAGE, Baseline, BuildPorts, BuiltCandidate, build_candidate
+from webench.validation.candidate_build import (
+    RELEASE_VERSION,
+    TABLES_PACKAGE,
+    Baseline,
+    BuildPorts,
+    BuiltCandidate,
+    build_candidate,
+)
 from webench.validation.config import AgentSettings, SideBuild, agent_configs, load_agent_settings, webrouter_models
 from webench.validation.environments import GIT_BUILD, CandidateInstall, check_candidate_checkout, checkout_commit
 from webench.validation.manifest import check_validation_folder
@@ -33,7 +39,6 @@ RUNS = Path("runs") / "validation"  # under runs/, which is gitignored
 BASELINES = "webrouter"  # the baselines' folder under the cache
 COMMIT_CHARS = 12  # of the candidate's commit in its agent config
 RELEASED = "webrouter[all]=={version}"  # the base side's requirement
-_VERSION = re.compile(r"^[0-9][0-9A-Za-z.+!-]*$")
 
 
 class CandidateInputs(Record):
@@ -114,7 +119,7 @@ def check_inputs(request: CandidateInputs) -> None:
         raise CandidateSourceAmbiguous("--candidate names its own release; leave out --candidate-release")
     if request.candidate is None and request.allow_identical:
         raise CandidateSourceAmbiguous("--allow-identical is for a --candidate folder")
-    if request.baseline is not None and not _VERSION.match(request.baseline):
+    if request.baseline is not None and not RELEASE_VERSION.fullmatch(request.baseline):
         raise BaseNotPinned(f"--baseline {request.baseline!r} isn't one release: name a version, as 0.18.0")
 
 

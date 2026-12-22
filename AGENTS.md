@@ -372,9 +372,10 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
     when its upload has an `index.json`). Every file must match `candidate.json`. webench builds the candidate
     WebRouter itself: the PyPI sdist that ships the baseline's tables (checked against PyPI's sha256): WebRouter's
     own up to 0.19, else the `webrouter-data-driven` version the release pins, whose wheel is then installed beside
-    `webrouter[all]==<baseline>`. Each candidate file goes over the baseline's file of the same name,
-    `manifest.json` is rewritten with the new sha256s and the release `<baseline release>+<candidate id>`, built into a wheel under `--cache` (`.cache/candidates/<id>/`, with
-    `build.json`; the same candidate reuses it), and smoke-checked in a throwaway environment before anything is
+    `webrouter[all]==<baseline>`. Each candidate file goes over the baseline's file of the same name, and
+    `manifest.json` is rewritten with the new sha256s and the release `<baseline release>+<candidate id>`. The tree
+    is built into a wheel under `--cache` (`.cache/candidates/<id>/`, with `build.json`; the same candidate reuses
+    it) and smoke-checked in a throwaway environment before anything is
     asked. A file the candidate lacks is kept from the baseline; a file the baseline's manifest doesn't name is
     refused (that WebRouter can't read it). A candidate whose files are the baseline's own is refused unless
     `--allow-identical`, which runs it as an A/A check and says so in `report.json` (`a_a_check`).

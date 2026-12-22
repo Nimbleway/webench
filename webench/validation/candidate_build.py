@@ -21,6 +21,7 @@ than the files copied in alone.
 
 import fcntl
 import json
+import re
 import shutil
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -51,6 +52,7 @@ TABLES_PACKAGE: Final[Package] = "webrouter-data-driven"  # the package that shi
 TABLES_DATA_DIR = Path("src", "webrouter_data_driven", "data")
 DATA_DIRS = MappingProxyType({WEBROUTER_PACKAGE: DATA_DIR, TABLES_PACKAGE: TABLES_DATA_DIR})
 MANIFEST = "manifest.json"
+RELEASE_VERSION = re.compile(r"[0-9][0-9A-Za-z.+!-]*")  # one released version, as 0.18.0
 BUILD_FILE = "build.json"
 CANDIDATE_ID_CHARS = 12
 BUILT = "built:"  # an agent config's ``webrouter`` for a candidate built here: "built:<baseline>+<candidate id>"

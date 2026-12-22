@@ -24,12 +24,18 @@ from typing import Any
 from webench.errors import BaselineUnavailable
 from webench.hashing import sha256_hex
 from webench.models import Record
-from webench.validation.candidate_build import DATA_DIR, MANIFEST, TABLES_PACKAGE, WEBROUTER_PACKAGE, Baseline
+from webench.validation.candidate_build import (
+    DATA_DIR,
+    MANIFEST,
+    RELEASE_VERSION,
+    TABLES_PACKAGE,
+    WEBROUTER_PACKAGE,
+    Baseline,
+)
 
 _PIN = re.compile(
     r"\s*webrouter[-_.]data[-_.]driven(?![-_.A-Za-z0-9])\s*(\[[^\]]*\])?\s*(?P<spec>[^;]*)(;.*)?", re.IGNORECASE
 )
-_VERSION = re.compile(r"[0-9A-Za-z][0-9A-Za-z.!+_-]*")
 INDEX = "https://pypi.org/pypi"
 TIMEOUT_S = 60
 
@@ -65,7 +71,7 @@ def tables_pin(tree: Path, version: str) -> str | None:
         if (match := _PIN.fullmatch(str(requirement))) is None:
             continue
         spec = match["spec"].strip()
-        if not spec.startswith("==") or not _VERSION.fullmatch(pinned := spec[2:].strip()):
+        if not spec.startswith("==") or not RELEASE_VERSION.fullmatch(pinned := spec[2:].strip()):
             raise BaselineUnavailable(
                 f"{WEBROUTER_PACKAGE} {version} doesn't pin {TABLES_PACKAGE} to one version: {spec!r}"
             )
@@ -76,11 +82,8 @@ def tables_pin(tree: Path, version: str) -> str | None:
 class PyPI:
     """``candidate_build.BaselineSource`` over PyPI's JSON API; ``get`` fetches a URL's bytes."""
 
-    def __init__(
-        self, index: str = INDEX, package: str = WEBROUTER_PACKAGE, get: Callable[[str], bytes] = _get
-    ) -> None:
+    def __init__(self, index: str = INDEX, get: Callable[[str], bytes] = _get) -> None:
         self.index = index
-        self.package = package
         self.get = get
 
     def _json(self, url: str) -> dict[str, Any]:
@@ -91,7 +94,7 @@ class PyPI:
         return data
 
     def latest(self) -> str:
-        return str(self._json(f"{self.index}/{self.package}/json")["info"]["version"])
+        return str(self._json(f"{self.index}/{WEBROUTER_PACKAGE}/json")["info"]["version"])
 
     def _sdist(self, package: str, version: str) -> dict[str, Any]:
         files = self._json(f"{self.index}/{package}/{version}/json")["urls"]
@@ -132,7 +135,7 @@ class PyPI:
         return UnpackedSdist(sha256=sha256, tree=tree)
 
     def fetch(self, version: str, cache: Path) -> Baseline:
-        own = self._source(self.package, version, cache / version)
+        own = self._source(WEBROUTER_PACKAGE, version, cache / version)
         if (own.tree / DATA_DIR / MANIFEST).is_file():
             return Baseline(
                 version=version,
@@ -143,8 +146,8 @@ class PyPI:
             )
         if (pinned := tables_pin(own.tree, version)) is None:
             raise BaselineUnavailable(
-                f"{self.package} {version} ships no {(DATA_DIR / MANIFEST).as_posix()} and pins no {TABLES_PACKAGE}: "
-                "no data-driven tables to build from"
+                f"{WEBROUTER_PACKAGE} {version} ships no {(DATA_DIR / MANIFEST).as_posix()} and pins no "
+                f"{TABLES_PACKAGE}: no data-driven tables to build from"
             )
         tables = self._source(TABLES_PACKAGE, pinned, cache / TABLES_PACKAGE / pinned)
         return Baseline(
