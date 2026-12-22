@@ -5,13 +5,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from webrouter_data_driven.constants import DATA_DRIVEN_TIERED
 from webrouter_data_driven.stage2 import Stage2
 from webrouter_data_driven.stage2_features import featurize_stage2
 from webrouter_data_driven.table import ToolTable
 
 UNREACHABLE = frozenset({"answer_type=none"})
 """Model weights for a value web-router's features never compute: training rows with no answer type."""
-METHODS = frozenset({"search", "research", "extract", "browse"})
+METHODS = frozenset(DATA_DRIVEN_TIERED)
 
 
 def uncovered(rows: list[list[Any]], table: ToolTable, stage2: Stage2 | None) -> list[str]:

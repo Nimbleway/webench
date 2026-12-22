@@ -83,9 +83,15 @@ def checked_table(version: str, data: Mapping[str, Any]) -> ToolTable:
     if not isinstance(data, Mapping) or any(key not in data for key in ("features", "labels", "min_count", "tables")):
         raise ReleaseError(MSG_DATA_DRIVEN_TABLE.format(why=MSG_DATA_DRIVEN_SHAPE))
     features, labels, tables, min_count = data["features"], data["labels"], data["tables"], data["min_count"]
-    shaped = isinstance(features, list) and isinstance(labels, list) and isinstance(tables, list)
-    if not shaped or not all(
-        isinstance(table, dict) and all(isinstance(row, list) for row in table.values()) for table in tables
+    lists = isinstance(features, list) and isinstance(labels, list) and isinstance(tables, list)
+    if (
+        not lists
+        or not all(isinstance(name, str) for name in [*features, *labels])
+        or not all(
+            isinstance(table, Mapping)
+            and all(isinstance(row, list) and all(type(cell) is int for cell in row) for row in table.values())
+            for table in tables
+        )
     ):
         raise ReleaseError(MSG_DATA_DRIVEN_TABLE.format(why=MSG_DATA_DRIVEN_SHAPE))
     rows = [row for table in tables for row in table.values()]

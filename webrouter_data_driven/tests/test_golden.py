@@ -41,6 +41,17 @@ def test_the_golden_file_covers_every_table_row_label_model_value_and_method() -
     assert not uncovered(_golden(), shipped_table(), shipped_stage2())
 
 
+def test_a_golden_row_routed_to_a_method_no_release_has_is_a_coverage_gap() -> None:
+    rows = _golden()
+    rows[0] = [*rows[0][:5], "answer"]
+    assert any("methods outside" in gap for gap in uncovered(rows, shipped_table(), shipped_stage2()))
+
+
+def test_a_method_no_golden_row_reaches_is_a_coverage_gap() -> None:
+    rows = [row for row in _golden() if row[5] != "browse"]
+    assert any("methods ['browse']" in gap for gap in uncovered(rows, shipped_table(), shipped_stage2()))
+
+
 def test_the_golden_file_was_built_from_the_current_request_list() -> None:
     assert [prompt for prompt, *_ in _golden()] == prompts(), "run make data-driven-router after changing the list"
 

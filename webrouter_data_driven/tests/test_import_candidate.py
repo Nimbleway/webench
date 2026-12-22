@@ -160,13 +160,17 @@ def test_a_candidate_json_whose_files_is_not_an_object_is_refused(release: Relea
     assert release.snapshot() == before
 
 
-@pytest.mark.parametrize("broken", ["no trained_at", "a table that is a list"])
+@pytest.mark.parametrize("broken", ["no trained_at", "a table that is a list", "a label that is a list", "a text cell"])
 def test_a_malformed_tool_table_is_refused_saying_why(release: Release, tmp_path: Path, broken: str) -> None:
     table = json.loads(retrained_table())
     if broken == "no trained_at":
         del table["trained_at"]
-    else:
+    elif broken == "a table that is a list":
         table["tables"][-1] = list(table["tables"][-1])
+    elif broken == "a label that is a list":
+        table["labels"][0] = [table["labels"][0]]
+    else:
+        table["tables"][0][""][0] = "1"
     folder = write_candidate(tmp_path / "candidate", {"tool_table.json": json.dumps(table).encode()})
     before = release.snapshot()
     with pytest.raises(ValueError, match="tool table"):

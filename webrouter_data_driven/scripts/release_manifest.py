@@ -17,6 +17,7 @@ from scripts.release_files import matches, sha256
 from scripts.release_providers import provider_table
 from webrouter_data_driven.constants import DATA_DRIVEN_MANIFEST_FILE, DATA_DRIVEN_ROUTER_NAME, DATA_DRIVEN_SCHEMA
 from webrouter_data_driven.providers import checked_points
+from webrouter_data_driven.table import checked_table
 
 TABLE_FILE = "tool_table.json"
 PROVIDER_FILE = "provider_table.json"
@@ -69,7 +70,7 @@ def shipped(folder: Path) -> dict[str, Any]:
 def tool_entry(table: bytes) -> dict[str, Any]:
     """The manifest's entry for a delivered tool table: its checksum, request count and training sources."""
     data = json.loads(table)
-    requests = data["tables"][0][""][-1]
+    requests = checked_table("", data).tables[0][""][-1]
     provenance = {name: data.get(name) for name in ("version", "trained_at", "sources")}
     sources = provenance["sources"]
     if None in provenance.values() or not isinstance(sources, list) or not all(isinstance(s, dict) for s in sources):
