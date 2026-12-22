@@ -8,9 +8,10 @@ preference. Fields it does not read are ignored, as the format asks, so a later 
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields
-from typing import Any, Literal, get_args
+from typing import Any, Literal, cast, get_args
 
 from webrouter_data_driven.errors import WireError
 
@@ -27,6 +28,7 @@ WIRE_SCHEMA_KEY = "schema"
 
 MSG_WIRE_SCHEMA = "the request has wire schema {got!r}; this router reads schema {want}"
 MSG_WIRE_SHAPE = "the request is not a schema-1 router request: {why}"
+MSG_WIRE_FIELD = "{name} is {got!r}, not {want}"
 
 
 @dataclass(frozen=True)
@@ -80,23 +82,49 @@ class Decision:
         return {WIRE_SCHEMA_KEY: WIRE_SCHEMA, **body}
 
 
+def _bad_field(name: str, got: object, want: str) -> WireError:
+    return WireError(MSG_WIRE_SHAPE.format(why=MSG_WIRE_FIELD.format(name=name, got=got, want=want)))
+
+
 def _candidate(data: Mapping[str, Any]) -> Candidate:
     tool, provider, mode = data["tool"], data["provider"], data.get("mode")
     default = f"{tool}:{provider}" + (f":{mode}" if mode else "")
-    return Candidate(tool, provider, mode, data.get("measured", True), data.get("id") or default)
+    measured = data.get("measured", True)
+    if not isinstance(measured, bool):
+        raise _bad_field("measured", measured, "a boolean")
+    return Candidate(tool, provider, mode, measured, data.get("id") or default)
 
 
 def _budget(data: Mapping[str, Any] | None) -> Budget | None:
     if data is None:
         return None
-    return Budget(data.get("max_cost_usd"), data.get("time_limit_s"))
+    if not isinstance(data, Mapping):
+        raise _bad_field("budget", data, "an object")
+    return Budget(_limit(data, "max_cost_usd"), _limit(data, "time_limit_s"))
+
+
+def _limit(data: Mapping[str, Any], name: str) -> float | None:
+    """The budget's ``name``: unset, or a finite number (a bool is an ``int`` to Python, and no limit)."""
+    value = data.get(name)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        raise _bad_field(f"budget.{name}", value, "a finite number")
+    return value
+
+
+def _pinned(tool: Any) -> ToolName | None:
+    if tool is not None and tool not in get_args(ToolName):
+        raise _bad_field("pinned_tool", tool, f"one of {', '.join(get_args(ToolName))}")
+    return cast("ToolName | None", tool)
 
 
 def request_from_wire(data: Mapping[str, Any]) -> Request:
     """The :class:`Request` a schema-1 wire object carries; fields this router does not read are ignored.
 
     Raises:
-        WireError: for another schema, or an object missing what every request carries.
+        WireError: for another schema, an object missing what every request carries, or a budget, pinned tool or
+            ``measured`` flag of the wrong type.
     """
     schema = data.get(WIRE_SCHEMA_KEY) if isinstance(data, Mapping) else None
     if schema != WIRE_SCHEMA or isinstance(schema, bool):
@@ -109,7 +137,7 @@ def request_from_wire(data: Mapping[str, Any]) -> Request:
             candidates=tuple(_candidate(candidate) for candidate in candidates),
             urls=tuple(data.get("urls") or ()),
             budget=_budget(data.get("budget")),
-            pinned_tool=data.get("pinned_tool"),
+            pinned_tool=_pinned(data.get("pinned_tool")),
             prefer=prefer if prefer in get_args(Prefer) else None,  # a later version's preference: no opinion on it
         )
     except (KeyError, TypeError) as exc:

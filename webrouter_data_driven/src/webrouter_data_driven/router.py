@@ -196,7 +196,7 @@ class DataDrivenRouter:
         measured at that same ``effort``."""
         top = rows[0]
         if top.method in DATA_DRIVEN_MODE_TIERED:
-            ids = {(c.tool, c.provider, c.mode): c.id for c in req.candidates}
+            ids = {(c.tool, c.provider, c.mode): c.id for c in req.candidates if c.measured}
             attempts = list(dict.fromkeys(ids[(r.method, r.provider, r.mode)] for r in rows))
             return Decision(tools=tools, attempts=attempts, confidence=share, reason=reason, prefer=prefer)
         providers = list(dict.fromkeys(row.provider for row in rows if row.effort == top.effort))
