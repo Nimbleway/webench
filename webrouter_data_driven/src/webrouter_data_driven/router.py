@@ -37,7 +37,7 @@ from webrouter_data_driven.constants import (
     DATA_DRIVEN_BIG_CALL_SHARE,
     DATA_DRIVEN_LAST_RESORT,
     DATA_DRIVEN_MODE_TIERED,
-    DATA_DRIVEN_NO_URL,
+    DATA_DRIVEN_NEEDS_URL,
     DATA_DRIVEN_ORDER_BUDGET,
     DATA_DRIVEN_ORDERS,
     DATA_DRIVEN_REASON,
@@ -166,10 +166,10 @@ class DataDrivenRouter:
         reason = self._reason(row, tools[0])
         if self.browse and tools[0] == "extract" and req.urls and browse_rule(req.prompt, req.urls[0]):
             tools, reason = _first("browse", tools), DATA_DRIVEN_REASON_BROWSE_RULE.format(reason=reason)
-        if tools[0] in DATA_DRIVEN_NO_URL and not req.urls:
-            was, instead = tools[0], DATA_DRIVEN_NO_URL[tools[0]]
-            tools = _first(instead, [tool for tool in tools if tool != was])
-            reason = DATA_DRIVEN_REASON_NO_URL.format(reason=reason, tool=instead, was=was)
+        if tools[0] in DATA_DRIVEN_NEEDS_URL and not req.urls:
+            was = tools[0]
+            tools = _first(DATA_DRIVEN_LAST_RESORT, [tool for tool in tools if tool != was])
+            reason = DATA_DRIVEN_REASON_NO_URL.format(reason=reason, tool=DATA_DRIVEN_LAST_RESORT, was=was)
         if self.stage2 is not None and tools[0] in ("search", "research"):
             picked: ToolName = "research" if self.stage2.research(req.prompt) else "search"
             if picked != tools[0]:
