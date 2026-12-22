@@ -92,6 +92,7 @@ def checked_table(version: str, data: Mapping[str, Any]) -> ToolTable:
             and all(isinstance(row, list) and all(type(cell) is int for cell in row) for row in table.values())
             for table in tables
         )
+        or any(len(key.split("|")) != max(depth, 1) for depth, table in enumerate(tables) for key in table)
     ):
         raise ReleaseError(MSG_DATA_DRIVEN_TABLE.format(why=MSG_DATA_DRIVEN_SHAPE))
     rows = [row for table in tables for row in table.values()]

@@ -177,7 +177,15 @@ def _a_text_count(table: dict[str, Any]) -> None:
     table["tables"][0][""][0] = "1"
 
 
-@pytest.mark.parametrize("breaks", [_without_trained_at, _a_table_as_a_list, _a_label_as_a_list, _a_text_count])
+def _a_short_key(table: dict[str, Any]) -> None:
+    deepest = table["tables"][-1]
+    key = next(iter(deepest))
+    deepest[key.rsplit("|", 1)[0]] = deepest.pop(key)
+
+
+@pytest.mark.parametrize(
+    "breaks", [_without_trained_at, _a_table_as_a_list, _a_label_as_a_list, _a_text_count, _a_short_key]
+)
 def test_a_malformed_tool_table_is_refused_saying_why(
     release: Release, tmp_path: Path, breaks: Callable[[dict[str, Any]], None]
 ) -> None:
