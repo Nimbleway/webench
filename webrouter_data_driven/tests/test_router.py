@@ -20,6 +20,7 @@ from webrouter_data_driven.constants import (
     MSG_DATA_DRIVEN_ROW_WIDTH,
     MSG_DATA_DRIVEN_TABLE_DEPTH,
 )
+from webrouter_data_driven.stage2 import Stage2
 from webrouter_data_driven.table import ToolTable, shipped_table
 
 URL = "https://example.com/prices"
@@ -27,6 +28,11 @@ URL = "https://example.com/prices"
 
 def _req(prompt: str, urls: tuple[str, ...] = ()) -> RouteRequest:
     return RouteRequest(prompt=prompt, candidates=(), deadline_s=0.05, urls=urls)
+
+
+def _search_or_research_model_says(monkeypatch: pytest.MonkeyPatch, research: bool) -> None:
+    """The model's answer, set here, so a data release that retrains it leaves the code path under test."""
+    monkeypatch.setattr(Stage2, "research", lambda self, text: research)
 
 
 @pytest.mark.parametrize(
@@ -55,13 +61,17 @@ def test_browse_is_ranked_only_by_a_router_built_to() -> None:
     )
 
 
-def test_a_browse_with_no_url_to_start_from_runs_search() -> None:
+def test_a_browse_with_no_url_to_start_from_runs_search(monkeypatch: pytest.MonkeyPatch) -> None:
+    _search_or_research_model_says(monkeypatch, research=False)
     decision = DataDrivenRouter(browse=True).route(_req("Search web: city council meeting schedule for next month"))
     assert decision.tools == ["search", "research"]
     assert (decision.reason or "").endswith("search instead of browse, since the call names no URL it may read")
 
 
-def test_a_browse_with_no_url_runs_research_when_the_search_or_research_model_says_so() -> None:
+def test_a_browse_with_no_url_runs_research_when_the_search_or_research_model_says_so(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _search_or_research_model_says(monkeypatch, research=True)
     prompt = (
         "Find the annual report figures for registered security officers over the last five years across every province"
     )
@@ -88,7 +98,10 @@ def test_an_extract_with_no_url_it_may_read_runs_search() -> None:
     )
 
 
-def test_an_extract_with_no_url_runs_research_when_the_search_or_research_model_says_so() -> None:
+def test_an_extract_with_no_url_runs_research_when_the_search_or_research_model_says_so(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _search_or_research_model_says(monkeypatch, research=True)
     decision = DataDrivenRouter().route(
         _req("Hi, evaluate why the sky is blue at https://example.com/.\nThen compile everything.")
     )

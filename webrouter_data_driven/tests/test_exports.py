@@ -11,17 +11,19 @@ from web_router.providers.base import SearchProvider
 from web_router.registry import available_providers, get_provider_class
 from web_router.routing.budget import Budget
 from web_router.routing.candidates import build_candidates
+from web_router.routing.data_driven import stage2 as built_in_stage2
 from web_router.routing.pricing import measured_costs
 from web_router.types import SearchRequest, SearchResponse
 
 from scripts import release_providers
 from scripts.modes import MEASURED, MEASURED_DEPTH, measured_body, measured_mode
 from tests.helpers import WireRouter as DataDrivenRouter
+from tests.helpers import built_in_reads_this_release
 from webrouter_data_driven.constants import DATA_DRIVEN_MANIFEST_FILE
 from webrouter_data_driven.stage2 import shipped_stage2, words_and_pairs
 from webrouter_data_driven.table import read_release
 
-P_RESEARCH_BEFORE_THE_SPLITTER_WAS_EXPORTED = {"Who won the 2022 World Cup? who won": 0.015908509489727076}
+SCORED_TEXTS = ("Who won the 2022 World Cup? who won",)
 
 MEASURED_MODE = {
     # What the script named before the helper moved into the package, except Linkup: its tier at a depth sets a
@@ -68,11 +70,12 @@ def test_words_and_pairs_of_text_with_no_words_is_empty() -> None:
     assert words_and_pairs(" ?! ") == []
 
 
-@pytest.mark.parametrize(("text", "before"), P_RESEARCH_BEFORE_THE_SPLITTER_WAS_EXPORTED.items())
-def test_the_search_or_research_score_is_unchanged_by_exporting_the_splitter(text: str, before: float) -> None:
-    model = shipped_stage2()
-    assert model is not None
-    assert model.p_research(text) == pytest.approx(before, abs=1e-12)
+@pytest.mark.usefixtures(built_in_reads_this_release.__name__)
+@pytest.mark.parametrize("text", SCORED_TEXTS)
+def test_the_exported_splitter_scores_as_web_routers_own_on_the_same_model(text: str) -> None:
+    model, theirs = shipped_stage2(), built_in_stage2.shipped_stage2()
+    assert model is not None and theirs is not None
+    assert model.p_research(text) == pytest.approx(theirs.p_research(text), abs=1e-12)
 
 
 def _shipped_search_rows() -> list[dict[str, Any]]:

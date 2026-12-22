@@ -6,6 +6,7 @@ ported tests can keep asking in webrouter's own types and compare with its built
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -17,9 +18,14 @@ from web_router.constants import (
     EXTRACT_ENV_BY_PROVIDER,
     RESEARCH_ENV_BY_PROVIDER,
 )
+from web_router.routing.data_driven import methods as built_in_methods
+from web_router.routing.data_driven import providers as built_in_providers
+from web_router.routing.data_driven import stage2 as built_in_stage2
+from web_router.routing.data_driven import table as built_in_table
 from web_router.routing.wire import decision_from_wire, request_to_wire
 
 from webrouter_data_driven import DataDrivenRouter
+from webrouter_data_driven.table import read_release
 
 _TABLES = (ANSWER_ENV_BY_PROVIDER, BROWSE_ENV_BY_PROVIDER, EXTRACT_ENV_BY_PROVIDER, RESEARCH_ENV_BY_PROVIDER)
 _ALL_ENV = {var for table in _TABLES for names in table.values() for var in names} | {
@@ -61,3 +67,27 @@ ALL_BACKENDS = tuple(
     sorted({name for table in _TABLES for name in table} | {n for n, var in ENV_BY_PROVIDER.items() if var})
 )
 """Every backend webrouter keys by name: with all of them keyed, a plan offers the router every candidate it has."""
+
+
+_BUILT_IN_LOADERS = (
+    (built_in_table, built_in_table.shipped_table),
+    (built_in_stage2, built_in_stage2.shipped_stage2),
+    (built_in_methods, built_in_methods.shipped_methods),
+    (built_in_providers, built_in_providers.shipped_providers),
+)
+
+
+@pytest.fixture
+def built_in_reads_this_release(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Point webrouter's built-in router at this package's data files, so both decide on the same release.
+
+    The built-in still ships the tables it was released with; a data release changes this package's only. With the
+    same files on both sides, a difference between them is a difference in code.
+    """
+    for module, loader in _BUILT_IN_LOADERS:
+        monkeypatch.setattr(module, "read_release", read_release)
+        loader.cache_clear()
+    yield
+    monkeypatch.undo()
+    for _, loader in _BUILT_IN_LOADERS:
+        loader.cache_clear()

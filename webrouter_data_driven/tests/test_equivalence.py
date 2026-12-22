@@ -10,6 +10,7 @@ One difference is intended: when an extract or browse has no URL to start from, 
 the search-or-research model decide, where the built-in runs search for an extract and research for a browse. So
 only a replaced browse, or a replaced extract the model then turned into research, may differ; any other request
 with no URL must still be equal. ``test_router.py`` checks the plugin's own choice.
+Both read this package's data files, so a data release changes the tables both decide on, not the code compared.
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ from web_router.routing.plugin_testing import _cases
 from web_router.routing.registry import register_router, unregister_router
 from web_router.routing.wire import decision_from_wire, decision_to_wire, request_from_wire, request_to_wire
 
-from tests.helpers import ALL_BACKENDS, clear_keys, set_keys
+from tests.helpers import ALL_BACKENDS, built_in_reads_this_release, clear_keys, set_keys
 from webrouter_data_driven import DataDrivenRouter
 
 GOLDEN = Path(__file__).parent / "data" / "golden.jsonl.gz"
@@ -38,6 +39,7 @@ BUDGETS = [None, Budget(max_cost_usd=0.006), Budget(max_cost_usd=0.5), Budget(ti
 NO_URL = "since the call names no URL it may read"
 BY_MODEL = "research by the search-or-research model"
 SHOWN: list[RouteRequest] = []
+pytestmark = pytest.mark.usefixtures(built_in_reads_this_release.__name__)
 
 
 def _golden() -> list[str]:

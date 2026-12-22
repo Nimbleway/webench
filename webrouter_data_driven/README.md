@@ -40,6 +40,11 @@ and a test keeps the two equal. A new release is cut in three steps:
 1. Import the delivery: `make release SOURCE=<delivered folder> VERSION=0.3.0 [LOOKUP=<lookup table>] [METHODS=<method table>]`.
    It checks every table, replays the golden prompts against the new model and writes the release files, the
    golden file and the new package version only when all of them agree.
+
+   A candidate that `webench release run` built and validated is imported instead with
+   `make import-candidate CANDIDATE=<run folder>/candidate [VERSION=0.3.0]`. webench trained it with this
+   package's features, so there is no training code to replay: the golden file is rebuilt from the new files. The
+   version defaults to the next patch above the shipped release, and the `CHANGELOG.md` section is written too.
 2. Add a `CHANGELOG.md` section for the version, open a pull request and merge it.
 3. Tag the merge commit `ddrm-v0.3.0` and push the tag. The release workflow
    (`.github/workflows/ddrm-release.yml`) checks the package and publishes it to PyPI. webrouter then moves
@@ -63,5 +68,5 @@ model decides. webrouter is a development dependency only, pinned in `pyproject.
 |---|---|
 | `src/webrouter_data_driven/` | The router: `router.py` (the plugin), `wire.py` (the wire format), the tables and models |
 | `src/webrouter_data_driven/data/` | The data release: manifest, tool, method, provider and stage-two tables |
-| `scripts/` | Offline tools: `import_release.py` (`make release`) and its checks |
+| `scripts/` | Offline tools: `import_release.py` (`make release`), `import_candidate.py` (`make import-candidate`) and their checks |
 | `tests/` | The router's tests, the contract kit, the equivalence check and the golden prompts (`tests/data/`) |

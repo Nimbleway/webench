@@ -1,0 +1,160 @@
+"""A candidate webench built becomes the next release: files, manifest, golden file, version and changelog."""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from scripts import import_candidate as candidate_import
+from scripts import import_release as importer
+from scripts.release_replay import differences
+from webrouter_data_driven.stage2 import checked_stage2
+from webrouter_data_driven.table import checked_table
+
+ROOT = Path(__file__).resolve().parent.parent
+SHIPPED = json.loads((importer.DATA / "manifest.json").read_text())["version"]
+MAJOR, MINOR, PATCH = (int(part) for part in SHIPPED.split("."))
+NEXT_PATCH = f"{MAJOR}.{MINOR}.{PATCH + 1}"
+NEXT_MINOR = f"{MAJOR}.{MINOR + 1}.0"
+
+
+class Release:
+    """A copy of the shipped release, its golden file, pyproject and changelog, that the import writes to."""
+
+    def __init__(self, root: Path) -> None:
+        self.data = root / "data"
+        self.golden = root / "golden.jsonl.gz"
+        self.pyproject = root / "pyproject.toml"
+        self.changelog = root / "CHANGELOG.md"
+        self.lock = root / "uv.lock"
+
+    def manifest(self) -> dict[str, Any]:
+        return dict(json.loads((self.data / "manifest.json").read_text()))
+
+    def snapshot(self) -> dict[str, bytes]:
+        files = [*self.data.iterdir(), self.golden, self.pyproject, self.changelog, self.lock]
+        return {path.name: path.read_bytes() for path in files}
+
+
+@pytest.fixture
+def release(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Release:
+    copy = Release(tmp_path / "release")
+    shutil.copytree(importer.DATA, copy.data)
+    shutil.copy(importer.GOLDEN, copy.golden)
+    shutil.copy(ROOT / "pyproject.toml", copy.pyproject)
+    shutil.copy(ROOT / "CHANGELOG.md", copy.changelog)
+    shutil.copy(ROOT / "uv.lock", copy.lock)
+    for module in (importer, candidate_import):
+        monkeypatch.setattr(module, "DATA", copy.data)
+        monkeypatch.setattr(module, "GOLDEN", copy.golden)
+    monkeypatch.setattr(candidate_import, "PYPROJECT", copy.pyproject)
+    monkeypatch.setattr(candidate_import, "CHANGELOG", copy.changelog)
+    monkeypatch.setattr(candidate_import, "LOCK", copy.lock)
+    return copy
+
+
+def write_candidate(folder: Path, files: dict[str, bytes], named: dict[str, str] | None = None) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, content in files.items():
+        (folder / name).write_bytes(content)
+    digests = named if named is not None else {name: hashlib.sha256(c).hexdigest() for name, c in files.items()}
+    (folder / "candidate.json").write_text(json.dumps({"schema_version": 3, "files": digests}))
+    return folder
+
+
+def retrained_table() -> bytes:
+    table = json.loads((importer.DATA / "tool_table.json").read_bytes())
+    table["trained_at"] = "2026-12-21"
+    return (json.dumps(table, indent=2) + "\n").encode()
+
+
+def test_a_new_tool_table_ships_as_the_next_patch_with_the_rest_kept(release: Release, tmp_path: Path) -> None:
+    before = release.manifest()
+    table = retrained_table()
+    folder = write_candidate(tmp_path / "candidate", {"tool_table.json": table})
+    version = candidate_import.import_candidate(folder, today="2026-12-22")
+    after = release.manifest()
+    assert version == NEXT_PATCH
+    assert (release.data / "tool_table.json").read_bytes() == table
+    assert after["version"] == NEXT_PATCH and after["built"] == "2026-12-22"
+    assert after["tool_table"]["sha256"] == hashlib.sha256(table).hexdigest()
+    assert after["tool_table"]["version"] == before["tool_table"]["version"]
+    assert {key: after[key] for key in ("stage2", "method_table", "provider_table")} == {
+        key: before[key] for key in ("stage2", "method_table", "provider_table")
+    }
+    assert f'version = "{NEXT_PATCH}"' in release.pyproject.read_text()
+    assert f'name = "webrouter-data-driven"\nversion = "{NEXT_PATCH}"' in release.lock.read_text()
+    assert f"## [{NEXT_PATCH}]" in release.changelog.read_text().split(f"## [{SHIPPED}]")[0]
+    assert "`tool_table.json`" in release.changelog.read_text()
+
+
+def test_the_rebuilt_golden_file_replays_the_new_release(release: Release, tmp_path: Path) -> None:
+    folder = write_candidate(tmp_path / "candidate", {"tool_table.json": retrained_table()})
+    candidate_import.import_candidate(folder)
+    rows = [json.loads(line) for line in gzip.decompress(release.golden.read_bytes()).decode().splitlines()]
+    table = checked_table(NEXT_PATCH, json.loads((release.data / "tool_table.json").read_bytes()))
+    stage2 = checked_stage2(json.loads((release.data / "stage2.json").read_bytes()))
+    assert rows and not differences(rows, table=table, stage2=stage2)
+
+
+def test_the_version_asked_is_taken_when_it_is_higher(release: Release, tmp_path: Path) -> None:
+    folder = write_candidate(tmp_path / "candidate", {"tool_table.json": retrained_table()})
+    assert candidate_import.import_candidate(folder, NEXT_MINOR) == NEXT_MINOR
+    assert release.manifest()["version"] == NEXT_MINOR
+
+
+@pytest.mark.parametrize("asked", [SHIPPED, "0.0.0", f"{MAJOR}.{MINOR + 1}", f"v{NEXT_MINOR}"])
+def test_a_version_not_higher_than_the_shipped_one_changes_nothing(
+    release: Release, tmp_path: Path, asked: str
+) -> None:
+    folder = write_candidate(tmp_path / "candidate", {"tool_table.json": retrained_table()})
+    before = release.snapshot()
+    with pytest.raises(ValueError, match="higher than the shipped"):
+        candidate_import.import_candidate(folder, asked)
+    assert release.snapshot() == before
+
+
+def test_a_file_that_differs_from_its_candidate_checksum_changes_nothing(release: Release, tmp_path: Path) -> None:
+    folder = write_candidate(
+        tmp_path / "candidate", {"tool_table.json": retrained_table()}, {"tool_table.json": "0" * 64}
+    )
+    before = release.snapshot()
+    with pytest.raises(ValueError, match="does not match the sha256"):
+        candidate_import.import_candidate(folder)
+    assert release.snapshot() == before
+
+
+def test_a_file_this_package_does_not_ship_is_refused(release: Release, tmp_path: Path) -> None:
+    folder = write_candidate(tmp_path / "candidate", {"tool_table.json": retrained_table(), "router_eval.json": b"{}"})
+    with pytest.raises(ValueError, match="router_eval.json"):
+        candidate_import.import_candidate(folder)
+
+
+def test_a_candidate_equal_to_the_shipped_release_is_refused(release: Release, tmp_path: Path) -> None:
+    folder = write_candidate(
+        tmp_path / "candidate", {"tool_table.json": (importer.DATA / "tool_table.json").read_bytes()}
+    )
+    before = release.snapshot()
+    with pytest.raises(ValueError, match="nothing to release"):
+        candidate_import.import_candidate(folder)
+    assert release.snapshot() == before
+
+
+def test_a_folder_with_no_candidate_json_exits_non_zero_as_its_own_process(tmp_path: Path) -> None:
+    ran = subprocess.run(
+        [sys.executable, "-m", "scripts.import_candidate", "--candidate", str(tmp_path)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ran.returncode == 1
+    assert "has no candidate.json" in ran.stderr

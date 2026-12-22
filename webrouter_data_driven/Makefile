@@ -1,4 +1,4 @@
-.PHONY: help sync lock format lint typecheck test check build release clean
+.PHONY: help sync lock format lint typecheck test check build release import-candidate clean
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -30,6 +30,9 @@ build: ## Build the sdist and wheel into dist/
 
 release: ## Import a data release and set the package version to it: SOURCE=<delivered folder> VERSION=0.2.0 [LOOKUP=<lookup table>] [METHODS=<method table>]
 	uv run python -m scripts.import_release --source "$(SOURCE)" --version "$(VERSION)" $(if $(LOOKUP),--lookup "$(LOOKUP)") $(if $(METHODS),--methods "$(METHODS)")
+
+import-candidate: ## Import a candidate webench built and validated: CANDIDATE=<run>/candidate [VERSION=x.y.z, else the next patch]
+	uv run python -m scripts.import_candidate --candidate "$(CANDIDATE)" $(if $(VERSION),--version "$(VERSION)")
 
 clean: ## Remove build output and caches
 	rm -rf dist .pytest_cache .mypy_cache .ruff_cache
