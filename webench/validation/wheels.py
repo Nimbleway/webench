@@ -12,7 +12,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from webench.errors import CandidateBuildFailed
-from webench.validation.candidate_build import TABLES_PACKAGE
+from webench.validation.candidate_build import TABLES_PACKAGE, WEBROUTER_PACKAGE, Package
 
 BUILD_TIMEOUT_S = 600
 SMOKE_TIMEOUT_S = 600
@@ -33,7 +33,7 @@ print(shipped_table().version)
 """
 SMOKES = MappingProxyType(  # by the package the wheel is a build of
     {
-        "webrouter": SMOKE.format(
+        WEBROUTER_PACKAGE: SMOKE.format(
             module="web_router.routing.data_driven",
             manifest="import json\nfrom importlib.resources import files\n\n"
             'manifest = json.loads((files("web_router") / "data/data_driven/manifest.json").read_bytes())',
@@ -77,7 +77,7 @@ class UvWheels:
             raise CandidateBuildFailed(f"uv build left {len(wheels)} wheels in {out}, not one")
         return wheels[0]
 
-    def release_of(self, wheel: Path, package: str) -> str:
+    def release_of(self, wheel: Path, package: Package) -> str:
         smoke = SMOKES[package]
         command = ["uv", "run", "--no-project", "--isolated", "--with", f"{package} @ {wheel.resolve().as_uri()}"]
         if self.replay_env is None:

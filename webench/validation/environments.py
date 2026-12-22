@@ -19,7 +19,6 @@ from webench.validation.candidate_build import BUILT, TABLES_PACKAGE
 WORKER_MODULE = "webench.agent.worker"
 GIT_BUILD = "git:"  # an agent config's ``webrouter`` for a build from a checkout: "git:<commit>"
 CHECKOUT_EXTRAS = "[all]"  # every provider's client, as a released "webrouter[all]" has
-RELEASED = "webrouter[all]=={version}"  # a released build's requirement
 
 
 class CandidateInstall(Record):

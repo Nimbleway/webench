@@ -22,13 +22,7 @@ from webench.storage.results import check_results_destination
 from webench.store import RunFolder, folder_name
 from webench.validation.candidate_build import TABLES_PACKAGE, Baseline, BuildPorts, BuiltCandidate, build_candidate
 from webench.validation.config import AgentSettings, SideBuild, agent_configs, load_agent_settings, webrouter_models
-from webench.validation.environments import (
-    GIT_BUILD,
-    RELEASED,
-    CandidateInstall,
-    check_candidate_checkout,
-    checkout_commit,
-)
+from webench.validation.environments import GIT_BUILD, CandidateInstall, check_candidate_checkout, checkout_commit
 from webench.validation.manifest import check_validation_folder
 from webench.validation.stages import Stage, stage_prompts
 from webench.validation.thresholds import Thresholds
@@ -36,6 +30,7 @@ from webench.validation.thresholds import Thresholds
 AGENT_SETTINGS_FILE = "agent_configs.toml"
 DATA_SETS = "data_sets"
 RUNS = Path("runs") / "validation"  # under runs/, which is gitignored
+RELEASED = "webrouter[all]=={version}"  # the base side's requirement
 BASELINES = "webrouter"  # the baselines' folder under the cache
 COMMIT_CHARS = 12  # of the candidate's commit in its agent config
 _VERSION = re.compile(r"^[0-9][0-9A-Za-z.+!-]*$")

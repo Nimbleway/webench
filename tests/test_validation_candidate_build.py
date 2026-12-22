@@ -35,7 +35,7 @@ from webench.errors import (
 from webench.hashing import file_sha256, sha256_hex
 from webench.storage import upload_folder
 from webench.validation import candidate_build, wheels
-from webench.validation.candidate_build import BuiltCandidate, build_candidate, record_candidate
+from webench.validation.candidate_build import BuiltCandidate, Package, build_candidate, record_candidate
 from webench.validation.pypi import PyPI
 
 
@@ -357,7 +357,7 @@ def test_concurrent_builds_publish_one_smoke_checked_wheel(tmp_path: Path) -> No
     checking, release = Event(), Event()
 
     class SlowSmoke(FakeWheels):
-        def release_of(self, wheel: Path, package: str) -> str:
+        def release_of(self, wheel: Path, package: Package) -> str:
             checking.set()
             assert release.wait(timeout=5)
             return super().release_of(wheel, package)

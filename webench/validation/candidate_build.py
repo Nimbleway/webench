@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import MappingProxyType
-from typing import Any, Literal, Protocol
+from typing import Any, Final, Literal, Protocol
 
 from pydantic import ValidationError
 
@@ -45,9 +45,11 @@ from webench.storage.folder import fetch_folder
 from webench.storage.objects import ObjectStore
 
 DATA_DIR = Path("src", "web_router", "data", "data_driven")  # where a WebRouter source up to 0.19 keeps its release
-TABLES_PACKAGE = "webrouter-data-driven"  # the package that ships the tables of a later WebRouter release
+Package = Literal["webrouter", "webrouter-data-driven"]  # a package whose sdist a baseline can be
+WEBROUTER_PACKAGE: Final[Package] = "webrouter"
+TABLES_PACKAGE: Final[Package] = "webrouter-data-driven"  # the package that ships a later release's tables
 TABLES_DATA_DIR = Path("src", "webrouter_data_driven", "data")  # where its source keeps them
-DATA_DIRS = MappingProxyType({"webrouter": DATA_DIR, TABLES_PACKAGE: TABLES_DATA_DIR})  # by the package a tree is
+DATA_DIRS = MappingProxyType({WEBROUTER_PACKAGE: DATA_DIR, TABLES_PACKAGE: TABLES_DATA_DIR})  # by the package a tree is
 MANIFEST = "manifest.json"
 BUILD_FILE = "build.json"
 CANDIDATE_ID_CHARS = 12
@@ -62,7 +64,7 @@ class Baseline(Record):
     version: str  # the WebRouter release
     sdist_sha256: str  # of the sdist ``tree`` was unpacked from
     tree: Path
-    package: str = "webrouter"
+    package: Package = WEBROUTER_PACKAGE
     sdist_version: str | None = None  # the sdist's own version, when it isn't ``version``'s WebRouter sdist
 
     @property
@@ -78,14 +80,15 @@ class Baseline(Record):
         try:
             manifest = json.loads((self.data / MANIFEST).read_bytes())
         except (OSError, ValueError) as error:
-            raise BaselineUnavailable(f"{self._source}'s sdist has no readable {MANIFEST}") from error
+            raise BaselineUnavailable(f"{self.sdist_label}'s sdist has no readable {MANIFEST}") from error
         if not isinstance(manifest, dict) or not isinstance(manifest.get("version"), str):
-            raise BaselineUnavailable(f"{self._source}'s {MANIFEST} names no release version")
+            raise BaselineUnavailable(f"{self.sdist_label}'s {MANIFEST} names no release version")
         return manifest
 
     @property
-    def _source(self) -> str:
-        return f"webrouter {self.version}" + (f" ({self.package})" if self.package != "webrouter" else "")
+    def sdist_label(self) -> str:
+        """The sdist ``tree`` came from, as an error names it."""
+        return f"{self.package} {self.sdist_version or self.version}"
 
     @property
     def release(self) -> str:
@@ -111,7 +114,7 @@ class WheelBuilder(Protocol):
         """Build a wheel of the source ``tree`` into ``out``; its path."""
         ...
 
-    def release_of(self, wheel: Path, package: str) -> str:
+    def release_of(self, wheel: Path, package: Package) -> str:
         """Install ``wheel``, a build of ``package``, alone in a throwaway environment, load its data-driven tables,
         and return the release it reports. CandidateBuildFailed when it can't."""
         ...
@@ -136,7 +139,7 @@ class CandidateBuild(Record):
     candidate_id: str
     baseline_version: str
     sdist_sha256: str
-    sdist_package: str = "webrouter"  # the package whose sdist ``sdist_sha256`` is
+    sdist_package: Package = WEBROUTER_PACKAGE  # the package whose sdist ``sdist_sha256`` is
     sdist_version: str | None = None  # that sdist's version, when it isn't ``baseline_version``'s WebRouter sdist
     base_release: str
     candidate_release: str

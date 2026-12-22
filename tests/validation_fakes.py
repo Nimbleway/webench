@@ -27,7 +27,7 @@ from webench.models import AgentConfig, Response, Step
 from webench.router.candidate import Artifact, Candidate
 from webench.scoring.web_evals import WebEvalsScorer
 from webench.store import RunFolder, append_jsonl, atomic_write
-from webench.validation.candidate_build import DATA_DIR, TABLES_DATA_DIR, TABLES_PACKAGE, Baseline, BuildPorts
+from webench.validation.candidate_build import DATA_DIR, TABLES_DATA_DIR, Baseline, BuildPorts, Package
 from webench.validation.manifest import ValidationManifest, read_validation
 from webench.validation.replay import Build, Pick, price_table
 from webench.validation.run import ValidationTally
@@ -205,7 +205,8 @@ class FakeBaseline:
     def fetch(self, version: str, cache: Path) -> Baseline:
         self.fetched.append(version)
         tree = cache / version / "src" / f"{self.package}-{version}"
-        data = tree / (TABLES_DATA_DIR if self.package == TABLES_PACKAGE else DATA_DIR)
+        baseline = Baseline(version=version, sdist_sha256="ab" * 32, tree=tree, package=self.package)
+        data = baseline.data
         data.mkdir(parents=True, exist_ok=True)
         (tree / "pyproject.toml").write_text(f"[project]\nname = '{self.package}'\n")
         manifest = json.loads((SHIPPED / "manifest.json").read_bytes())
@@ -216,7 +217,7 @@ class FakeBaseline:
         for name in self.names:
             shutil.copyfile(SHIPPED / name, data / name)
         (data / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-        return Baseline(version=version, sdist_sha256="ab" * 32, tree=tree, package=self.package)
+        return baseline
 
 
 def sdist_tar(root: str, files: Mapping[str, bytes]) -> bytes:
@@ -288,7 +289,7 @@ class FakeWheels:
         wheel.write_bytes(files["manifest.json"])
         return wheel
 
-    def release_of(self, wheel: Path, package: str) -> str:
+    def release_of(self, wheel: Path, package: Package) -> str:
         return self.reports or str(json.loads(wheel.read_bytes())["version"])
 
     def last_tree(self) -> dict[str, bytes]:

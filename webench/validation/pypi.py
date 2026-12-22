@@ -1,8 +1,8 @@
 """The baseline WebRouter's source from PyPI: the release's sdist, checked against the sha256 PyPI publishes.
 
 A release up to 0.19 ships its data-driven tables inside ``web_router``, so its own sdist is the baseline. A later
-release moved them into the ``webrouter-data-driven`` package and pins its version exactly: the baseline is then
-that package's sdist, at the pinned version.
+release moved them into the ``webrouter-data-driven`` package and requires one exact version of it (``PKG-INFO``'s
+``Requires-Dist``): the baseline is then that package's sdist, at that version.
 
 Each verified sdist is unpacked privately. Its completed source tree is published once at the sdist's digest,
 so a concurrent fetch never changes the files another build is reading.
@@ -13,17 +13,18 @@ import io
 import json
 import re
 import tarfile
-import tomllib
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from email.parser import BytesHeaderParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
 from webench.errors import BaselineUnavailable
 from webench.hashing import sha256_hex
-from webench.validation.candidate_build import DATA_DIR, TABLES_DATA_DIR, TABLES_PACKAGE, Baseline
+from webench.models import Record
+from webench.validation.candidate_build import DATA_DIR, MANIFEST, TABLES_DATA_DIR, TABLES_PACKAGE, Baseline
 
 PACKAGE = "webrouter"
 _PIN = re.compile(
@@ -45,14 +46,23 @@ def _get(url: str) -> bytes:
         raise BaselineUnavailable(f"{url}: PyPI didn't answer ({error}); check your network") from error
 
 
+class UnpackedSdist(Record):
+    """A verified sdist, unpacked: ``tree`` is its project folder."""
+
+    sha256: str
+    tree: Path
+
+
 def tables_pin(tree: Path, version: str) -> str | None:
-    """The ``webrouter-data-driven`` version a WebRouter source tree pins in its dependencies; None when it depends
-    on no such package. BaselineUnavailable when it depends on it without one exact version."""
+    """The ``webrouter-data-driven`` version a WebRouter sdist requires, read from its ``PKG-INFO`` (the metadata an
+    install resolves); None when it requires no such package. BaselineUnavailable when it requires it without one
+    exact version."""
     try:
-        project = tomllib.loads((tree / "pyproject.toml").read_text())["project"]
-    except (OSError, ValueError, KeyError) as error:
-        raise BaselineUnavailable(f"{PACKAGE} {version}'s sdist has no readable pyproject.toml") from error
-    for requirement in project.get("dependencies", []):
+        with (tree / "PKG-INFO").open("rb") as metadata:
+            requirements = BytesHeaderParser().parse(metadata).get_all("Requires-Dist") or []
+    except OSError as error:
+        raise BaselineUnavailable(f"{PACKAGE} {version}'s sdist has no readable PKG-INFO") from error
+    for requirement in requirements:
         if (match := _PIN.fullmatch(str(requirement))) is None:
             continue
         spec = match["spec"].strip()
@@ -87,9 +97,9 @@ class PyPI:
         sdist: dict[str, Any] = sdists[0]
         return sdist
 
-    def _source(self, project: str, version: str, folder: Path) -> Baseline:
-        """``project`` ``version``'s sdist, checked against its published sha256 and unpacked once under ``folder``:
-        as WebRouter ``version``'s source until ``fetch`` says otherwise."""
+    def _source(self, project: str, version: str, folder: Path) -> UnpackedSdist:
+        """``project`` ``version``'s sdist, checked against its published sha256 and unpacked once under
+        ``folder``."""
         sdist = self._sdist(project, version)
         sha256 = str(sdist["digests"]["sha256"])
         if not re.fullmatch(r"[0-9a-f]{64}", sha256):
@@ -116,19 +126,20 @@ class PyPI:
                 except OSError as error:
                     if error.errno not in (errno.EEXIST, errno.ENOTEMPTY) or not tree.is_dir():
                         raise
-        return Baseline(version=version, sdist_sha256=sha256, tree=tree)
+        return UnpackedSdist(sha256=sha256, tree=tree)
 
     def fetch(self, version: str, cache: Path) -> Baseline:
         own = self._source(self.package, version, cache / version)
-        if own.data.is_dir():
-            return own
+        if (own.tree / DATA_DIR / MANIFEST).is_file():
+            return Baseline(version=version, sdist_sha256=own.sha256, tree=own.tree)
         if (pinned := tables_pin(own.tree, version)) is None:
             raise BaselineUnavailable(
-                f"{self.package} {version} ships no {DATA_DIR.as_posix()} and pins no {TABLES_PACKAGE}: "
+                f"{self.package} {version} ships no {(DATA_DIR / MANIFEST).as_posix()} and pins no {TABLES_PACKAGE}: "
                 "no data-driven tables to build from"
             )
         tables = self._source(TABLES_PACKAGE, pinned, cache / TABLES_PACKAGE / pinned)
-        baseline = tables.model_copy(update={"version": version, "package": TABLES_PACKAGE, "sdist_version": pinned})
-        if not baseline.data.is_dir():
+        if not (tables.tree / TABLES_DATA_DIR).is_dir():
             raise BaselineUnavailable(f"{TABLES_PACKAGE} {pinned}'s sdist has no {TABLES_DATA_DIR.as_posix()}")
-        return baseline
+        return Baseline(
+            version=version, sdist_sha256=tables.sha256, tree=tables.tree, package=TABLES_PACKAGE, sdist_version=pinned
+        )

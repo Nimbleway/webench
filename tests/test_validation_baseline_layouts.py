@@ -33,14 +33,16 @@ TABLES_SRC = REPO / "webrouter_data_driven" / "src"
 OLD, NEW, TABLES = ("webrouter", "0.19.0"), ("webrouter", "0.20.0"), (TABLES_PACKAGE, "0.2.0")
 
 
-def _pyproject(*dependencies: str) -> bytes:
-    return f"[project]\nname = 'webrouter'\ndependencies = {json.dumps(list(dependencies))}\n".encode()
+def _pkg_info(*requirements: str) -> bytes:
+    lines = ["Metadata-Version: 2.4", "Name: webrouter", "Version: 0.20.0"]
+    return "\n".join([*lines, *(f"Requires-Dist: {requirement}" for requirement in requirements)]).encode() + b"\n"
 
 
-def new_webrouter(*pins: str) -> bytes:
-    """A WebRouter sdist from 0.20, as webrouter main builds it: no tables, a pin on the package that ships them."""
-    pyproject = _pyproject("httpx>=0.27", *(pins or ("webrouter-data-driven==0.2.0",)))
-    return sdist_tar("webrouter-0.20.0", {"pyproject.toml": pyproject, "src/web_router/x.py": b""})
+def new_webrouter(*pins: str, files: dict[str, bytes] | None = None) -> bytes:
+    """A WebRouter sdist from 0.20, as webrouter main builds it: no tables, and ``PKG-INFO`` requiring one version of
+    the package that ships them."""
+    pkg_info = _pkg_info("httpx>=0.27", *(pins or ("webrouter-data-driven==0.2.0",)))
+    return sdist_tar("webrouter-0.20.0", {"PKG-INFO": pkg_info, "src/web_router/x.py": b"", **(files or {})})
 
 
 def tables_sdist() -> bytes:
@@ -66,6 +68,20 @@ def test_a_release_that_pins_webrouter_data_driven_is_built_from_that_packages_s
     assert PyPI(get=index).fetch("0.20.0", tmp_path) == baseline
 
 
+def test_a_leftover_tables_folder_without_a_manifest_is_not_the_old_layout(tmp_path: Path) -> None:
+    leftover = {f"{DATA_DIR.as_posix()}/README.md": b"moved to webrouter-data-driven"}
+    index = FakePyPI({NEW: new_webrouter(files=leftover), TABLES: tables_sdist()})
+    assert PyPI(get=index).fetch("0.20.0", tmp_path).package == TABLES_PACKAGE
+
+
+@pytest.mark.parametrize(
+    "pin", ["webrouter-data-driven==0.2.0; python_version >= '3.11'", "webrouter-data-driven==0.2.0; extra == 'all'"]
+)
+def test_a_pin_with_a_marker_is_still_the_pin(tmp_path: Path, pin: str) -> None:
+    index = FakePyPI({NEW: new_webrouter(pin), TABLES: tables_sdist()})
+    assert PyPI(get=index).fetch("0.20.0", tmp_path).sdist_version == "0.2.0"
+
+
 def test_a_package_whose_name_only_starts_with_webrouter_data_driven_is_not_the_pin(tmp_path: Path) -> None:
     pins = ("webrouter-data-driven-extras==1.0", "webrouter-data-driven==0.2.0")
     index = FakePyPI({NEW: new_webrouter(*pins), TABLES: tables_sdist()})
@@ -82,7 +98,7 @@ def test_a_pin_that_names_no_published_version_is_refused(tmp_path: Path, pin: s
 
 
 def test_a_release_with_no_tables_and_no_pin_is_refused(tmp_path: Path) -> None:
-    body = sdist_tar("webrouter-0.20.0", {"pyproject.toml": _pyproject("httpx>=0.27")})
+    body = sdist_tar("webrouter-0.20.0", {"PKG-INFO": _pkg_info("httpx>=0.27")})
     with pytest.raises(BaselineUnavailable, match=f"pins no {TABLES_PACKAGE}"):
         PyPI(get=FakePyPI({NEW: body})).fetch("0.20.0", tmp_path)
 
