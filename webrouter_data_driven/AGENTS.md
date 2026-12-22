@@ -8,7 +8,9 @@ webrouter's data-driven router, published to PyPI as `webrouter-data-driven`. Re
 - webrouter is a development dependency, pinned to a commit in `pyproject.toml`. Tests and `scripts/` may import it.
 - `tests/test_equivalence.py` compares the router with the copy webrouter shipped at the pinned commit; webrouter has
   since dropped it. A change to how the router decides must keep the test passing: name an intended difference there,
-  as narrowly as it can be told apart. The golden tests hold the features, tables and models.
-- The package version equals the data release's version. Change both with `make release`, never by hand, and add
+  as narrowly as it can be told apart. Both routers read this package's data files there, so a data release alone
+  never fails it. The golden tests hold the features, tables and models.
+- The package version equals the data release's version. Change both with `make release` or `make import-candidate`,
+  never by hand, and add
   a `CHANGELOG.md` section for each.
 - Run `make check` (or `./scripts/check.sh webrouter_data_driven` from the repo root) before every pull request.
