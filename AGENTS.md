@@ -370,8 +370,9 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
 - **The candidate** is exactly one of:
   - `--candidate`: a candidate folder `webench router build` wrote, local or `s3://` (an `s3://` one is read only
     when its upload has an `index.json`). Every file must match `candidate.json`. webench builds the candidate
-    WebRouter itself: the baseline's PyPI sdist (checked against PyPI's sha256), each candidate file over the
-    baseline's file of the same name, `manifest.json` rewritten with the new sha256s and the release
+    WebRouter itself: the PyPI sdist that ships the baseline's tables (checked against PyPI's sha256): WebRouter's
+    own up to 0.19, else the `webrouter-data-driven` version the release pins, whose wheel is then installed beside
+    `webrouter[all]==<baseline>`. Each candidate file goes over the baseline's file of the same name, `manifest.json` rewritten with the new sha256s and the release
     `<baseline release>+<candidate id>`, built into a wheel under `--cache` (`.cache/candidates/<id>/`, with
     `build.json`; the same candidate reuses it), and smoke-checked in a throwaway environment before anything is
     asked. A file the candidate lacks is kept from the baseline; a file the baseline's manifest doesn't name is

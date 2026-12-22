@@ -3,8 +3,9 @@ WebRouter's source, before any question is asked.
 
 1. The candidate folder is read (a local folder, or an ``s3://`` upload by its index), and every file checked against
    the sha256 its ``candidate.json`` records.
-2. The baseline's source is the PyPI sdist of that release, checked against the sha256 PyPI publishes
-   (``BaselineSource``).
+2. The baseline's source is the PyPI sdist of the package that ships that release's tables, checked against the
+   sha256 PyPI publishes (``BaselineSource``): WebRouter's own up to 0.19, else the ``webrouter-data-driven``
+   version the release pins.
 3. Each candidate file replaces the baseline's file of the same name in a copy of that source. A file the baseline's
    manifest doesn't name is refused: that WebRouter couldn't read it. A file the candidate lacks is kept.
 4. ``manifest.json`` is rewritten: each replaced file's entry gets the new sha256 (and what the entry records from the
@@ -43,8 +44,11 @@ from webench.router.candidate import CANDIDATE_FILE, Candidate, parse_candidate,
 from webench.storage.folder import fetch_folder
 from webench.storage.objects import ObjectStore
 
-DATA_DIR = Path("src", "web_router", "data", "data_driven")  # where a WebRouter source tree keeps its release
+DATA_DIR = Path("src", "web_router", "data", "data_driven")  # where a WebRouter source up to 0.19 keeps its release
+TABLES_PACKAGE = "webrouter-data-driven"  # the package that ships the tables of a later WebRouter release
+TABLES_DATA_DIR = Path("src", "webrouter_data_driven", "data")  # where its source keeps them
 MANIFEST = "manifest.json"
+TABLES_WHEEL = "webrouter_data_driven-"  # how the name of a wheel of ``TABLES_PACKAGE`` starts
 BUILD_FILE = "build.json"
 CANDIDATE_ID_CHARS = 12
 BUILT = "built:"  # an agent config's ``webrouter`` for a candidate built here: "built:<baseline>+<candidate id>"
@@ -52,25 +56,35 @@ _FROM_FILE = ("file", "sha256")  # an entry's keys that aren't re-read from the 
 
 
 class Baseline(Record):
-    """A released WebRouter's source, unpacked: ``tree`` holds its ``pyproject.toml`` and ``src/web_router``."""
+    """The source of a released WebRouter's tables, unpacked: ``tree`` is the sdist of ``package``, WebRouter's own
+    (``src/web_router``) or ``webrouter-data-driven``'s (``src/webrouter_data_driven``)."""
 
-    version: str
-    sdist_sha256: str
+    version: str  # the WebRouter release
+    sdist_sha256: str  # of the sdist ``tree`` was unpacked from
     tree: Path
+    package: Literal["webrouter", "webrouter-data-driven"] = "webrouter"
 
     @property
     def data(self) -> Path:
-        return self.tree / DATA_DIR
+        return self.tree / self.data_dir
+
+    @property
+    def data_dir(self) -> Path:
+        return TABLES_DATA_DIR if self.package == TABLES_PACKAGE else DATA_DIR
 
     def manifest(self) -> dict[str, Any]:
         """The release's ``manifest.json``; BaselineUnavailable when the sdist has none to read."""
         try:
             manifest = json.loads((self.data / MANIFEST).read_bytes())
         except (OSError, ValueError) as error:
-            raise BaselineUnavailable(f"webrouter {self.version}'s sdist has no readable {MANIFEST}") from error
+            raise BaselineUnavailable(f"{self._source}'s sdist has no readable {MANIFEST}") from error
         if not isinstance(manifest, dict) or not isinstance(manifest.get("version"), str):
-            raise BaselineUnavailable(f"webrouter {self.version}'s {MANIFEST} names no release version")
+            raise BaselineUnavailable(f"{self._source}'s {MANIFEST} names no release version")
         return manifest
+
+    @property
+    def _source(self) -> str:
+        return f"webrouter {self.version}" + (f" ({self.package})" if self.package != "webrouter" else "")
 
     @property
     def release(self) -> str:
@@ -78,15 +92,22 @@ class Baseline(Record):
         return str(self.manifest()["version"])
 
 
+def is_tables_wheel(wheel: Path) -> bool:
+    """Whether ``wheel`` is a ``webrouter-data-driven`` build, which installs beside its WebRouter release, rather
+    than a WebRouter build."""
+    return wheel.name.startswith(TABLES_WHEEL)
+
+
 class BaselineSource(Protocol):
-    """Where released WebRouter source comes from (PyPI in production)."""
+    """Where a released WebRouter's table source comes from (PyPI in production)."""
 
     def latest(self) -> str:
         """The newest release's version."""
         ...
 
     def fetch(self, version: str, cache: Path) -> Baseline:
-        """That release's sdist, checked against its published sha256 and unpacked under ``cache``."""
+        """The sdist that ships that release's tables, checked against its published sha256 and unpacked under
+        ``cache``."""
         ...
 
 
@@ -96,7 +117,7 @@ class WheelBuilder(Protocol):
         ...
 
     def release_of(self, wheel: Path) -> str:
-        """Install ``wheel`` alone in a throwaway environment, load its data-driven router, and return the release it
+        """Install ``wheel`` alone in a throwaway environment, load its data-driven tables, and return the release it
         reports. CandidateBuildFailed when it can't."""
         ...
 
@@ -226,8 +247,8 @@ def _build_wheel(baseline: Baseline, files: dict[str, bytes], release: str, out:
     tree = out / "tree"
     shutil.copytree(baseline.tree, tree)
     for name, data in files.items():
-        (tree / DATA_DIR / name).write_bytes(data)
-    (tree / DATA_DIR / MANIFEST).write_bytes(rewritten_manifest(baseline.manifest(), files, release))
+        (tree / baseline.data_dir / name).write_bytes(data)
+    (tree / baseline.data_dir / MANIFEST).write_bytes(rewritten_manifest(baseline.manifest(), files, release))
     wheel = wheels.build(tree, out)
     if (reported := wheels.release_of(wheel)) != release:
         raise CandidateBuildFailed(f"the built WebRouter reports release {reported!r}, not {release!r}")

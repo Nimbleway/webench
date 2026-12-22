@@ -24,7 +24,7 @@ from webench.models import AgentConfig, Response, Step
 from webench.router.candidate import Artifact, Candidate
 from webench.scoring.web_evals import WebEvalsScorer
 from webench.store import RunFolder, append_jsonl, atomic_write
-from webench.validation.candidate_build import DATA_DIR, Baseline, BuildPorts
+from webench.validation.candidate_build import DATA_DIR, TABLES_DATA_DIR, TABLES_PACKAGE, Baseline, BuildPorts
 from webench.validation.manifest import ValidationManifest, read_validation
 from webench.validation.replay import Build, Pick, price_table
 from webench.validation.run import ValidationTally
@@ -186,11 +186,13 @@ GOLDEN_TABLE = Path(__file__).parent / "data" / "router" / "golden_tool_table.js
 
 
 class FakeBaseline:
-    """A ``BaselineSource`` that unpacks a WebRouter source tree with the installed WebRouter's release files, as
+    """A ``BaselineSource`` that unpacks a source tree of ``package`` with the installed WebRouter's release files, as
     release ``release``. ``fetched`` lists each version asked for."""
 
-    def __init__(self, *, latest: str = "0.18.0", release: str = "0.1.3", names: tuple[str, ...] = ()) -> None:
-        self.newest, self.release = latest, release
+    def __init__(
+        self, *, latest: str = "0.18.0", release: str = "0.1.3", names: tuple[str, ...] = (), package: str = "webrouter"
+    ) -> None:
+        self.newest, self.release, self.package = latest, release, package
         self.names = names or ("tool_table.json", "provider_table.json")
         self.fetched: list[str] = []
 
@@ -199,10 +201,10 @@ class FakeBaseline:
 
     def fetch(self, version: str, cache: Path) -> Baseline:
         self.fetched.append(version)
-        tree = cache / version / "src" / f"webrouter-{version}"
-        data = tree / DATA_DIR
+        tree = cache / version / "src" / f"{self.package}-{version}"
+        data = tree / (TABLES_DATA_DIR if self.package == TABLES_PACKAGE else DATA_DIR)
         data.mkdir(parents=True, exist_ok=True)
-        (tree / "pyproject.toml").write_text("[project]\nname = 'webrouter'\n")
+        (tree / "pyproject.toml").write_text(f"[project]\nname = '{self.package}'\n")
         manifest = json.loads((SHIPPED / "manifest.json").read_bytes())
         manifest["version"] = self.release
         for key in [key for key, entry in manifest.items() if isinstance(entry, dict) and "file" in entry]:
@@ -211,7 +213,7 @@ class FakeBaseline:
         for name in self.names:
             shutil.copyfile(SHIPPED / name, data / name)
         (data / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-        return Baseline(version=version, sdist_sha256="ab" * 32, tree=tree)
+        return Baseline(version=version, sdist_sha256="ab" * 32, tree=tree, package=self.package)
 
 
 class FakeWheels:
@@ -225,9 +227,12 @@ class FakeWheels:
 
     def build(self, tree: Path, out: Path) -> Path:
         self.built.append(tree)
-        files = {path.name: path.read_bytes() for path in (tree / DATA_DIR).iterdir()}
+        tables = (tree / TABLES_DATA_DIR).is_dir()
+        files = {path.name: path.read_bytes() for path in (tree / (TABLES_DATA_DIR if tables else DATA_DIR)).iterdir()}
         self.trees[tree] = files
-        wheel = out / "webrouter-0.18.0-py3-none-any.whl"
+        wheel = out / (
+            "webrouter_data_driven-0.2.0-py3-none-any.whl" if tables else "webrouter-0.18.0-py3-none-any.whl"
+        )
         wheel.write_bytes(files["manifest.json"])
         return wheel
 

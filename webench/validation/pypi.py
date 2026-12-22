@@ -1,6 +1,10 @@
 """The baseline WebRouter's source from PyPI: the release's sdist, checked against the sha256 PyPI publishes.
 
-The verified sdist is unpacked privately. Its completed source tree is published once at the sdist's digest,
+A release up to 0.19 ships its data-driven tables inside ``web_router``, so its own sdist is the baseline. A later
+release moved them into the ``webrouter-data-driven`` package and pins its version exactly: the baseline is then
+that package's sdist, at the pinned version.
+
+Each verified sdist is unpacked privately. Its completed source tree is published once at the sdist's digest,
 so a concurrent fetch never changes the files another build is reading.
 """
 
@@ -9,6 +13,7 @@ import io
 import json
 import re
 import tarfile
+import tomllib
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -18,9 +23,11 @@ from typing import Any
 
 from webench.errors import BaselineUnavailable
 from webench.hashing import sha256_hex
-from webench.validation.candidate_build import DATA_DIR, Baseline
+from webench.validation.candidate_build import DATA_DIR, TABLES_DATA_DIR, TABLES_PACKAGE, Baseline
 
 PACKAGE = "webrouter"
+_PIN = re.compile(r"\s*webrouter[-_.]data[-_.]driven\s*(\[[^\]]*\])?\s*(?P<spec>[^;]*)(;.*)?", re.IGNORECASE)
+_VERSION = re.compile(r"[0-9A-Za-z][0-9A-Za-z.!+_-]*")
 INDEX = "https://pypi.org/pypi"
 TIMEOUT_S = 60
 
@@ -34,6 +41,23 @@ def _get(url: str) -> bytes:
         raise BaselineUnavailable(f"{url}: PyPI answered {error.code}; check the version") from error
     except (urllib.error.URLError, TimeoutError) as error:
         raise BaselineUnavailable(f"{url}: PyPI didn't answer ({error}); check your network") from error
+
+
+def tables_pin(tree: Path, version: str) -> str | None:
+    """The ``webrouter-data-driven`` version a WebRouter source tree pins in its dependencies; None when it depends
+    on no such package. BaselineUnavailable when it depends on it without one exact version."""
+    try:
+        project = tomllib.loads((tree / "pyproject.toml").read_text())["project"]
+    except (OSError, ValueError, KeyError) as error:
+        raise BaselineUnavailable(f"{PACKAGE} {version}'s sdist has no readable pyproject.toml") from error
+    for requirement in project.get("dependencies", []):
+        if (match := _PIN.fullmatch(str(requirement))) is None:
+            continue
+        spec = match["spec"].strip()
+        if not spec.startswith("==") or not _VERSION.fullmatch(pinned := spec[2:].strip()):
+            raise BaselineUnavailable(f"{PACKAGE} {version} doesn't pin {TABLES_PACKAGE} to one version: {spec!r}")
+        return pinned
+    return None
 
 
 class PyPI:
@@ -54,39 +78,55 @@ class PyPI:
     def latest(self) -> str:
         return str(self._json(f"{self.index}/{self.package}/json")["info"]["version"])
 
-    def _sdist(self, version: str) -> dict[str, Any]:
-        files = self._json(f"{self.index}/{self.package}/{version}/json")["urls"]
+    def _sdist(self, package: str, version: str) -> dict[str, Any]:
+        files = self._json(f"{self.index}/{package}/{version}/json")["urls"]
         if not (sdists := [file for file in files if file.get("packagetype") == "sdist"]):
-            raise BaselineUnavailable(f"{self.package} {version} has no sdist on PyPI, so no source to build from")
+            raise BaselineUnavailable(f"{package} {version} has no sdist on PyPI, so no source to build from")
         sdist: dict[str, Any] = sdists[0]
         return sdist
 
-    def fetch(self, version: str, cache: Path) -> Baseline:
-        sdist = self._sdist(version)
+    def _source(self, package: str, version: str, folder: Path) -> tuple[str, Path]:
+        """(the sdist's sha256, its unpacked source tree): ``package`` ``version``'s sdist, checked and unpacked
+        once under ``folder``."""
+        sdist = self._sdist(package, version)
         sha256 = str(sdist["digests"]["sha256"])
         if not re.fullmatch(r"[0-9a-f]{64}", sha256):
-            raise BaselineUnavailable(f"{self.package} {version}: invalid published sha256")
-        folder = cache / version
+            raise BaselineUnavailable(f"{package} {version}: invalid published sha256")
         tree = folder / sha256
-        if not tree.is_dir():
-            filename = str(sdist["filename"])
-            data = self.get(str(sdist["url"]))
-            if sha256_hex(data) != sha256:
-                raise BaselineUnavailable(f"{filename}: its sha256 isn't the one PyPI publishes; not used")
-            folder.mkdir(parents=True, exist_ok=True)
-            with TemporaryDirectory(prefix=".extract-", dir=folder) as temp:
-                unpacked = Path(temp)
-                try:
-                    with tarfile.open(fileobj=io.BytesIO(data)) as archive:
-                        archive.extractall(unpacked, filter="data")
-                except (tarfile.TarError, OSError, EOFError) as error:
-                    raise BaselineUnavailable(f"{filename}: cannot extract the sdist") from error
-                roots = [path for path in unpacked.iterdir() if path.is_dir() and (path / DATA_DIR).is_dir()]
-                if len(roots) != 1 or roots[0].is_symlink():
-                    raise BaselineUnavailable(f"{filename} has no unique {DATA_DIR.as_posix()}: not a WebRouter source")
-                try:
-                    roots[0].rename(tree)
-                except OSError as error:
-                    if error.errno not in (errno.EEXIST, errno.ENOTEMPTY) or not tree.is_dir():
-                        raise
-        return Baseline(version=version, sdist_sha256=sha256, tree=tree)
+        if tree.is_dir():
+            return sha256, tree
+        filename = str(sdist["filename"])
+        data = self.get(str(sdist["url"]))
+        if sha256_hex(data) != sha256:
+            raise BaselineUnavailable(f"{filename}: its sha256 isn't the one PyPI publishes; not used")
+        folder.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix=".extract-", dir=folder) as temp:
+            unpacked = Path(temp)
+            try:
+                with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+                    archive.extractall(unpacked, filter="data")
+            except (tarfile.TarError, OSError, EOFError) as error:
+                raise BaselineUnavailable(f"{filename}: cannot extract the sdist") from error
+            roots = list(unpacked.iterdir())
+            if len(roots) != 1 or roots[0].is_symlink() or not roots[0].is_dir():
+                raise BaselineUnavailable(f"{filename} isn't one project folder: not a {package} source")
+            try:
+                roots[0].rename(tree)
+            except OSError as error:
+                if error.errno not in (errno.EEXIST, errno.ENOTEMPTY) or not tree.is_dir():
+                    raise
+        return sha256, tree
+
+    def fetch(self, version: str, cache: Path) -> Baseline:
+        sha256, tree = self._source(self.package, version, cache / version)
+        if (tree / DATA_DIR).is_dir():
+            return Baseline(version=version, sdist_sha256=sha256, tree=tree)
+        if (pinned := tables_pin(tree, version)) is None:
+            raise BaselineUnavailable(
+                f"{self.package} {version} ships no {DATA_DIR.as_posix()} and pins no {TABLES_PACKAGE}: "
+                "no data-driven tables to build from"
+            )
+        sha256, tables = self._source(TABLES_PACKAGE, pinned, cache / TABLES_PACKAGE / pinned)
+        if not (tables / TABLES_DATA_DIR).is_dir():
+            raise BaselineUnavailable(f"{TABLES_PACKAGE} {pinned}'s sdist has no {TABLES_DATA_DIR.as_posix()}")
+        return Baseline(version=version, sdist_sha256=sha256, tree=tables, package=TABLES_PACKAGE)

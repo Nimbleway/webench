@@ -4,7 +4,8 @@ Base and candidate need different WebRouter builds, and webench itself pins a th
 ``uv run --isolated --no-project`` with exactly: its WebRouter build, the pinned SDKs, and this repo's ``src`` on
 the path for the agent package. A released build is installed by its requirement. A candidate is installed from a
 checkout, which must be at the commit the agent config names with nothing uncommitted (the config's hash says which
-code answered), or from the wheel ``candidate_build`` made of a candidate folder over a release.
+code answered), or from the wheel ``candidate_build`` made of a candidate folder over a release: a WebRouter wheel
+alone, or a ``webrouter-data-driven`` wheel beside the baseline WebRouter release that pins it.
 """
 
 import subprocess
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from webench.errors import CandidateBuildFailed, CandidateCheckoutMismatch
 from webench.models import AgentConfig, Record
-from webench.validation.candidate_build import BUILT
+from webench.validation.candidate_build import BUILT, TABLES_PACKAGE, is_tables_wheel
 
 WORKER_MODULE = "webench.agent.worker"
 GIT_BUILD = "git:"  # an agent config's ``webrouter`` for a build from a checkout: "git:<commit>"
@@ -75,6 +76,12 @@ def build_args(name: str, webrouter: str, *, checkout: Path | None = None, wheel
     if webrouter.startswith(BUILT):
         if wheel is None or not wheel.is_file():
             raise CandidateBuildFailed(f"{name} is the built WebRouter {webrouter}; its wheel isn't there")
+        if is_tables_wheel(wheel):
+            baseline = webrouter.removeprefix(BUILT).rsplit("+", 1)[0]
+            return [
+                *("--with", f"webrouter{CHECKOUT_EXTRAS}=={baseline}"),
+                *("--with", f"{TABLES_PACKAGE} @ {wheel.resolve().as_uri()}"),
+            ]
         return ["--with", f"webrouter{CHECKOUT_EXTRAS} @ {wheel.resolve().as_uri()}"]
     return ["--with", webrouter]
 

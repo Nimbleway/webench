@@ -455,14 +455,17 @@ def test_the_worker_reads_the_tables_its_release_names(tmp_path: Path) -> None:
     (data / "methods-2.json").write_text(json.dumps({"rows": [{"provider": "exa"}]}))
     (data / "providers-2.json").write_text(json.dumps({"search": [{"id": "search:you:fast"}]}))
     (data / "provider_table.json").write_text(json.dumps({"search": [{"id": "search:stale"}]}))
-    assert measured_tables(tmp_path) == ([{"provider": "exa"}], {"search": [{"id": "search:you:fast"}]})
+    assert measured_tables(tmp_path / "data/data_driven") == (
+        [{"provider": "exa"}],
+        {"search": [{"id": "search:you:fast"}]},
+    )
 
 
 def test_a_release_with_no_manifest_entry_reads_the_tables_by_their_usual_names(tmp_path: Path) -> None:
     data = tmp_path / "data" / "data_driven"
     data.mkdir(parents=True)
     (data / "provider_table.json").write_text(json.dumps({"search": [{"id": "search:brave"}]}))
-    assert measured_tables(tmp_path) == (None, {"search": [{"id": "search:brave"}]})
+    assert measured_tables(tmp_path / "data/data_driven") == (None, {"search": [{"id": "search:brave"}]})
 
 
 def test_a_call_both_builds_failed_to_plan_is_listed_with_both_reasons() -> None:
@@ -478,7 +481,7 @@ def test_manifest_omission_disables_an_old_provider_file(tmp_path: Path) -> None
     data.mkdir(parents=True)
     (data / "manifest.json").write_text("{}")
     (data / "provider_table.json").write_text('{"search": [{"id": "search:stale"}]}')
-    assert measured_tables(tmp_path) == (None, None)
+    assert measured_tables(tmp_path / "data/data_driven") == (None, None)
 
 
 def test_gateway_is_not_inherited_by_replay() -> None:
