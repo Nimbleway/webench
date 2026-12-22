@@ -71,12 +71,12 @@ class EvidenceFlags(BaseModel):
 
     exclude_evidence: list[str] | None = Field(
         default=None,
-        description="Evidence providers that never check an answer, e.g. exa when its key doesn't work. Verdicts made "
+        description="Evidence vendors that never check an answer, e.g. exa when its key doesn't work. Verdicts made "
         "this way go to a file of their own, not comparable with the full set's.",
     )
     own_evidence: bool = Field(
         default=False,
-        description="When no other evidence provider is left, let an answer be checked by a vendor it was written "
+        description="When no other evidence vendor is left, let an answer be checked by a vendor it was written "
         "from. Not independent: for a run that can't use the others. Its verdicts are named for it.",
     )
 
