@@ -70,7 +70,7 @@ MSG_NOT_HIGHER = "the release version must be higher than the shipped {shipped!r
 MSG_NO_RELEASE = "there is no shipped release to import over"
 MSG_NO_LOCK_ENTRY = "{path} has no webrouter-data-driven entry to set the version of"
 MSG_STAGED = "the staged release does not read back as written: {first}"
-MSG_BAD_FILE = "the candidate's {name} is not a router file this package can read: {error!r}"
+MSG_BAD_FILE = "the candidate's {name} is not a router file this package can read ({error})"
 MSG_UNCOVERED = (
     "the fixed requests do not cover the release, so its golden tests would fail ({first}); "
     "add requests to scripts/release_prompts.py"
@@ -86,10 +86,10 @@ def candidate_files(folder: Path) -> dict[str, bytes]:
     """
     try:
         named = json.loads((folder / CANDIDATE_FILE).read_bytes())["files"]
-        if not isinstance(named, dict) or not all(isinstance(digest, str) for digest in named.values()):
-            raise TypeError(named)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise ValueError(MSG_NO_CANDIDATE.format(path=folder)) from exc
+    if not isinstance(named, dict) or not all(isinstance(digest, str) for digest in named.values()):
+        raise ValueError(MSG_NO_CANDIDATE.format(path=folder))
     files = {}
     for name, digest in named.items():
         if name not in ENTRIES:
@@ -125,7 +125,7 @@ def entry(name: str, content: bytes) -> dict[str, Any]:
     """The manifest's entry for a candidate file, checked as the router checks it.
 
     Raises:
-        ValueError: naming the file, for one the router or the manifest can't read.
+        ValueError: for a file the router refuses, or one whose shape its readers can't walk, naming it.
     """
     try:
         if name == TABLE_FILE:
@@ -134,8 +134,8 @@ def entry(name: str, content: bytes) -> dict[str, Any]:
         if name == STAGE2_FILE:
             return stage2_entry(content)
         return method_entry(content)
-    except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError(MSG_BAD_FILE.format(name=name, error=exc)) from exc
+    except (AttributeError, IndexError, KeyError, TypeError) as exc:
+        raise ValueError(MSG_BAD_FILE.format(name=name, error=f"{type(exc).__name__}: {exc}")) from exc
 
 
 def golden_rows(table: ToolTable, stage2: Stage2 | None) -> list[list[Any]]:

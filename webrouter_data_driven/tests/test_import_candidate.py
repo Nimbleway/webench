@@ -158,9 +158,13 @@ def test_a_candidate_json_whose_files_is_not_an_object_is_refused(release: Relea
         candidate_import.import_candidate(folder)
 
 
-def test_a_tool_table_missing_a_field_is_refused_naming_the_file(release: Release, tmp_path: Path) -> None:
+@pytest.mark.parametrize("broken", ["no trained_at", "a table that is a list"])
+def test_a_malformed_tool_table_is_refused_naming_the_file(release: Release, tmp_path: Path, broken: str) -> None:
     table = json.loads(retrained_table())
-    del table["trained_at"]
+    if broken == "no trained_at":
+        del table["trained_at"]
+    else:
+        table["tables"][-1] = list(table["tables"][-1])
     folder = write_candidate(tmp_path / "candidate", {"tool_table.json": json.dumps(table).encode()})
     before = release.snapshot()
     with pytest.raises(ValueError, match="tool_table.json"):
