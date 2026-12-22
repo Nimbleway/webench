@@ -9,45 +9,41 @@ needs nothing beyond the standard library, from ``webrouter_data_driven``.
 import subprocess
 from collections.abc import Mapping
 from pathlib import Path
+from types import MappingProxyType
 
 from webench.errors import CandidateBuildFailed
-from webench.validation.candidate_build import TABLES_PACKAGE, is_tables_wheel
+from webench.validation.candidate_build import TABLES_PACKAGE
 
 BUILD_TIMEOUT_S = 600
 SMOKE_TIMEOUT_S = 600
 OUTPUT_CHARS = 400  # of a failed command's output, in the error
 SMOKE = """\
-import json
-from importlib.resources import files
+{manifest}
+from {module}.providers import shipped_providers
+from {module}.table import shipped_table
 
-from web_router.routing.data_driven.providers import shipped_providers
-from web_router.routing.data_driven.table import shipped_table
-
-manifest = json.loads((files("web_router") / "data/data_driven/manifest.json").read_bytes())
 shipped_providers()
 if "stage2" in manifest:
-    from web_router.routing.data_driven.stage2 import shipped_stage2
+    from {module}.stage2 import shipped_stage2
     shipped_stage2()
 if "method_table" in manifest:
-    from web_router.routing.data_driven.methods import shipped_methods
+    from {module}.methods import shipped_methods
     shipped_methods()
 print(shipped_table().version)
 """
-TABLES_SMOKE = """\
-from webrouter_data_driven.constants import DATA_DRIVEN_MANIFEST_FILE
-from webrouter_data_driven.providers import shipped_providers
-from webrouter_data_driven.table import read_release, shipped_table
-
-manifest = read_release(DATA_DRIVEN_MANIFEST_FILE)
-shipped_providers()
-if "stage2" in manifest:
-    from webrouter_data_driven.stage2 import shipped_stage2
-    shipped_stage2()
-if "method_table" in manifest:
-    from webrouter_data_driven.methods import shipped_methods
-    shipped_methods()
-print(shipped_table().version)
-"""
+SMOKES = MappingProxyType(  # by the package the wheel is a build of
+    {
+        "webrouter": SMOKE.format(
+            module="web_router.routing.data_driven",
+            manifest="import json\nfrom importlib.resources import files\n\n"
+            'manifest = json.loads((files("web_router") / "data/data_driven/manifest.json").read_bytes())',
+        ),
+        TABLES_PACKAGE: SMOKE.format(
+            module="webrouter_data_driven",
+            manifest='from webrouter_data_driven.table import read_release\n\nmanifest = read_release("manifest.json")',
+        ),
+    }
+)
 
 
 def _run(command: list[str], timeout_s: int, what: str, *, env: Mapping[str, str] | None = None) -> str:
@@ -81,8 +77,8 @@ class UvWheels:
             raise CandidateBuildFailed(f"uv build left {len(wheels)} wheels in {out}, not one")
         return wheels[0]
 
-    def release_of(self, wheel: Path) -> str:
-        package, smoke = (TABLES_PACKAGE, TABLES_SMOKE) if is_tables_wheel(wheel) else ("webrouter", SMOKE)
+    def release_of(self, wheel: Path, package: str) -> str:
+        smoke = SMOKES[package]
         command = ["uv", "run", "--no-project", "--isolated", "--with", f"{package} @ {wheel.resolve().as_uri()}"]
         if self.replay_env is None:
             command += ["python", "-c", smoke]

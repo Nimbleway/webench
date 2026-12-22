@@ -47,8 +47,8 @@ from webench.storage.objects import ObjectStore
 DATA_DIR = Path("src", "web_router", "data", "data_driven")  # where a WebRouter source up to 0.19 keeps its release
 TABLES_PACKAGE = "webrouter-data-driven"  # the package that ships the tables of a later WebRouter release
 TABLES_DATA_DIR = Path("src", "webrouter_data_driven", "data")  # where its source keeps them
+DATA_DIRS = MappingProxyType({"webrouter": DATA_DIR, TABLES_PACKAGE: TABLES_DATA_DIR})  # by the package a tree is
 MANIFEST = "manifest.json"
-TABLES_WHEEL = "webrouter_data_driven-"  # how the name of a wheel of ``TABLES_PACKAGE`` starts
 BUILD_FILE = "build.json"
 CANDIDATE_ID_CHARS = 12
 BUILT = "built:"  # an agent config's ``webrouter`` for a candidate built here: "built:<baseline>+<candidate id>"
@@ -62,7 +62,8 @@ class Baseline(Record):
     version: str  # the WebRouter release
     sdist_sha256: str  # of the sdist ``tree`` was unpacked from
     tree: Path
-    package: Literal["webrouter", "webrouter-data-driven"] = "webrouter"
+    package: str = "webrouter"
+    sdist_version: str | None = None  # the sdist's own version, when it isn't ``version``'s WebRouter sdist
 
     @property
     def data(self) -> Path:
@@ -70,7 +71,7 @@ class Baseline(Record):
 
     @property
     def data_dir(self) -> Path:
-        return TABLES_DATA_DIR if self.package == TABLES_PACKAGE else DATA_DIR
+        return DATA_DIRS[self.package]
 
     def manifest(self) -> dict[str, Any]:
         """The release's ``manifest.json``; BaselineUnavailable when the sdist has none to read."""
@@ -92,12 +93,6 @@ class Baseline(Record):
         return str(self.manifest()["version"])
 
 
-def is_tables_wheel(wheel: Path) -> bool:
-    """Whether ``wheel`` is a ``webrouter-data-driven`` build, which installs beside its WebRouter release, rather
-    than a WebRouter build."""
-    return wheel.name.startswith(TABLES_WHEEL)
-
-
 class BaselineSource(Protocol):
     """Where a released WebRouter's table source comes from (PyPI in production)."""
 
@@ -116,9 +111,9 @@ class WheelBuilder(Protocol):
         """Build a wheel of the source ``tree`` into ``out``; its path."""
         ...
 
-    def release_of(self, wheel: Path) -> str:
-        """Install ``wheel`` alone in a throwaway environment, load its data-driven tables, and return the release it
-        reports. CandidateBuildFailed when it can't."""
+    def release_of(self, wheel: Path, package: str) -> str:
+        """Install ``wheel``, a build of ``package``, alone in a throwaway environment, load its data-driven tables,
+        and return the release it reports. CandidateBuildFailed when it can't."""
         ...
 
 
@@ -141,6 +136,8 @@ class CandidateBuild(Record):
     candidate_id: str
     baseline_version: str
     sdist_sha256: str
+    sdist_package: str = "webrouter"  # the package whose sdist ``sdist_sha256`` is
+    sdist_version: str | None = None  # that sdist's version, when it isn't ``baseline_version``'s WebRouter sdist
     base_release: str
     candidate_release: str
     replaced: dict[str, FileChange]  # every candidate file, by name: the baseline's sha256 and the candidate's
@@ -250,7 +247,7 @@ def _build_wheel(baseline: Baseline, files: dict[str, bytes], release: str, out:
         (tree / baseline.data_dir / name).write_bytes(data)
     (tree / baseline.data_dir / MANIFEST).write_bytes(rewritten_manifest(baseline.manifest(), files, release))
     wheel = wheels.build(tree, out)
-    if (reported := wheels.release_of(wheel)) != release:
+    if (reported := wheels.release_of(wheel, baseline.package)) != release:
         raise CandidateBuildFailed(f"the built WebRouter reports release {reported!r}, not {release!r}")
     return wheel
 
@@ -289,6 +286,8 @@ def build_candidate(
             candidate_id=new_id,
             baseline_version=baseline.version,
             sdist_sha256=baseline.sdist_sha256,
+            sdist_package=baseline.package,
+            sdist_version=baseline.sdist_version,
             base_release=baseline.release,
             candidate_release=release,
             replaced={name: FileChange(old_sha256=old[name], new_sha256=sha) for name, sha in candidate.files.items()},

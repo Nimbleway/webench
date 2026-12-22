@@ -2,9 +2,11 @@
 source and a wheel builder, and a candidate folder."""
 
 import asyncio
+import io
 import json
 import shutil
 import subprocess
+import tarfile
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -19,6 +21,7 @@ from webench.agent.loop import Attempt, Call, Turn
 from webench.agent.wire import AnswerLine, BadReply, Hello, Job
 from webench.api.one_arm import OneArmJudge, OneArmPlan
 from webench.datasets import Suite, load_suite
+from webench.errors import BaselineUnavailable
 from webench.hashing import agent_config_hash, sha256_hex
 from webench.models import AgentConfig, Response, Step
 from webench.router.candidate import Artifact, Candidate
@@ -216,6 +219,55 @@ class FakeBaseline:
         return Baseline(version=version, sdist_sha256="ab" * 32, tree=tree, package=self.package)
 
 
+def sdist_tar(root: str, files: Mapping[str, bytes]) -> bytes:
+    """A gzipped tar of ``files`` (by path) under the folder ``root``, as an sdist is."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        for name, data in files.items():
+            info = tarfile.TarInfo(f"{root}/{name}")
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
+def shipped_tables(folder: Path) -> dict[str, bytes]:
+    """The installed WebRouter's manifest and tool table, by their paths under ``folder``."""
+    return {
+        f"{folder.as_posix()}/{name}": (SHIPPED / name).read_bytes() for name in ("manifest.json", "tool_table.json")
+    }
+
+
+def webrouter_sdist(version: str) -> bytes:
+    """A WebRouter sdist up to 0.19: the tables inside ``web_router``."""
+    return sdist_tar(f"webrouter-{version}", shipped_tables(DATA_DIR))
+
+
+class FakePyPI:
+    """PyPI's JSON API and files for ``sdists`` (by package and version), from memory. ``published`` replaces the
+    sha256 the API gives for every sdist; ``latest`` is WebRouter's newest version. ``urls`` lists each URL asked."""
+
+    def __init__(
+        self, sdists: Mapping[tuple[str, str], bytes], *, published: str | None = None, latest: str = "0.18.0"
+    ) -> None:
+        self.sdists, self.published, self.newest = dict(sdists), published, latest
+        self.urls: list[str] = []
+
+    def sha256(self, package: str, version: str) -> str:
+        return self.published or sha256_hex(self.sdists[(package, version)])
+
+    def __call__(self, url: str) -> bytes:
+        self.urls.append(url)
+        if url.endswith("/webrouter/json"):
+            return json.dumps({"info": {"version": self.newest}}).encode()
+        for (package, version), body in self.sdists.items():
+            if url.endswith(f"/{package}/{version}/json"):
+                file = {"packagetype": "sdist", "filename": f"{package}-{version}.tar.gz", "url": f"files/{package}"}
+                return json.dumps({"urls": [{**file, "digests": {"sha256": self.sha256(package, version)}}]}).encode()
+            if url == f"files/{package}":
+                return body
+        raise BaselineUnavailable(f"{url}: PyPI answered 404")
+
+
 class FakeWheels:
     """A ``WheelBuilder`` whose wheel holds the built tree's manifest; its smoke check reports that manifest's release
     (``reports`` instead, when set). ``built`` lists each tree it built."""
@@ -236,7 +288,7 @@ class FakeWheels:
         wheel.write_bytes(files["manifest.json"])
         return wheel
 
-    def release_of(self, wheel: Path) -> str:
+    def release_of(self, wheel: Path, package: str) -> str:
         return self.reports or str(json.loads(wheel.read_bytes())["version"])
 
     def last_tree(self) -> dict[str, bytes]:

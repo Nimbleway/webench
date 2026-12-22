@@ -20,9 +20,15 @@ from webench.release import RELEASE_FILE, StageCaps, read_validation_release
 from webench.scoring.policy import EvidencePolicy
 from webench.storage.results import check_results_destination
 from webench.store import RunFolder, folder_name
-from webench.validation.candidate_build import Baseline, BuildPorts, BuiltCandidate, build_candidate
+from webench.validation.candidate_build import TABLES_PACKAGE, Baseline, BuildPorts, BuiltCandidate, build_candidate
 from webench.validation.config import AgentSettings, SideBuild, agent_configs, load_agent_settings, webrouter_models
-from webench.validation.environments import GIT_BUILD, CandidateInstall, check_candidate_checkout, checkout_commit
+from webench.validation.environments import (
+    GIT_BUILD,
+    RELEASED,
+    CandidateInstall,
+    check_candidate_checkout,
+    checkout_commit,
+)
 from webench.validation.manifest import check_validation_folder
 from webench.validation.stages import Stage, stage_prompts
 from webench.validation.thresholds import Thresholds
@@ -32,7 +38,6 @@ DATA_SETS = "data_sets"
 RUNS = Path("runs") / "validation"  # under runs/, which is gitignored
 BASELINES = "webrouter"  # the baselines' folder under the cache
 COMMIT_CHARS = 12  # of the candidate's commit in its agent config
-RELEASED = "webrouter[all]=={version}"  # the base side's requirement
 _VERSION = re.compile(r"^[0-9][0-9A-Za-z.+!-]*$")
 
 
@@ -133,7 +138,8 @@ def sides_of(request: CandidateInputs, ports: BuildPorts) -> Sides:
         request.candidate, baseline, cache=cache, allow_identical=request.allow_identical, ports=ports
     )
     candidate = SideBuild(webrouter=built.webrouter, release=built.build.candidate_release)
-    return Sides(baseline, base, candidate, CandidateInstall(wheel=built.wheel), built)
+    beside = base.webrouter if baseline.package == TABLES_PACKAGE else None
+    return Sides(baseline, base, candidate, CandidateInstall(wheel=built.wheel, beside=beside), built)
 
 
 def spend_cap(release: Path, caps: StageCaps | None, request: ValidateRequest) -> float:

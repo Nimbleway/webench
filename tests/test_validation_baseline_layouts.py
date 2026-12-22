@@ -1,114 +1,93 @@
 """The baseline's tables in either layout a WebRouter release can have: inside ``web_router`` (up to 0.19), or in the
 ``webrouter-data-driven`` package the release pins (later releases)."""
 
-import io
 import json
 import subprocess
 import sys
-import tarfile
 from pathlib import Path
 
 import pytest
 
-from tests.validation_fakes import GOLDEN_TABLE, SHIPPED, FakeBaseline, FakeWheels, candidate_folder, ports
+from tests.validation_fakes import (
+    GOLDEN_TABLE,
+    SHIPPED,
+    FakeBaseline,
+    FakePyPI,
+    FakeWheels,
+    candidate_folder,
+    ports,
+    sdist_tar,
+    shipped_tables,
+    webrouter_sdist,
+)
 from webench.errors import BaselineUnavailable
 from webench.hashing import sha256_hex
 from webench.validation import replay_worker, wheels
 from webench.validation.candidate_build import BUILT, DATA_DIR, TABLES_DATA_DIR, TABLES_PACKAGE, build_candidate
-from webench.validation.environments import build_args
+from webench.validation.environments import CandidateInstall, build_args
 from webench.validation.pypi import PyPI
+from webench.validation.setup import CandidateInputs, sides_of
 
 REPO = Path(__file__).resolve().parents[1]
 TABLES_SRC = REPO / "webrouter_data_driven" / "src"
-TABLE_FILES = ("manifest.json", "tool_table.json")
-
-
-def _tar(root: str, files: dict[str, bytes]) -> bytes:
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
-        for name, data in files.items():
-            info = tarfile.TarInfo(f"{root}/{name}")
-            info.size = len(data)
-            archive.addfile(info, io.BytesIO(data))
-    return buffer.getvalue()
-
-
-def _tables(folder: Path) -> dict[str, bytes]:
-    return {f"{folder.as_posix()}/{name}": (SHIPPED / name).read_bytes() for name in TABLE_FILES}
+OLD, NEW, TABLES = ("webrouter", "0.19.0"), ("webrouter", "0.20.0"), (TABLES_PACKAGE, "0.2.0")
 
 
 def _pyproject(*dependencies: str) -> bytes:
     return f"[project]\nname = 'webrouter'\ndependencies = {json.dumps(list(dependencies))}\n".encode()
 
 
-def old_webrouter() -> bytes:
-    """A WebRouter sdist up to 0.19: the tables inside ``web_router``."""
-    return _tar("webrouter-0.19.0", {"pyproject.toml": _pyproject("httpx>=0.27"), **_tables(DATA_DIR)})
-
-
-def new_webrouter(pin: str = "webrouter-data-driven==0.2.0") -> bytes:
+def new_webrouter(*pins: str) -> bytes:
     """A WebRouter sdist from 0.20, as webrouter main builds it: no tables, a pin on the package that ships them."""
-    return _tar("webrouter-0.20.0", {"pyproject.toml": _pyproject("httpx>=0.27", pin), "src/web_router/x.py": b""})
+    pyproject = _pyproject("httpx>=0.27", *(pins or ("webrouter-data-driven==0.2.0",)))
+    return sdist_tar("webrouter-0.20.0", {"pyproject.toml": pyproject, "src/web_router/x.py": b""})
 
 
 def tables_sdist() -> bytes:
     pyproject = b"[project]\nname = 'webrouter-data-driven'\nversion = '0.2.0'\n"
-    return _tar("webrouter_data_driven-0.2.0", {"pyproject.toml": pyproject, **_tables(TABLES_DATA_DIR)})
-
-
-class FakeIndex:
-    """PyPI's JSON API and files for several packages, from memory: ``sdists`` by (package, version)."""
-
-    def __init__(self, sdists: dict[tuple[str, str], bytes]) -> None:
-        self.sdists = sdists
-        self.urls: list[str] = []
-
-    def __call__(self, url: str) -> bytes:
-        self.urls.append(url)
-        for (package, version), body in self.sdists.items():
-            if url.endswith(f"/{package}/{version}/json"):
-                file = {"packagetype": "sdist", "filename": f"{package}-{version}.tar.gz", "url": f"files/{package}"}
-                return json.dumps({"urls": [{**file, "digests": {"sha256": sha256_hex(body)}}]}).encode()
-            if url == f"files/{package}":
-                return body
-        raise BaselineUnavailable(f"{url}: PyPI answered 404")
+    return sdist_tar("webrouter_data_driven-0.2.0", {"pyproject.toml": pyproject, **shipped_tables(TABLES_DATA_DIR)})
 
 
 def test_an_old_release_is_its_own_baseline(tmp_path: Path) -> None:
-    body = old_webrouter()
-    baseline = PyPI(get=FakeIndex({("webrouter", "0.19.0"): body})).fetch("0.19.0", tmp_path)
-    assert (baseline.package, baseline.sdist_sha256) == ("webrouter", sha256_hex(body))
+    body = webrouter_sdist("0.19.0")
+    baseline = PyPI(get=FakePyPI({OLD: body})).fetch("0.19.0", tmp_path)
+    assert (baseline.package, baseline.sdist_version, baseline.sdist_sha256) == ("webrouter", None, sha256_hex(body))
     assert baseline.data == baseline.tree / DATA_DIR
     assert baseline.release == json.loads((SHIPPED / "manifest.json").read_bytes())["version"]
 
 
 def test_a_release_that_pins_webrouter_data_driven_is_built_from_that_packages_sdist(tmp_path: Path) -> None:
-    tables = tables_sdist()
-    index = FakeIndex({("webrouter", "0.20.0"): new_webrouter(), (TABLES_PACKAGE, "0.2.0"): tables})
+    index = FakePyPI({NEW: new_webrouter(), TABLES: tables_sdist()})
     baseline = PyPI(get=index).fetch("0.20.0", tmp_path)
-    assert (baseline.version, baseline.package, baseline.sdist_sha256) == ("0.20.0", TABLES_PACKAGE, sha256_hex(tables))
+    assert (baseline.version, baseline.package, baseline.sdist_version) == ("0.20.0", TABLES_PACKAGE, "0.2.0")
+    assert baseline.sdist_sha256 == index.sha256(*TABLES)
     assert baseline.data == baseline.tree / TABLES_DATA_DIR
     assert baseline.release == json.loads((SHIPPED / "manifest.json").read_bytes())["version"]
-    assert f"/{TABLES_PACKAGE}/0.2.0/json" in index.urls[-2]
     assert PyPI(get=index).fetch("0.20.0", tmp_path) == baseline
+
+
+def test_a_package_whose_name_only_starts_with_webrouter_data_driven_is_not_the_pin(tmp_path: Path) -> None:
+    pins = ("webrouter-data-driven-extras==1.0", "webrouter-data-driven==0.2.0")
+    index = FakePyPI({NEW: new_webrouter(*pins), TABLES: tables_sdist()})
+    assert PyPI(get=index).fetch("0.20.0", tmp_path).sdist_version == "0.2.0"
 
 
 @pytest.mark.parametrize(
     ("pin", "why"), [("webrouter-data-driven>=0.2", "one version"), ("webrouter-data-driven==0.3.0", "404")]
 )
 def test_a_pin_that_names_no_published_version_is_refused(tmp_path: Path, pin: str, why: str) -> None:
-    index = FakeIndex({("webrouter", "0.20.0"): new_webrouter(pin), (TABLES_PACKAGE, "0.2.0"): tables_sdist()})
+    index = FakePyPI({NEW: new_webrouter(pin), TABLES: tables_sdist()})
     with pytest.raises(BaselineUnavailable, match=why):
         PyPI(get=index).fetch("0.20.0", tmp_path)
 
 
 def test_a_release_with_no_tables_and_no_pin_is_refused(tmp_path: Path) -> None:
-    body = _tar("webrouter-0.20.0", {"pyproject.toml": _pyproject("httpx>=0.27")})
+    body = sdist_tar("webrouter-0.20.0", {"pyproject.toml": _pyproject("httpx>=0.27")})
     with pytest.raises(BaselineUnavailable, match=f"pins no {TABLES_PACKAGE}"):
-        PyPI(get=FakeIndex({("webrouter", "0.20.0"): body})).fetch("0.20.0", tmp_path)
+        PyPI(get=FakePyPI({NEW: body})).fetch("0.20.0", tmp_path)
 
 
-def test_a_candidate_over_the_package_baseline_replaces_the_packages_tables(tmp_path: Path) -> None:
+def test_a_candidate_over_the_package_baseline_replaces_its_tables_and_records_whose_sdist(tmp_path: Path) -> None:
     fakes = FakeWheels()
     baseline = FakeBaseline(package=TABLES_PACKAGE).fetch("0.20.0", tmp_path / "baseline")
     built = build_candidate(
@@ -119,20 +98,24 @@ def test_a_candidate_over_the_package_baseline_replaces_the_packages_tables(tmp_
         ports=ports(wheels=fakes),
     )
     assert fakes.last_tree()["tool_table.json"] == GOLDEN_TABLE.read_bytes()
-    assert built.wheel.name.startswith("webrouter_data_driven-")
     assert json.loads(fakes.last_tree()["manifest.json"])["version"] == built.build.candidate_release
+    assert (built.build.baseline_version, built.build.sdist_package) == ("0.20.0", TABLES_PACKAGE)
 
 
-def test_a_package_wheel_installs_beside_its_baseline_release(tmp_path: Path) -> None:
-    wheel = tmp_path / "webrouter_data_driven-0.2.0-py3-none-any.whl"
-    wheel.write_bytes(b"")
-    assert build_args("c", f"{BUILT}0.20.0+abc123", wheel=wheel) == [
+def test_the_package_candidate_installs_beside_the_baseline_release(tmp_path: Path) -> None:
+    request = CandidateInputs(candidate=str(candidate_folder(tmp_path / "candidate")), cache=tmp_path / "cache")
+    sides = sides_of(request, ports(baseline=FakeBaseline(latest="0.20.0", package=TABLES_PACKAGE)))
+    assert sides.install.beside == sides.base.webrouter == "webrouter[all]==0.20.0"
+    assert sides.install.wheel is not None
+    assert build_args("c", sides.candidate.webrouter, install=sides.install) == [
         *("--with", "webrouter[all]==0.20.0"),
-        *("--with", f"{TABLES_PACKAGE} @ {wheel.resolve().as_uri()}"),
+        *("--with", f"{TABLES_PACKAGE} @ {sides.install.wheel.resolve().as_uri()}"),
     ]
-    old = tmp_path / "webrouter-0.19.0-py3-none-any.whl"
-    old.write_bytes(b"")
-    assert build_args("c", f"{BUILT}0.19.0+abc123", wheel=old) == ["--with", f"webrouter[all] @ {old.as_uri()}"]
+    old = sides_of(request, ports(baseline=FakeBaseline(latest="0.19.0")))
+    assert old.install.beside is None and old.install.wheel is not None
+    assert build_args("c", f"{BUILT}0.19.0+abc", install=CandidateInstall(wheel=old.install.wheel)) == [
+        *("--with", f"webrouter[all] @ {old.install.wheel.resolve().as_uri()}")
+    ]
 
 
 def test_a_package_wheels_smoke_check_installs_and_loads_that_package(
@@ -145,19 +128,15 @@ def test_a_package_wheels_smoke_check_installs_and_loads_that_package(
         return "0.2.0\n"
 
     monkeypatch.setattr(wheels, "_run", run)
-    wheels.UvWheels().release_of(tmp_path / "webrouter_data_driven-0.2.0-py3-none-any.whl")
+    wheels.UvWheels().release_of(tmp_path / "webrouter_data_driven-0.2.0-py3-none-any.whl", TABLES_PACKAGE)
     [command] = commands
     assert command[command.index("--with") + 1].startswith(f"{TABLES_PACKAGE} @ ")
-    assert command[-1] == wheels.TABLES_SMOKE
+    assert command[-1] == wheels.SMOKES[TABLES_PACKAGE]
 
 
 def test_the_package_smoke_reports_the_release_its_tables_name() -> None:
-    done = subprocess.run(
-        [sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, {str(TABLES_SRC)!r})\n{wheels.TABLES_SMOKE}"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    script = f"import sys; sys.path.insert(0, {str(TABLES_SRC)!r})\n{wheels.SMOKES[TABLES_PACKAGE]}"
+    done = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, check=True)
     manifest = json.loads((TABLES_SRC / "webrouter_data_driven" / "data" / "manifest.json").read_bytes())
     assert done.stdout.strip() == manifest["version"]
 
