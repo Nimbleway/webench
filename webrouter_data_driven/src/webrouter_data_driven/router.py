@@ -7,7 +7,8 @@ first. Two rules then refine the first method:
 - When it is search or research, the search-or-research model (:mod:`.stage2`) picks between the two.
 - When it is extract and the router was built with ``browse=True``, the browse rule (:mod:`.browse_rule`) turns
   a request to find something by using a site into browse.
-- When it is extract or browse and the call names no URL it may read, search or research runs instead.
+- When it is extract or browse and the call names no URL it may read, search runs instead, and the
+  search-or-research model then picks between the two as it does for any search.
 
 Under a cost budget, a research or browse call whose cheapest measured tier the call can run costs more than half
 the budget left runs search instead (extract, for a browse whose URL the call may read). Otherwise its tier is the
@@ -165,14 +166,14 @@ class DataDrivenRouter:
         reason = self._reason(row, tools[0])
         if self.browse and tools[0] == "extract" and req.urls and browse_rule(req.prompt, req.urls[0]):
             tools, reason = _first("browse", tools), DATA_DRIVEN_REASON_BROWSE_RULE.format(reason=reason)
-        if self.stage2 is not None and tools[0] in ("search", "research"):
-            picked: ToolName = "research" if self.stage2.research(req.prompt) else "search"
-            if picked != tools[0]:
-                tools, reason = _first(picked, tools), DATA_DRIVEN_REASON_STAGE2.format(reason=reason, tool=picked)
         if tools[0] in DATA_DRIVEN_NO_URL and not req.urls:
             was, instead = tools[0], DATA_DRIVEN_NO_URL[tools[0]]
             tools = _first(instead, [tool for tool in tools if tool != was])
             reason = DATA_DRIVEN_REASON_NO_URL.format(reason=reason, tool=instead, was=was)
+        if self.stage2 is not None and tools[0] in ("search", "research"):
+            picked: ToolName = "research" if self.stage2.research(req.prompt) else "search"
+            if picked != tools[0]:
+                tools, reason = _first(picked, tools), DATA_DRIVEN_REASON_STAGE2.format(reason=reason, tool=picked)
         if not req.urls:  # nothing to read: extract is never a fallback either
             tools = [tool for tool in tools if tool != "extract"]
         cap = req.budget.max_cost_usd if req.budget is not None else None

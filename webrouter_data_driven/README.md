@@ -55,8 +55,9 @@ make build    # sdist and wheel into dist/
 
 The tests run offline. Besides the router's own tests, they run webrouter's plugin contract kit
 (`check_router_plugin`) and an equivalence check: over every golden prompt and four configs, the plugin's decisions,
-measured costs and extra modes must equal those of the data-driven router built into webrouter. webrouter is a
-development dependency only, pinned in `pyproject.toml`.
+measured costs and extra modes must equal those of the data-driven router built into webrouter at the pinned
+commit, except when an extract or browse has no URL to start from: here search runs and the search-or-research
+model decides. webrouter is a development dependency only, pinned in `pyproject.toml`.
 
 | Path | What it is |
 |---|---|

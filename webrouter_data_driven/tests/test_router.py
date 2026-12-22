@@ -55,10 +55,21 @@ def test_browse_is_ranked_only_by_a_router_built_to() -> None:
     )
 
 
-def test_a_browse_with_no_url_to_start_from_runs_research() -> None:
-    decision = DataDrivenRouter(browse=True).route(_req("log in to gamestop and add a PS5 to the cart"))
+def test_a_browse_with_no_url_to_start_from_runs_search() -> None:
+    decision = DataDrivenRouter(browse=True).route(_req("Search web: city council meeting schedule for next month"))
+    assert decision.tools == ["search", "research"]
+    assert (decision.reason or "").endswith("search instead of browse, since the call names no URL it may read")
+
+
+def test_a_browse_with_no_url_runs_research_when_the_search_or_research_model_says_so() -> None:
+    prompt = (
+        "Find the annual report figures for registered security officers over the last five years across every province"
+    )
+    decision = DataDrivenRouter(browse=True).route(_req(prompt))
     assert decision.tools == ["research", "search"]
-    assert (decision.reason or "").endswith("research instead of browse, since the call names no URL it may read")
+    assert (decision.reason or "").endswith(
+        "search instead of browse, since the call names no URL it may read; research by the search-or-research model"
+    )
 
 
 @pytest.mark.parametrize("browse", ["false", 1, None])

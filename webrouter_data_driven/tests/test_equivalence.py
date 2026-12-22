@@ -5,6 +5,11 @@ and each budget, webrouter builds the request its own built-in router is shown; 
 process and the plugin answers the same request as wire JSON. Both answers are read back from the wire, as
 webrouter reads a plugin's, and must be equal field for field. What the plugin describes -- the modes it asks
 to be shown and the measured costs it prices with -- must equal the built-in's attributes too.
+
+One difference is intended: when an extract or browse has no URL to start from, the plugin runs search and lets
+the search-or-research model decide, where the built-in runs search for an extract and research for a browse. Such
+a request passes when both routers say they replaced the method for want of a URL; ``test_router.py`` checks the
+plugin's own choice.
 """
 
 from __future__ import annotations
@@ -30,6 +35,7 @@ from webrouter_data_driven import DataDrivenRouter
 GOLDEN = Path(__file__).parent / "data" / "golden.jsonl.gz"
 CONFIGS = [{}, {"browse": True}, {"prefer": "cheap"}, {"prefer": "accurate"}]
 BUDGETS = [None, Budget(max_cost_usd=0.006), Budget(max_cost_usd=0.5), Budget(time_limit_s=5.0, strict=True)]
+NO_URL = "since the call names no URL it may read"
 SHOWN: list[RouteRequest] = []
 
 
@@ -69,6 +75,10 @@ def _as_read(decision: RouteDecision) -> RouteDecision:
     return decision_from_wire(decision_to_wire(decision))
 
 
+def _both_replaced_for_no_url(*decisions: RouteDecision) -> bool:
+    return all(NO_URL in (decision.reason or "") for decision in decisions)
+
+
 @pytest.mark.usefixtures("every_backend")
 @pytest.mark.parametrize("config", CONFIGS, ids=json.dumps)
 def test_every_golden_prompt_is_decided_the_same(config: dict[str, Any]) -> None:
@@ -85,7 +95,8 @@ def test_every_golden_prompt_is_decided_the_same(config: dict[str, Any]) -> None
     for req in SHOWN:
         wire = request_to_wire(req)
         ours = _as_read(built_in.route(request_from_wire(wire)))
-        if decision_from_wire(plugin.route(wire)) != ours:
+        theirs = decision_from_wire(plugin.route(wire))
+        if theirs != ours and not _both_replaced_for_no_url(theirs, ours):
             differ.append(req.prompt)
     assert not differ, f"{len(differ)} of {len(SHOWN)} requests decided differently, first {differ[:3]!r}"
 
@@ -98,7 +109,8 @@ def test_every_golden_prompt_blank_too_is_decided_the_same_over_the_kits_candida
         for prompt in _golden():
             req = RouteRequest(prompt=prompt, candidates=pool, deadline_s=1.0, budget=budget)
             wire = request_to_wire(req)
-            if decision_from_wire(plugin.route(wire)) != _as_read(built_in.route(request_from_wire(wire))):
+            theirs, ours = decision_from_wire(plugin.route(wire)), _as_read(built_in.route(request_from_wire(wire)))
+            if theirs != ours and not _both_replaced_for_no_url(theirs, ours):
                 differ.append(prompt)
     assert not differ, f"{len(differ)} prompts decided differently, first {differ[:3]!r}"
 
@@ -124,6 +136,8 @@ def test_a_plan_through_the_plugin_is_the_built_ins_plan(config: dict[str, Any])
         ):
             for prompt in _prompts()[::10]:
                 a, b = ours.plan(prompt), theirs.plan(prompt)
+                if _both_replaced_for_no_url(a.decision, b.decision):
+                    continue
                 assert (b.tool, b.decision.merged, b.decision.reason) == (a.tool, a.decision.merged, a.decision.reason)
     finally:
         unregister_router("built-in")
