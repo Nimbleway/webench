@@ -1,4 +1,4 @@
-# What a router release run uses. Read by `webench router build` (src/webench/release.py); unknown keys are an error.
+# What a router release run uses. Read by `webench router build` (webench/release.py); unknown keys are an error.
 # Change a value here, not in code, and bump the version of the file it changes.
 
 [tool_table]

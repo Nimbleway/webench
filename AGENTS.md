@@ -1,7 +1,7 @@
 # Working in this repo (for coding agents)
 
 WebBench: benchmarks of web search and research APIs at their effort tiers, scored by an LLM judge. One project at
-the repo root: the package is `src/webench/`, the `webench` CLI is `src/webench/cli/`, tests are in `tests/`.
+the repo root: the package is `webench/`, the `webench` CLI is `webench/cli/`, tests are in `tests/`.
 
 Run everything from the repo root:
 
@@ -501,7 +501,7 @@ uv run webench release run --datasets <folder or s3://...> --suite <suite or dat
 
 ### Agent arms
 
-An agent config names its **arm**: how the model gets to the web (`src/webench/agent/arms.py`).
+An agent config names its **arm**: how the model gets to the web (`webench/agent/arms.py`).
 
 | Arm | The model gets | Models |
 |---|---|---|
@@ -685,9 +685,9 @@ answer reaches the file. Fields, rows left off and refusals: `docs/site-export.m
 
 | Path | What it is |
 |---|---|
-| `src/webench/` | `api/` (what the CLI calls), `vendors/`, `runner/`, `store/`, `scoring/`, `report/`, `cli/` |
+| `webench/` | `api/` (what the CLI calls), `vendors/`, `runner/`, `store/`, `scoring/`, `report/`, `cli/` |
 | `tests/` | Offline tests with fake vendors and a fake judge |
-| `src/webench/router/`, `release.toml` | Building the router's files (`webench router build`) and what a release builds from |
+| `webench/router/`, `release.toml` | Building the router's files (`webench router build`) and what a release builds from |
 | `vendor_configs.toml` | Vendor configs (one vendor at one tier, fixed params) and the answer writer |
 | `agent_configs.toml` | The agent models: budgets, token prices, arms, worker packages |
 | `harness_configs.toml`, `harness_rules.toml` | Coding-agent harness settings, and the rule sets `check --rules` runs |

@@ -29,7 +29,7 @@ from webench.validation.setup import RUNS, CandidateInputs, check_inputs, sides_
 Env = Mapping[str, str]
 REPLAYS = RUNS / "replay"
 REPORT = "replay.json"
-SRC = Path(__file__).resolve().parents[2]  # this repo's src, where the worker module is
+SRC = Path(__file__).resolve().parents[2]  # this repo's root, where the worker package is
 
 
 class ReplayRequest(CandidateInputs):

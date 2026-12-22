@@ -64,7 +64,7 @@ class UvEnvironment:
 
     def _run(self, argv: Sequence[str], *, timeout_s: float, what: str) -> str:
         """``argv``'s stdout, with this repo's ``src`` on the path; its stderr shows as it runs."""
-        on_path = {**self._inherited, "PYTHONPATH": str(self._root / "src")}
+        on_path = {**self._inherited, "PYTHONPATH": str(self._root)}
         try:
             done = subprocess.run(argv, env=on_path, stdout=subprocess.PIPE, text=True, timeout=timeout_s, check=False)
         except subprocess.TimeoutExpired as error:
@@ -99,7 +99,7 @@ class UvEnvironment:
             *("--settings", str(self._root / HARNESS_SETTINGS), "--out", str(out)),
             *(() if only is None else ("--only", only)),
         )
-        passed = {**keys, **self._inherited, "PYTHONPATH": str(self._root / "src")}
+        passed = {**keys, **self._inherited, "PYTHONPATH": str(self._root)}
         try:
             done = subprocess.run(argv, env=passed, timeout=PROVIDER_CHECK_TIMEOUT_S, check=False)
         except subprocess.TimeoutExpired as error:

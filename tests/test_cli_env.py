@@ -32,6 +32,6 @@ def test_parse_skips_comments_and_junk(tmp_path: Path) -> None:
 
 
 def test_repo_root_found_from_inside_and_not_outside(tmp_path: Path) -> None:
-    assert repo_root(ROOT / "src" / "webench") == ROOT
+    assert repo_root(ROOT / "webench") == ROOT
     with pytest.raises(NotInRepoError):
         repo_root(tmp_path)

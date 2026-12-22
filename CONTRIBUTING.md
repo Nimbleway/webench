@@ -2,7 +2,7 @@
 
 This repo holds four uv projects, each with its own `pyproject.toml` and lockfile:
 
-- the repo root: the benchmark and the `webench` CLI (`src/webench/`, `tests/`);
+- the repo root: the benchmark and the `webench` CLI (`webench/`, `tests/`);
 - [`judge/`](judge/): web-evals, the judge;
 - [`question_generation/`](question_generation/): the question builder;
 - [`webrouter_data_driven/`](webrouter_data_driven/): webrouter's data-driven router, published to PyPI.

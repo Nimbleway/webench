@@ -31,7 +31,7 @@ from webench.storage.dataset import MANIFEST, fetch_dataset
 from webench.storage.locations import S3Location, parse_location
 from webench.storage.objects import ObjectStore
 
-DATA_SETS = Path(__file__).resolve().parents[2] / "data_sets"
+DATA_SETS = Path(__file__).resolve().parents[1] / "data_sets"
 DATASET_CACHE = Path.home() / ".cache" / "webench" / "datasets"
 """Where a ``--suite`` that is an ``s3://`` dataset is downloaded to when a command has no ``--cache`` of its own."""
 

@@ -1,6 +1,6 @@
 # Every tracked path needs an owner; there is no catch-all `*`.
 # README.md, LICENSE and .gitignore are owned too, so a change to them needs approval.
-/src/            @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/webench/        @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
 /tests/          @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
 /pyproject.toml  @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
 /uv.lock         @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble

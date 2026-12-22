@@ -16,7 +16,7 @@ from webench.agent.loop import ModelSession
 from webench.agent.wire import Job
 from webench.agent.worker import env_redactor, installed_web_router, job_sessions, serve
 
-SRC = Path(__file__).resolve().parents[1] / "src"
+SRC = Path(__file__).resolve().parents[1]
 JOB = Job("q1", "Who?", "claude-sonnet-5-5", 0.36, 2.0, 10.0, max_calls=10, max_turns=14)
 
 
