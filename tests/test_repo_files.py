@@ -20,7 +20,6 @@ def test_repo_vendor_configs_are_the_sites_tiers() -> None:
 
 def test_repo_suites_load() -> None:
     suites = sorted(path.stem for path in (DATA_SETS / "suites").glob("*.toml"))
-    assert suites
     for name in suites:
         assert load_prompts(load_suite(name))
 

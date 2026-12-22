@@ -1,4 +1,4 @@
-"""The public use-case benchmark as the old one ran it: each vendor's own request, the job's tier, and the prices of
+"""Job-shaped research prompts: each vendor's own request, the job's tier, and the prices of
 tiers WebRouter doesn't price."""
 
 from collections.abc import Collection
@@ -27,7 +27,6 @@ from tests.runner_fakes import (
 )
 from tests.vendor_fakes import FakeRouter, ctx, research_response
 from webench import api, datasets
-from webench import config as config_module
 from webench.api.models import RunRequest
 from webench.api.setup import run_setup
 from webench.compare import default_pairs
@@ -186,19 +185,6 @@ def test_tier_hint_asks_each_prompt_only_of_its_tiers_configs(tmp_path: Path) ->
         ("r1", high.name),
     ]
     assert len(plan({})) == 6
-
-
-def test_the_public_suite_tiers_are_the_old_benchmarks_price_matched_configs() -> None:
-    suite = datasets.load_suite("public-use-cases")
-    configs = config_module.load_vendor_configs(ROOT / "vendor_configs.toml")
-    pro, ultra2x = configs.by_name("parallel.research@high"), configs.by_name("parallel.research@high.ultra2x")
-    assert suite.tier_hint == {
-        "medium": {"nimble.research@medium", pro.name},
-        "high": {"nimble.research@high", ultra2x.name},
-    }
-    assert ultra2x.params == {"provider_options": {"processor": "ultra2x"}} and ultra2x.price_usd == 0.6
-    prompt_tiers = {p.category: p.tier_hint for p in datasets.load_prompts(suite)}
-    assert prompt_tiers["fin_grounded_answer"] == "medium" and prompt_tiers["fin_due_diligence"] == "high"
 
 
 HIGH_PROMPT = '{"id": "a", "tool": "research", "query": "Q", "split": "test", "tier_hint": "high"}\n'
@@ -467,7 +453,7 @@ def test_a_tier_hint_runs_label_summary_counts_only_each_configs_own_tier() -> N
 
 
 def test_an_opt_in_config_runs_only_when_named_or_asked_by_the_tier_table(tmp_path: Path) -> None:
-    """ultra2x is the public use-case benchmark's: a research run that names no configs, or resumes a folder,
+    """ultra2x is opt-in: a research run that names no configs, or resumes a folder,
     leaves it out unless the run asks by a [tier_hint] table listing it."""
     name = "parallel.research@high.ultra2x"
     _files(tmp_path, f'[tier_hint]\nhigh = ["{name}"]\n')

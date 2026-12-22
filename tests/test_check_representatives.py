@@ -171,7 +171,7 @@ HIGH_QUESTIONS = [f"h{i}" for i in range(1, 9)]
 
 
 def tier_hint_run(root: Path, *, reverse: bool, params: Mapping[str, Any] | None = None) -> RunFolder:
-    """The public use-case layout: 8 medium questions asked of nimble medium and parallel high, 8 high questions of
+    """A two-tier layout: 8 medium questions asked of nimble medium and parallel high, 8 high questions of
     nimble high and parallel ultra2x. Every medium answer is fully correct; parallel misses every high question."""
     dims: dict[tuple[str, str], Mapping[str, float]] = {}
     for q in MEDIUM_QUESTIONS:

@@ -14,7 +14,7 @@ uv run webench <command> [options]
 Run the same command with `--dry-run` first:
 
 ```sh
-uv run webench run research --suite public-use-cases --limit 5 --dry-run
+uv run webench run research --suite <dataset folder> --limit 5 --dry-run
 ```
 
 It makes no billed call. It prints the run's folder, what's already done there, and per vendor config the calls,
@@ -46,7 +46,7 @@ What blocks what:
 
 ```sh
 uv run webench datasets                                                  # suites, splits, sha256
-uv run webench run research --suite public-use-cases --name try1 --limit 5    # every vendor config, opt-in ones aside
+uv run webench run research --suite <dataset folder> --name try1 --limit 5    # every vendor config, opt-in ones aside
 uv run webench run research --run runs/v3/<folder>                       # resume it
 uv run webench run research --run runs/v3/<folder> --retry-failed        # also redo vendor_error calls
 uv run webench judge --run runs/v3/<folder>                              # score what isn't scored yet
@@ -79,7 +79,7 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
 - **Narrowing a run:** `--vendor-configs exa.search@high parallel.search@low` (spaces or commas), `--split pick|test`,
   `--labels finance,gtm` (prompts with any of those labels, from the suite's `labels.toml`), `--ids <csv>` (only
   those prompt ids), `--limit N` (the first N, after `--labels` and `--ids`), `--tier-hint` (each prompt only on the
-  configs of its `tier_hint`, from the suite's `[tier_hint]` table; public-use-cases has one).
+  configs of its `tier_hint`, from the suite's `[tier_hint]` table).
 - **Resuming:** `--run <folder>` continues with the settings in `run.json`. That includes `--tier-hint`: a folder
   made with it records the `[tier_hint]` table it asked by, and `--run` resumes by that table with or without the
   flag, whatever the suite's table says now. A `--tier-hint` run gets a folder of its own
@@ -232,7 +232,7 @@ questions for its tool, with at least 90% of its answers judged. Search and Rese
 judged successes, the vendor's mean cost and its median latency. All boards must use the test split and one scorer,
 and the boards that fill one tool's tiers must come from runs of the same suite and answer writer (one run hash).
 A board records, per vendor config, how many questions went to the vendor as a job: instructions and a schema in
-the vendor's own fields, as the public use-case suite sends Nimble and Parallel (`job_requests`). A tier with any is
+the vendor's own fields, as a job-shaped prompt is sent to Nimble and Parallel (`job_requests`). A tier with any is
 refused, since a row runs on the question alone. A board written before the record is refused too. Regenerate it
 with `webench board`, which needs no vendor call.
 

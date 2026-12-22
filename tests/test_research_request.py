@@ -1,4 +1,4 @@
-"""What a research vendor is sent for a job's question: the cases the public use-case configs don't reach."""
+"""What a research vendor is sent for a job's question: the cases the faithful-port tests don't reach."""
 
 from typing import Any
 
