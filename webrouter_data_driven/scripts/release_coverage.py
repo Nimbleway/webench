@@ -1,0 +1,35 @@
+"""Whether the golden file's fixed requests reach every part of a release: what ``tests/test_golden.py`` holds the
+shipped release to, checked before an import replaces it."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from webrouter_data_driven.stage2 import Stage2
+from webrouter_data_driven.stage2_features import featurize_stage2
+from webrouter_data_driven.table import ToolTable
+
+UNREACHABLE = frozenset({"answer_type=none"})
+"""Model weights for a value web-router's features never compute: training rows with no answer type."""
+METHODS = frozenset({"search", "research", "extract", "browse"})
+
+
+def uncovered(rows: list[list[Any]], table: ToolTable, stage2: Stage2 | None) -> list[str]:
+    """What of ``table`` and ``stage2`` the golden ``rows`` never reach; empty when they reach all of it."""
+    full = table.tables[-1]
+    gaps = [
+        f"tool table feature {name!r}: {sorted(missing)}"
+        for index, name in enumerate(table.features)
+        if (missing := {key.split("|")[index] for key in full} - {row[1][index] for row in rows})
+    ]
+    if rows_missed := set(full) - {"|".join(row[1]) for row in rows}:
+        gaps.append(f"{len(rows_missed)} full rows of the tool table, the first {sorted(rows_missed)[0]!r}")
+    if labels := set(table.labels) - {row[2] for row in rows}:
+        gaps.append(f"tool labels {sorted(labels)}")
+    if stage2 is not None:
+        seen = {f"{name}={value}" for row in rows for name, value in featurize_stage2(row[0], stage2.features).items()}
+        if values := set(stage2.onehot) - seen - UNREACHABLE:
+            gaps.append(f"model values {sorted(values)}")
+        if methods := METHODS - {row[5] for row in rows}:
+            gaps.append(f"methods {sorted(methods)}")
+    return gaps

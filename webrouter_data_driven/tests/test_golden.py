@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from scripts import import_release as importer
+from scripts.release_coverage import UNREACHABLE
 from scripts.release_prompts import prompts
 from webrouter_data_driven.constants import DATA_DRIVEN_DATA_DIR, DATA_DRIVEN_MANIFEST_FILE
 from webrouter_data_driven.stage2 import shipped_stage2
@@ -25,10 +26,6 @@ DATA = resources.files("webrouter_data_driven").joinpath(*DATA_DRIVEN_DATA_DIR)
 
 def _golden() -> list[list[Any]]:
     return [json.loads(line) for line in gzip.decompress(GOLDEN.read_bytes()).decode("utf-8").splitlines()]
-
-
-UNREACHABLE = {"answer_type=none"}
-"""Model weights for a value web-router's features never compute: training rows with no answer type."""
 
 
 def test_features_table_model_and_browse_rule_agree_with_the_training_code_on_every_golden_request() -> None:

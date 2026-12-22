@@ -51,6 +51,7 @@ from scripts.release_manifest import (
     check_provider_version,
     check_version,
     left_out,
+    manifest_head,
     provider_entry,
     shipped,
     tool_entry,
@@ -65,12 +66,7 @@ from scripts.release_replay import (
     with_kept_model,
 )
 from scripts.release_version import PYPROJECT, set_version
-from webrouter_data_driven.constants import (
-    DATA_DRIVEN_DATA_DIR,
-    DATA_DRIVEN_MANIFEST_FILE,
-    DATA_DRIVEN_ROUTER_NAME,
-    DATA_DRIVEN_SCHEMA,
-)
+from webrouter_data_driven.constants import DATA_DRIVEN_DATA_DIR, DATA_DRIVEN_MANIFEST_FILE
 from webrouter_data_driven.methods import METHOD_ENTRY, checked_rows
 from webrouter_data_driven.providers import checked_points
 from webrouter_data_driven.stage2 import STAGE2_ENTRY, checked_stage2
@@ -162,15 +158,7 @@ def write_release(
     destination = DATA if destination is None else destination
     destination.mkdir(parents=True, exist_ok=True)
     (destination / TABLE_FILE).write_bytes(table)
-    manifest = {
-        "_about": "The data-driven router's release: one version for its data files and the features they were "
-        "trained with. Written by `make release`; do not edit by hand.",
-        "router": DATA_DRIVEN_ROUTER_NAME,
-        "version": version,
-        "schema": DATA_DRIVEN_SCHEMA,
-        "built": datetime.now(UTC).date().isoformat(),
-        "tool_table": entry,
-    }
+    manifest = manifest_head(version, datetime.now(UTC).date().isoformat(), entry, "release")
     providers = provider_entry(lookup, destination) if lookup is not None else carried(before, DATA)
     if providers is not None:
         check_provider_version(before, providers, version)
@@ -200,7 +188,7 @@ def staged_check(staged: Path, version: str, rows: list[list[Any]]) -> list[str]
     return differences(rows, table=table, stage2=stage2)
 
 
-def _backup(outputs: list[tuple[Path, Path]], staged: Path) -> dict[Path, Path]:
+def backup(outputs: list[tuple[Path, Path]], staged: Path) -> dict[Path, Path]:
     backups = {}
     for index, (_, destination) in enumerate(outputs):
         if destination.exists():
@@ -210,7 +198,7 @@ def _backup(outputs: list[tuple[Path, Path]], staged: Path) -> dict[Path, Path]:
     return backups
 
 
-def _publish(outputs: list[tuple[Path, Path]], backups: dict[Path, Path]) -> None:
+def publish(outputs: list[tuple[Path, Path]], backups: dict[Path, Path]) -> None:
     published = []
     try:
         for artifact, destination in outputs:
@@ -243,7 +231,7 @@ def import_release(
         names = (TABLE_FILE, DATA_DRIVEN_MANIFEST_FILE, *((PROVIDER_FILE,) if lookup is not None else ()), *brought)
         outputs = [(staged / name, DATA / name) for name in names]
         outputs.append((golden, GOLDEN))
-        _publish(outputs, _backup(outputs, staged))
+        publish(outputs, backup(outputs, staged))
     return []
 
 

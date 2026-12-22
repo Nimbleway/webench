@@ -15,7 +15,7 @@ from typing import Any
 
 from scripts.release_files import matches, sha256
 from scripts.release_providers import provider_table
-from webrouter_data_driven.constants import DATA_DRIVEN_MANIFEST_FILE
+from webrouter_data_driven.constants import DATA_DRIVEN_MANIFEST_FILE, DATA_DRIVEN_ROUTER_NAME, DATA_DRIVEN_SCHEMA
 from webrouter_data_driven.providers import checked_points
 
 TABLE_FILE = "tool_table.json"
@@ -76,7 +76,20 @@ def tool_entry(table: bytes) -> dict[str, Any]:
     return {"file": TABLE_FILE, "sha256": sha256(table), "requests": requests, **provenance}
 
 
-def _numbers(version: object) -> tuple[int, int, int] | None:
+def manifest_head(version: str, built: str, tool: dict[str, Any], written_by: str) -> dict[str, Any]:
+    """The fields every release's manifest starts with; ``written_by`` is the make target that writes it."""
+    return {
+        "_about": "The data-driven router's release: one version for its data files and the features they were "
+        f"trained with. Written by `make {written_by}`; do not edit by hand.",
+        "router": DATA_DRIVEN_ROUTER_NAME,
+        "version": version,
+        "schema": DATA_DRIVEN_SCHEMA,
+        "built": built,
+        "tool_table": tool,
+    }
+
+
+def numbers(version: object) -> tuple[int, int, int] | None:
     """``version`` as its three numbers, ``x.y.z``; ``None`` for anything else."""
     found = VERSION_FORM.fullmatch(version) if isinstance(version, str) else None
     return None if found is None else (int(found[1]), int(found[2]), int(found[3]))
@@ -90,7 +103,7 @@ def check_version(entry: dict[str, Any], version: str, before: dict[str, Any], l
     higher one than the shipped release's (the provider table alone is refreshed). A lookup table never takes
     a release back: not even to the table's own version, once a higher one shipped.
     """
-    asked, released = _numbers(version), _numbers(before.get("version"))
+    asked, released = numbers(version), numbers(before.get("version"))
     if asked is None:
         raise ValueError(MSG_VERSION_FORM.format(got=version))
     if released is not None and asked < released:

@@ -111,14 +111,60 @@ def test_the_version_asked_is_taken_when_it_is_higher(release: Release, tmp_path
     assert release.manifest()["version"] == NEXT_MINOR
 
 
-@pytest.mark.parametrize("asked", [SHIPPED, "0.0.0", f"{MAJOR}.{MINOR + 1}", f"v{NEXT_MINOR}"])
-def test_a_version_not_higher_than_the_shipped_one_changes_nothing(
-    release: Release, tmp_path: Path, asked: str
+@pytest.mark.parametrize(
+    ("asked", "reason"),
+    [
+        (SHIPPED, "higher than the shipped"),
+        ("0.0.0", "higher than the shipped"),
+        (f"{MAJOR}.{MINOR + 1}", "three numbers"),
+        (f"v{NEXT_MINOR}", "three numbers"),
+    ],
+)
+def test_a_version_not_higher_than_the_shipped_one_or_not_three_numbers_changes_nothing(
+    release: Release, tmp_path: Path, asked: str, reason: str
 ) -> None:
     folder = write_candidate(tmp_path / "candidate", {"tool_table.json": retrained_table()})
     before = release.snapshot()
-    with pytest.raises(ValueError, match="higher than the shipped"):
+    with pytest.raises(ValueError, match=reason):
         candidate_import.import_candidate(folder, asked)
+    assert release.snapshot() == before
+
+
+def test_a_release_the_fixed_requests_do_not_cover_changes_nothing(
+    release: Release, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    few = candidate_import.prompts()[:20]
+    monkeypatch.setattr(candidate_import, "prompts", lambda: few)
+    folder = write_candidate(tmp_path / "candidate", {"tool_table.json": retrained_table()})
+    before = release.snapshot()
+    with pytest.raises(ValueError, match="the fixed requests do not cover"):
+        candidate_import.import_candidate(folder)
+    assert release.snapshot() == before
+
+
+def test_a_lock_with_no_entry_for_the_package_changes_nothing(release: Release, tmp_path: Path) -> None:
+    release.lock.write_text(release.lock.read_text().replace('name = "webrouter-data-driven"', 'name = "other"'))
+    folder = write_candidate(tmp_path / "candidate", {"tool_table.json": retrained_table()})
+    before = release.snapshot()
+    with pytest.raises(ValueError, match="no webrouter-data-driven entry"):
+        candidate_import.import_candidate(folder)
+    assert release.snapshot() == before
+
+
+def test_a_candidate_json_whose_files_is_not_an_object_is_refused(release: Release, tmp_path: Path) -> None:
+    folder = write_candidate(tmp_path / "candidate", {"tool_table.json": retrained_table()})
+    (folder / "candidate.json").write_text(json.dumps({"files": ["tool_table.json"]}))
+    with pytest.raises(ValueError, match="has no candidate.json"):
+        candidate_import.import_candidate(folder)
+
+
+def test_a_tool_table_missing_a_field_is_refused_naming_the_file(release: Release, tmp_path: Path) -> None:
+    table = json.loads(retrained_table())
+    del table["trained_at"]
+    folder = write_candidate(tmp_path / "candidate", {"tool_table.json": json.dumps(table).encode()})
+    before = release.snapshot()
+    with pytest.raises(ValueError, match="tool_table.json"):
+        candidate_import.import_candidate(folder)
     assert release.snapshot() == before
 
 
