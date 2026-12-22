@@ -13,7 +13,13 @@ from tests.fixtures import agent_config
 from tests.validation_fakes import HELLO, checkout, git
 from webench.agent.wire import AnswerLine, Job
 from webench.errors import CandidateBuildFailed, CandidateCheckoutMismatch
-from webench.validation.environments import WORKER_MODULE, check_candidate_checkout, worker_command, worker_env
+from webench.validation.environments import (
+    WORKER_MODULE,
+    CandidateInstall,
+    check_candidate_checkout,
+    worker_command,
+    worker_env,
+)
 from webench.validation.process import ProcessSession
 
 ECHO = (
@@ -86,7 +92,9 @@ def test_the_command_installs_the_build_its_packages_and_runs_the_worker(tmp_pat
     ]  # fmt: skip
     commit = checkout(tmp_path / "webrouter")
     config = agent_config(side="candidate", webrouter=f"git:{commit[:8]}")
-    command = worker_command(config, requirements=[], concurrency=6, checkout=tmp_path / "webrouter")
+    command = worker_command(
+        config, requirements=[], concurrency=6, install=CandidateInstall(checkout=tmp_path / "webrouter")
+    )
     assert command[4:6] == ["--with-editable", f"{tmp_path / 'webrouter'}[all]"]
     assert worker_env({"PYTHONPATH": "/else", "KEY": "k"}, src=tmp_path) == {"PYTHONPATH": str(tmp_path), "KEY": "k"}
 
@@ -121,12 +129,16 @@ def test_the_candidate_worker_installs_the_wheel_and_the_base_worker_the_release
     wheel.write_bytes(b"wheel")
     built = agent_config(side="candidate", webrouter="built:0.18.0+3fa9c1d2e4b7")
     monkeypatch.chdir(tmp_path)
-    command = worker_command(built, requirements=[], concurrency=6, wheel=wheel.relative_to(tmp_path))
+    command = worker_command(
+        built, requirements=[], concurrency=6, install=CandidateInstall(wheel=wheel.relative_to(tmp_path))
+    )
     assert command[4:6] == ["--with", f"webrouter[all] @ {wheel.as_uri()}"]
-    base = worker_command(agent_config(side="base"), requirements=[], concurrency=6, wheel=wheel)
+    base = worker_command(
+        agent_config(side="base"), requirements=[], concurrency=6, install=CandidateInstall(wheel=wheel)
+    )
     assert base[4:6] == ["--with", "webrouter[all]==0.18.0"]
     with pytest.raises(CandidateBuildFailed, match="wheel"):
-        worker_command(built, requirements=[], concurrency=6, wheel=tmp_path / "gone.whl")
+        worker_command(built, requirements=[], concurrency=6, install=CandidateInstall(wheel=tmp_path / "gone.whl"))
 
 
 def test_an_arm_with_no_web_tool_of_ours_gets_a_worker_with_no_webrouter_build() -> None:

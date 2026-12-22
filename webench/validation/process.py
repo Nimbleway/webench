@@ -129,13 +129,7 @@ def process_workers(
 
     async def start(config: AgentConfig) -> WorkerSession:
         return await ProcessSession.start(
-            worker_command(
-                config,
-                requirements=requirements,
-                concurrency=WINDOW,
-                checkout=candidate.checkout,
-                wheel=candidate.wheel,
-            ),
+            worker_command(config, requirements=requirements, concurrency=WINDOW, install=candidate),
             env=worker_env(env, src=root),
             stderr=logs / f"{config.name}.log",
         )

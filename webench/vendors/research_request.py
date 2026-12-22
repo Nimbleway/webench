@@ -1,7 +1,7 @@
 """What a research vendor is sent for one prompt: the query and the params, shaped per vendor for a job's question.
 
-A prompt built from a job (``Prompt.instructions``, ``Prompt.task`` and ``Prompt.output_schema`` all set, as the public
-use-case suite's are) goes to the vendors the public use-case benchmark called as that benchmark sent it
+A prompt built from a job (``Prompt.instructions``, ``Prompt.task`` and ``Prompt.output_schema`` all set) goes to
+Nimble and Parallel as the benchmark they were ported from sent it
 (Public-benchmarks ``usecase_bench/arms.py`` at 7181eed):
 
 - **nimble:** the task as the input, the instructions as the run's ``skill``, the schema as its ``output_schema``, and
@@ -82,7 +82,7 @@ def _parallel_job(config: ResearchConfig, prompt: Prompt, job: Job) -> Shaped:
 _JOB_REQUESTS: Mapping[str, Callable[[ResearchConfig, Prompt, Job], Shaped]] = MappingProxyType(
     {"nimble": _nimble_job, "parallel": _parallel_job}
 )
-"""How each vendor the public use-case benchmark called is sent a job's question; any other vendor gets the text."""
+"""How a vendor with its own job fields is sent a job's question; any other vendor gets the text."""
 
 
 def _job_of(vendor: str, prompt: Prompt) -> Job | None:

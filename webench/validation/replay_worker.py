@@ -1,7 +1,8 @@
 """The replay's planner: one side's WebRouter build planning requests offline, run in that build's environment.
 
-Standard library and ``web_router`` only, since it runs in a throwaway environment that holds nothing else. Every
-connection is refused before WebRouter is imported, so no plan can reach the web.
+Standard library, ``web_router`` and the ``webrouter_data_driven`` it may pin only, since it runs in a throwaway
+environment that holds nothing else. Every connection is refused before WebRouter is imported, so no plan can reach
+the web.
 
 It is given no key. WebRouter offers a provider only when its credential is set, so each provider of the build's
 tables of measured tiers gets ``PLACEHOLDER_KEY`` under the names the build itself reads: both sides plan as if every
@@ -10,8 +11,9 @@ measured provider could be called, and no placeholder can leave the process.
 Its stdout carries its own lines alone (``reply_stream``): whatever a library prints goes to stderr, so a printed
 JSON object is never read as a pick.
 
-The first line it writes names the build: ``web_router.__version__``, a sha256 over the package's files, its tables
-of measured tiers as they are (the files its release's manifest names) and the providers assumed configured.
+The first line it writes names the build: ``web_router.__version__``, a sha256 over the package's files (and over
+``webrouter_data_driven``'s when the tables are there, as from WebRouter 0.20), its tables of measured tiers as they are
+(the files its release's manifest names) and the providers assumed configured.
 Then each line in, ``{"request": ..., "budget_usd": ...}``, gets one pick line out.
 
     python -m webench.validation.replay_worker
@@ -26,7 +28,8 @@ from pathlib import Path
 from typing import Any, NoReturn, TextIO
 
 WORKER_MODULE = "webench.validation.replay_worker"
-DATA = Path("data") / "data_driven"
+DATA = Path("data") / "data_driven"  # in ``web_router``, up to WebRouter 0.19
+TABLES_DATA = Path("data")  # in ``webrouter_data_driven``, which ships the tables of a later release
 MANIFEST = "manifest.json"  # the release: it names the file of each table the router loads
 TABLE_FILES = {"method_table": "method_table.json", "provider_table": "provider_table.json"}  # when it names none
 ROUTER = "data-driven"
@@ -77,21 +80,42 @@ def package_sha256(package: Path) -> str:
     return digest.hexdigest()
 
 
-def _read(package: Path, name: str) -> Any:
-    path = package / DATA / name
+def build_sha256(package: Path, plugin: Path | None) -> str:
+    """``package_sha256`` of ``web_router``'s package alone; with the ``webrouter_data_driven`` package ``plugin``
+    that holds its tables, a sha256 over both digests."""
+    if plugin is None:
+        return package_sha256(package)
+    return hashlib.sha256((package_sha256(package) + package_sha256(plugin)).encode()).hexdigest()
+
+
+def tables_package(web_router_package: Path) -> Path | None:
+    """The installed ``webrouter_data_driven`` package, when ``web_router`` ships no tables of its own and it does;
+    else None."""
+    if (web_router_package / DATA / MANIFEST).is_file():
+        return None
+    try:
+        import webrouter_data_driven  # noqa: PLC0415 -- only a WebRouter that pins it has it
+    except ImportError:
+        return None
+    # A folder of that name on the path, with no package installed, imports as a namespace with no file
+    return None if webrouter_data_driven.__file__ is None else Path(webrouter_data_driven.__file__).parent
+
+
+def _read(data: Path, name: str) -> Any:
+    path = data / name
     return json.loads(path.read_bytes()) if path.is_file() else None
 
 
-def measured_tables(package: Path) -> tuple[list[Any] | None, dict[str, Any] | None]:
-    """(the method table's rows, the provider table) of the package's release, each None when it ships none: the
-    files its manifest names, as the router itself loads them, else the usual names."""
-    manifest = _read(package, MANIFEST)
+def measured_tables(data: Path) -> tuple[list[Any] | None, dict[str, Any] | None]:
+    """(the method table's rows, the provider table) of the release in the folder ``data``, each None when it ships
+    none: the files its manifest names, as the router itself loads them, else the usual names."""
+    manifest = _read(data, MANIFEST)
     tables = (
         TABLE_FILES
         if manifest is None
         else {entry: manifest[entry]["file"] for entry in TABLE_FILES if manifest.get(entry) is not None}
     )
-    loaded = {entry: _read(package, filename) for entry, filename in tables.items()}
+    loaded = {entry: _read(data, filename) for entry, filename in tables.items()}
     method_table, provider_table = loaded.get("method_table"), loaded.get("provider_table")
     return (method_table or {}).get("rows"), provider_table
 
@@ -150,12 +174,13 @@ def main() -> None:
     from web_router.routing.contract import Budget  # noqa: PLC0415
 
     package = Path(web_router.__file__).parent
-    method_rows, provider_table = measured_tables(package)
+    plugin = tables_package(package)
+    method_rows, provider_table = measured_tables(package / DATA if plugin is None else plugin / TABLES_DATA)
     providers = measured_providers(method_rows, provider_table)
     assume_configured(set(providers), constants)
     hello = {
         "version": web_router.__version__,
-        "sha256": package_sha256(package),
+        "sha256": build_sha256(package, plugin),
         "method_table": method_rows,
         "provider_table": provider_table,
         "providers": providers,

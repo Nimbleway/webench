@@ -44,8 +44,7 @@ def planner_env(env: Mapping[str, str], *, src: Path) -> dict[str, str]:
 
 def planner_command(side: SideBuild, install: CandidateInstall | None) -> list[str]:
     """The worker under ``uv run`` with the side's WebRouter build and nothing else."""
-    install = install or CandidateInstall()
-    build = build_args(side.webrouter, side.webrouter, checkout=install.checkout, wheel=install.wheel)
+    build = build_args(side.webrouter, side.webrouter, install=install)
     return ["uv", "run", "--no-project", "--isolated", *build, "python", "-m", WORKER_MODULE]
 
 

@@ -203,18 +203,8 @@ def test_a_missing_labels_file_fails(tmp_path: Path) -> None:
         load_suite("s", data_sets=tmp_path)
 
 
-def test_public_use_cases_suite_loads_with_its_labels() -> None:
-    suite = load_suite("public-use-cases")
-    prompts = load_prompts(suite)
-    assert len(prompts) == 50 and {(p.split, p.vertical) for p in prompts} == {("test", "research")}
-    assert all(p.output_schema for p in prompts)
-    every_label = _ids(suite, list(suite.labels), prompts)  # also checks every label names only suite ids
-    assert every_label == _ids(suite, ["finance", "gtm"], prompts) == {p.id for p in prompts}
-    assert len(_ids(suite, ["finance"], prompts)) == 40
-    assert _ids(suite, ["hedge_funds"], prompts) == {f"uc:fin_hf_company_research:{n}" for n in range(1, 6)}
-    assert _ids(suite, ["due_diligence"], prompts) == {p.id for p in prompts if p.category == "fin_due_diligence"}
-
-
-def test_a_suite_in_data_sets_records_its_path_relative_to_it() -> None:
+def test_a_suite_in_data_sets_records_its_path_relative_to_it(tmp_path: Path) -> None:
     """run.json's suite_path stays valid when runs/ or the repo moves."""
-    assert load_suite("public-use-cases").path == "suites/public-use-cases.toml"
+    _manifest(tmp_path, "a", [_row("a1")])
+    _suite(tmp_path, ["a"])
+    assert load_suite("s", data_sets=tmp_path).path == "suites/s.toml"

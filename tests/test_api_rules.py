@@ -11,6 +11,7 @@ from webench.api import Check, JudgeOutcome, RunOutcome, RunRequest, StatusCount
 from webench.api.runtime import _export
 from webench.api.setup import RunSetup, run_setup
 from webench.errors import IdsFileMissing, IdsFileWithoutIdColumn, SuiteRequired, UnknownLabel
+from webench.hashing import file_sha256
 from webench.rules import select_prompts
 from webench.vendors.keys import vendor_key_missing
 
@@ -161,42 +162,66 @@ def test_secret_values_cover_every_vendor_credential_longest_first() -> None:
 # --- labels -----------------------------------------------------------------------------------------------------------
 
 ROOT = Path(__file__).resolve().parents[1]
-DD = frozenset(f"uc:fin_due_diligence:{n}" for n in range(1, 6))
-KYC = frozenset(f"uc:fin_kyc_screening:{n}" for n in range(1, 6))
+DD = frozenset({"dd1", "dd2"})
+KYC = frozenset({"kyc1", "kyc2"})
+LABELS = """
+finance = ["dd1", "dd2", "kyc1", "kyc2"]
+gtm = ["gtm1"]
+due_diligence = ["dd1", "dd2"]
+kyc = ["kyc1", "kyc2"]
+"""
 
 
-def _setup(**request: object) -> RunSetup:
-    return run_setup(ROOT, RunRequest(tool="research", suite="public-use-cases", **request))
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    """A repo root with one labelled research suite, ``s``."""
+    folder = tmp_path / "data_sets" / "q"
+    folder.mkdir(parents=True)
+    questions = folder / "q.jsonl"
+    ids = ["dd1", "dd2", "kyc1", "kyc2", "gtm1"]
+    questions.write_text("".join(f'{{"id": "{i}", "tool": "research", "query": "Q", "split": "test"}}\n' for i in ids))
+    (folder / "q.toml").write_text(f'source = "q.jsonl"\nsha256 = "{file_sha256(questions)}"\ntools = ["research"]\n')
+    (folder / "labels.toml").write_text(LABELS)
+    suites = tmp_path / "data_sets" / "suites"
+    suites.mkdir()
+    (suites / "s.toml").write_text('name = "s"\nmanifests = ["q/q.toml"]\nlabels = "q/labels.toml"\n')
+    (tmp_path / "vendor_configs.toml").write_text((ROOT / "vendor_configs.toml").read_text())
+    return tmp_path
 
 
-def test_labels_select_their_union_and_narrow_ids(tmp_path: Path) -> None:
-    assert _setup().selection.ids is None
-    assert _setup(labels=["due_diligence", "kyc"]).selection.ids == DD | KYC
-    ids = tmp_path / "ids.csv"
-    ids.write_text("id\nuc:fin_due_diligence:2\nuc:gtm_signal_tracking:1\n")
-    assert _setup(labels=["due_diligence"], ids=ids).selection.ids == frozenset({"uc:fin_due_diligence:2"})
+def _setup(root: Path, **request: object) -> RunSetup:
+    return run_setup(root, RunRequest(tool="research", suite="s", **request))
 
 
-def test_limit_applies_after_labels() -> None:
-    setup = _setup(labels=["kyc"], limit=2)
+def test_labels_select_their_union_and_narrow_ids(root: Path) -> None:
+    assert _setup(root).selection.ids is None
+    assert _setup(root, labels=["due_diligence", "kyc"]).selection.ids == DD | KYC
+    ids = root / "ids.csv"
+    ids.write_text("id\ndd2\ngtm1\n")
+    assert _setup(root, labels=["due_diligence"], ids=ids).selection.ids == frozenset({"dd2"})
+
+
+def test_limit_applies_after_labels(root: Path) -> None:
+    setup = _setup(root, labels=["kyc"], limit=2)
     selection = setup.selection
     picked = select_prompts(setup.prompts, vertical="research", ids=selection.ids, limit=selection.limit)
-    assert [p.id for p in picked] == ["uc:fin_kyc_screening:1", "uc:fin_kyc_screening:2"]
+    assert [p.id for p in picked] == ["kyc1", "kyc2"]
 
 
-def test_labels_are_a_filter_not_part_of_the_run_folder() -> None:
-    assert _setup(labels=["finance"]).run_dir == _setup().run_dir == _setup(labels=["gtm"], limit=1).run_dir
+def test_labels_are_a_filter_not_part_of_the_run_folder(root: Path) -> None:
+    whole = _setup(root).run_dir
+    assert _setup(root, labels=["finance"]).run_dir == whole == _setup(root, labels=["gtm"], limit=1).run_dir
 
 
-def test_an_unknown_label_is_refused() -> None:
+def test_an_unknown_label_is_refused(root: Path) -> None:
     with pytest.raises(UnknownLabel, match="no label nope"):
-        _setup(labels=["nope"])
+        _setup(root, labels=["nope"])
 
 
-def test_labels_given_but_empty_are_refused_not_the_whole_suite() -> None:
+def test_labels_given_but_empty_are_refused_not_the_whole_suite(root: Path) -> None:
     """`--labels ,` (or an empty variable) must not quietly run, and pay for, every prompt."""
     with pytest.raises(UnknownLabel, match="names no label"):
-        _setup(labels=[])
+        _setup(root, labels=[])
 
 
 @pytest.mark.parametrize("vendor", ["you-mcp", "exa-mcp", "parallel-mcp"])

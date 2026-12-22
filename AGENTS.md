@@ -14,7 +14,7 @@ uv run webench <command> [options]
 Run the same command with `--dry-run` first:
 
 ```sh
-uv run webench run research --suite public-use-cases --limit 5 --dry-run
+uv run webench run research --suite <dataset folder> --limit 5 --dry-run
 ```
 
 It makes no billed call. It prints the run's folder, what's already done there, and per vendor config the calls,
@@ -46,7 +46,7 @@ What blocks what:
 
 ```sh
 uv run webench datasets                                                  # suites, splits, sha256
-uv run webench run research --suite public-use-cases --name try1 --limit 5    # every vendor config, opt-in ones aside
+uv run webench run research --suite <dataset folder> --name try1 --limit 5    # every vendor config, opt-in ones aside
 uv run webench run research --run runs/v3/<folder>                       # resume it
 uv run webench run research --run runs/v3/<folder> --retry-failed        # also redo vendor_error calls
 uv run webench judge --run runs/v3/<folder>                              # score what isn't scored yet
@@ -79,7 +79,7 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
 - **Narrowing a run:** `--vendor-configs exa.search@high parallel.search@low` (spaces or commas), `--split pick|test`,
   `--labels finance,gtm` (prompts with any of those labels, from the suite's `labels.toml`), `--ids <csv>` (only
   those prompt ids), `--limit N` (the first N, after `--labels` and `--ids`), `--tier-hint` (each prompt only on the
-  configs of its `tier_hint`, from the suite's `[tier_hint]` table; public-use-cases has one).
+  configs of its `tier_hint`, from the suite's `[tier_hint]` table).
 - **Resuming:** `--run <folder>` continues with the settings in `run.json`. That includes `--tier-hint`: a folder
   made with it records the `[tier_hint]` table it asked by, and `--run` resumes by that table with or without the
   flag, whatever the suite's table says now. A `--tier-hint` run gets a folder of its own
@@ -232,7 +232,7 @@ questions for its tool, with at least 90% of its answers judged. Search and Rese
 judged successes, the vendor's mean cost and its median latency. All boards must use the test split and one scorer,
 and the boards that fill one tool's tiers must come from runs of the same suite and answer writer (one run hash).
 A board records, per vendor config, how many questions went to the vendor as a job: instructions and a schema in
-the vendor's own fields, as the public use-case suite sends Nimble and Parallel (`job_requests`). A tier with any is
+the vendor's own fields, as a job-shaped prompt is sent to Nimble and Parallel (`job_requests`). A tier with any is
 refused, since a row runs on the question alone. A board written before the record is refused too. Regenerate it
 with `webench board`, which needs no vendor call.
 
@@ -370,10 +370,12 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
 - **The candidate** is exactly one of:
   - `--candidate`: a candidate folder `webench router build` wrote, local or `s3://` (an `s3://` one is read only
     when its upload has an `index.json`). Every file must match `candidate.json`. webench builds the candidate
-    WebRouter itself: the baseline's PyPI sdist (checked against PyPI's sha256), each candidate file over the
-    baseline's file of the same name, `manifest.json` rewritten with the new sha256s and the release
-    `<baseline release>+<candidate id>`, built into a wheel under `--cache` (`.cache/candidates/<id>/`, with
-    `build.json`; the same candidate reuses it), and smoke-checked in a throwaway environment before anything is
+    WebRouter itself: the PyPI sdist that ships the baseline's tables (checked against PyPI's sha256): WebRouter's
+    own up to 0.19, else the `webrouter-data-driven` version the release pins, whose wheel is then installed beside
+    `webrouter[all]==<baseline>`. Each candidate file goes over the baseline's file of the same name, and
+    `manifest.json` is rewritten with the new sha256s and the release `<baseline release>+<candidate id>`. The tree
+    is built into a wheel under `--cache` (`.cache/candidates/<id>/`, with `build.json`; the same candidate reuses
+    it) and smoke-checked in a throwaway environment before anything is
     asked. A file the candidate lacks is kept from the baseline; a file the baseline's manifest doesn't name is
     refused (that WebRouter can't read it). A candidate whose files are the baseline's own is refused unless
     `--allow-identical`, which runs it as an A/A check and says so in `report.json` (`a_a_check`).
@@ -664,8 +666,9 @@ uv run webench validate replay --calls <...> --candidate <folder> --min-tool-agr
   An empty backend order or a router failure that falls back to the static order counts as a plan error.
   The report and the side's log in the attempt directory named by `replay.json.logs` both give the reason.
 - **`replay.json`** (under `runs/validation/replay/`, printed as a summary) names each side's build (requirement,
-  `web_router.__version__`, sha256 over the package's files), then tool agreement, provider-and-tier agreement, plan
-  errors, and both picks for every call that changed or failed to plan. Each side's predictions include its own
+  `web_router.__version__`, sha256 over the package's files, and over `webrouter_data_driven`'s when the tables
+  are there), then tool agreement, provider-and-tier agreement, plan errors, and both picks for every call that
+  changed or failed to plan. Each side's predictions include its own
   successful picks, even when the other side fails. The candidate's `method_table.json` supplies quality and cost for
   measured picks. When it has no search rows, replay uses `provider_table.json` for search. The report averages
   those measurements and counts `unmeasured` picks by name.

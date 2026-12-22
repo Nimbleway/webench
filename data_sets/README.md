@@ -36,4 +36,3 @@ uv run webench datasets
 | Folder | Status |
 |---|---|
 | [`webrouter-v2/`](webrouter-v2/README.md) | V2 scale sets behind webench.net (407, Apache-2.0): a dataset in S3, not files here |
-| [`public-use-cases/`](public-use-cases/README.md) | Finance and GTM use-case jobs from Public-benchmarks (50, Apache-2.0), with labels |
