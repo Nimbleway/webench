@@ -127,7 +127,6 @@ def entry(name: str, content: bytes) -> dict[str, Any]:
         ValueError: for a file the router or the manifest refuses; ``ReleaseError`` is one.
     """
     if name == TABLE_FILE:
-        checked_table("", json.loads(content))
         return tool_entry(content)
     if name == STAGE2_FILE:
         return stage2_entry(content)
