@@ -88,6 +88,16 @@ def test_an_extract_with_no_url_it_may_read_runs_search() -> None:
     )
 
 
+def test_an_extract_with_no_url_runs_research_when_the_search_or_research_model_says_so() -> None:
+    decision = DataDrivenRouter().route(
+        _req("Hi, evaluate why the sky is blue at https://example.com/.\nThen compile everything.")
+    )
+    assert decision.tools == ["research", "search"]
+    assert (decision.reason or "").endswith(
+        "search instead of extract, since the call names no URL it may read; research by the search-or-research model"
+    )
+
+
 def test_the_decision_names_the_release_the_row_and_its_share() -> None:
     router = DataDrivenRouter()
     decision = router.route(_req("compare the pricing plans of the top 5 CRM tools"))
