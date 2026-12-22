@@ -1,0 +1,140 @@
+name: CI
+
+# Checks every uv project in the repo (each folder with a pyproject.toml) with scripts/check.sh: lockfile, lint,
+# types, tests. New projects are picked up without editing this file. No step uses a key.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  projects:
+    name: Find projects
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.find.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: find
+        run: |
+          list=$(ls -d pyproject.toml */pyproject.toml | xargs -n1 dirname | jq -R . | jq -sc .)
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+          echo "Projects: $list"
+
+  scripts:
+    name: scripts/check.sh
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - run: ./scripts/test_check.sh
+
+  check:
+    name: ${{ matrix.project }}
+    needs: projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJson(needs.projects.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: "${{ matrix.project }}/uv.lock"
+      - run: ./scripts/check.sh "${{ matrix.project }}"
+
+  pre-commit:
+    # The git hooks in .pre-commit-config.yaml, on every file. Skipped: gitleaks (the secrets job scans the full
+    # history), ruff (the check job runs it per project, without fixing), and no-commit-to-branch (it would refuse
+    # every push to main).
+    name: pre-commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false # only runs uvx pre-commit@4.7.0; the pre-commit cache below is the one that pays
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - run: uvx pre-commit@4.7.0 run --all-files --show-diff-on-failure
+        env:
+          SKIP: gitleaks,ruff,no-commit-to-branch
+
+  secrets:
+    # Every commit on every branch and tag, not only the diff: a key removed in a later commit is still public.
+    # The release binary, checked against its pinned SHA-256, rather than gitleaks-action, which needs a license
+    # for organisations.
+    name: Secrets in git history
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      GITLEAKS_VERSION: 8.30.1 # same as the gitleaks hook's rev in .pre-commit-config.yaml
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb # gitleaks_8.30.1_linux_x64.tar.gz
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan the full history
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --redact --verbose --no-banner --log-opts="--all" .
+
+  judge-matrix:
+    # judge/ is a library others install, so its tests also run on the newer Pythons and on Windows (paths,
+    # encodings and line endings differ there). The `check` job above covers its default Python on Linux.
+    name: judge (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.13" }
+          - { os: ubuntu-latest, python: "3.14" }
+          - { os: windows-latest, python: "3.12" }
+    defaults:
+      run:
+        working-directory: judge
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: judge/uv.lock
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked --quiet
+      - run: uv run --quiet pytest -q tests

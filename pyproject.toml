@@ -1,0 +1,77 @@
+[project]
+name = "webench"
+version = "0.1.0"
+description = "WebBench: web search and research APIs at their effort tiers, scored by an LLM judge against the live web"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.28",
+    "litellm>=1.50",
+    "mcp==2.3.0",  # the harness proxy, an MCP server in front of one upstream; = harness.environment.MCP_REQUIREMENT
+    "pydantic>=2.9",
+    "pydantic-settings>=2.7",
+    "web-evals",
+    "webrouter==0.19.0",
+]
+
+[project.optional-dependencies]
+s3 = ["boto3>=1.34"]  # s3:// dataset and results locations; local paths need nothing
+# `webench router build plan-depth` fits its model with these; nothing else imports them
+train = ["numpy>=2", "scikit-learn>=1.10", "scipy>=1.13"]
+
+[tool.uv.sources]
+web-evals = { path = "judge", editable = true }
+
+[project.scripts]
+webench = "webench.cli.__main__:main"
+
+[dependency-groups]
+# The train extra too: scripts/check.sh installs no extras, and the plan-depth tests fit a model
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.8", "mypy>=1.13", "numpy>=2", "scikit-learn>=1.10", "scipy>=1.13", "jsonschema>=4.23"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/webench"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -rxX"
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+# judge/ and question_generation/ are projects of their own; internal/qt_compare/ is research code kept as it ran, to port
+extend-exclude = ["*.md", "judge", "question_generation", "internal/qt_compare"]
+
+[tool.ruff.format]
+skip-magic-trailing-comma = true
+
+[tool.ruff.lint]
+# The rules of Nimble's internal apps (E, F, UP, B, SIM, I), plus the complexity gate: C901 and PLR0915. The same in
+# every project of this repo; raising a threshold is a reviewed diff to this table like any other.
+select = ["E", "F", "UP", "B", "SIM", "I", "C901", "PLR0915"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.pylint]
+max-statements = 50
+
+[tool.ruff.lint.isort]
+split-on-trailing-comma = false
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["sklearn.*", "scipy.*"]
+ignore_missing_imports = true

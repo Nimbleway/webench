@@ -1,0 +1,2725 @@
+{
+ "note": "Per-question budgets drawn by the earlier research harness: ids, tools and draws only, no question text.",
+ "cases": [
+  {
+   "kind": "cost",
+   "source": "budgets_cc_sonnet.json",
+   "seed": 1231,
+   "typical": 0.059175,
+   "questions": [
+    {
+     "id": "v2:search:14b8b741220f",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:a05b2284d4cc",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:eb5f07a552af",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:101384af4070",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:498d3d37e5bc",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:5f0c5da9d7b7",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:3a25184abc8c",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:c865df06a3fc",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:9436995e9e0c",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:3198020abe07",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:4c7b8b9ba918",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:36a1bc6bd67a",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:ae7f4aeeafbe",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:9d66be1a51ec",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:717e850213d4",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:d91a988a00ed",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:58764c082750",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:704542f20d78",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:319d4ef8a5e7",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:400d120e7771",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:999f92a197e3",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:a3348c8dd22a",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:e07ea98a38f8",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:1f3e2fe7530b",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:0d7a93566c36",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:a05fc7a3415a",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:7bf4ba10ad9e",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:0e4f965c4a5e",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:66303643e7b0",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:ba1089657c78",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:4e87a6e35e8e",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:8ce747f2e7b4",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:cf8a9a2fc39e",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:ca66e49cf105",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:277fdbdb2192",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:8b1e90936316",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:9b13b98fef76",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:aba8eaebe588",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:b3fd7a8dc91b",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:8cc064209d7f",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:582ed1c418e6",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:504c3aac3c3c",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:9c86582a3404",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:4d36a03f314b",
+     "tool": "search"
+    },
+    {
+     "id": "v2:research:ba8b43c6285c",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:a3413a2b256c",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:80eea2ab10ae",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:d0ad9e34d235",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:718dde273cc1",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:1ec013e9a9ac",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:1b9339cb43e7",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:a24cf46f35ce",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:750291221fb6",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:cd15dd57dc53",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:06256226dceb",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:57960c8ae8a6",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:5484013d26b9",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:3d14a3dba55e",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:a4cb474f6a14",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:ee8d95d6c393",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:a10c01a69fab",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:49e5593885e9",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:74e71c7157ff",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:b34160e561ab",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:0a5f0c42b4ac",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:9c9109d9bbf6",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:2acdc5c9b11b",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:34944534e1d2",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:66941bb1db04",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:c20895147bda",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:4d19662d3d41",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:f9a3c5445506",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:ae02d069d104",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:6d1e07c952a5",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:91e39e32d991",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:c4018c7386b2",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:d930773330d1",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:d22090da5aba",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:a32739cd90ca",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:b94dc958c17b",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:12903e7e8f8d",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:8f85efc49cf4",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:1274a4965e34",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:685f96f24d12",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:362bba24dc62",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:e115690565f0",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:3aaa6f6b37dc",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:eed5fd97caed",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:5d4cff0cba97",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:fcad88303f39",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:9d6f97b41afa",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:d823e98bd0f2",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:a80c4e6ed30b",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:f58baf4c47b2",
+     "tool": "research"
+    },
+    {
+     "id": "v2:extract:17861459718d",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:58fe951f9d58",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:0fe74665b295",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:a7ebecc421af",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:800145c1015c",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:b47cfc2b9879",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:629beab29861",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:52181930b31d",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:fb75be277dce",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:8cd4910f2862",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:8e7bb25c2469",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:94fe4d3e1100",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:c179b8522f6d",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:c924040229ee",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:06de298a41b0",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:8dedf39f5438",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:444393b41fe2",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:179f25647c34",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:874101fdf56b",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:d425ace35165",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:e4008d4c27d9",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:aa5c0a523c20",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:ba82d3b96dac",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:4521a6393990",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:81a27affbfe5",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:bf8ef099a60d",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:52f2d212c137",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:865dfedf77b7",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:b1df805c7946",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:f399ab50b217",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:c1792d3b2451",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:bebb867f1c7d",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:88bb99c9da85",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:daead2c7d9c8",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:0b3cb7c5f72e",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:d35d181daaed",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:8e6427b3d0f0",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:deb1488d62a2",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:b9f26838611c",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:72cc520bbca6",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:6c99c583b27f",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:d68d7a360151",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:b1825a9d794b",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:5335d6886b9d",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:47142c967c53",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:af9cc9c7d90c",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:120d0d7a6992",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:8b95cd4bfda8",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:d75e7ab1dc9f",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:bdf46771609d",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:browse:9795cf50458c",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:0d198df5716d",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:94cede8954f9",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:961ca364aaf5",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:6272d9c94b75",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:3364be7f10ed",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:332ddb655582",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:d02c4ef7c1be",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:205ac1a5760c",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:1bf47f73d0d4",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:c2b14c95a1b5",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:5c957d887fc3",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:dbcb84f8d939",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:114bb4b94e23",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:02286dad049c",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:c9e4844ff388",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:1f0841c3b6f9",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:e61a8739127d",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:5976ff441201",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:562aab131a2d",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:6bd7de6db32e",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:9373fe57aca0",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:e0f46f353032",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:eeeaf3bab92e",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:40e7dce44cfd",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:d5bbebcf3607",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:81c3d00f9521",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:76463332d210",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:03cdcd2da24f",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:fc6e5da56b63",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:ca4d9fe7802d",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:d5808589b045",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:9445edd19716",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:7e5d6c030b26",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:252dafecbb36",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:ac095fcec2dc",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:f25f2d44da93",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:29417dab04c9",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:e95786141929",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:17a74ab7f9c5",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:79924f824ea1",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:1eb75f774165",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:ff0ee784f30f",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:ae1616b6dd1e",
+     "tool": "browse"
+    }
+   ],
+   "budgets": {
+    "v2:browse:02286dad049c": 0.036887,
+    "v2:browse:03cdcd2da24f": 0.094924,
+    "v2:browse:0d198df5716d": 0.044563,
+    "v2:browse:114bb4b94e23": 0.02778,
+    "v2:browse:17a74ab7f9c5": 0.078573,
+    "v2:browse:1bf47f73d0d4": 0.047462,
+    "v2:browse:1eb75f774165": 0.107673,
+    "v2:browse:1f0841c3b6f9": 0.030534,
+    "v2:browse:205ac1a5760c": 0.097962,
+    "v2:browse:252dafecbb36": 0.081088,
+    "v2:browse:29417dab04c9": 0.104333,
+    "v2:browse:332ddb655582": 0.091979,
+    "v2:browse:3364be7f10ed": 0.06927,
+    "v2:browse:40e7dce44cfd": 0.034635,
+    "v2:browse:562aab131a2d": 0.073775,
+    "v2:browse:5976ff441201": 0.067121,
+    "v2:browse:5c957d887fc3": 0.089127,
+    "v2:browse:6272d9c94b75": 0.033561,
+    "v2:browse:6bd7de6db32e": 0.028669,
+    "v2:browse:76463332d210": 0.03252,
+    "v2:browse:79924f824ea1": 0.035743,
+    "v2:browse:7e5d6c030b26": 0.041842,
+    "v2:browse:81c3d00f9521": 0.031511,
+    "v2:browse:9373fe57aca0": 0.083684,
+    "v2:browse:9445edd19716": 0.048981,
+    "v2:browse:94cede8954f9": 0.065039,
+    "v2:browse:961ca364aaf5": 0.053836,
+    "v2:browse:9795cf50458c": 0.071487,
+    "v2:browse:ac095fcec2dc": 0.038068,
+    "v2:browse:ae1616b6dd1e": 0.050549,
+    "v2:browse:c2b14c95a1b5": 0.057338,
+    "v2:browse:c9e4844ff388": 0.040544,
+    "v2:browse:ca4d9fe7802d": 0.05556,
+    "v2:browse:d02c4ef7c1be": 0.101097,
+    "v2:browse:d5808589b045": 0.052167,
+    "v2:browse:d5bbebcf3607": 0.039287,
+    "v2:browse:dbcb84f8d939": 0.076136,
+    "v2:browse:e0f46f353032": 0.043181,
+    "v2:browse:e61a8739127d": 0.061067,
+    "v2:browse:e95786141929": 0.063022,
+    "v2:browse:eeeaf3bab92e": 0.029587,
+    "v2:browse:f25f2d44da93": 0.04599,
+    "v2:browse:fc6e5da56b63": 0.086362,
+    "v2:browse:ff0ee784f30f": 0.059173,
+    "v2:extract:06de298a41b0": 0.029308,
+    "v2:extract:0b3cb7c5f72e": 0.063701,
+    "v2:extract:0fe74665b295": 0.069226,
+    "v2:extract:120d0d7a6992": 0.034613,
+    "v2:extract:17861459718d": 0.096552,
+    "v2:extract:179f25647c34": 0.053938,
+    "v2:extract:444393b41fe2": 0.077345,
+    "v2:extract:4521a6393990": 0.060265,
+    "v2:extract:47142c967c53": 0.071172,
+    "v2:extract:52181930b31d": 0.036587,
+    "v2:extract:52f2d212c137": 0.057014,
+    "v2:extract:5335d6886b9d": 0.102058,
+    "v2:extract:58fe951f9d58": 0.040878,
+    "v2:extract:629beab29861": 0.091344,
+    "v2:extract:6c99c583b27f": 0.073173,
+    "v2:extract:72cc520bbca6": 0.045672,
+    "v2:extract:800145c1015c": 0.055455,
+    "v2:extract:81a27affbfe5": 0.03185,
+    "v2:extract:865dfedf77b7": 0.084054,
+    "v2:extract:874101fdf56b": 0.038673,
+    "v2:extract:88bb99c9da85": 0.043208,
+    "v2:extract:8b95cd4bfda8": 0.07523,
+    "v2:extract:8cd4910f2862": 0.052463,
+    "v2:extract:8dedf39f5438": 0.099267,
+    "v2:extract:8e6427b3d0f0": 0.03976,
+    "v2:extract:8e7bb25c2469": 0.081755,
+    "v2:extract:94fe4d3e1100": 0.044423,
+    "v2:extract:a7ebecc421af": 0.030132,
+    "v2:extract:aa5c0a523c20": 0.049633,
+    "v2:extract:af9cc9c7d90c": 0.107877,
+    "v2:extract:b1825a9d794b": 0.030979,
+    "v2:extract:b1df805c7946": 0.067333,
+    "v2:extract:b47cfc2b9879": 0.048276,
+    "v2:extract:b9f26838611c": 0.028507,
+    "v2:extract:ba82d3b96dac": 0.065492,
+    "v2:extract:bdf46771609d": 0.07952,
+    "v2:extract:bebb867f1c7d": 0.093912,
+    "v2:extract:bf8ef099a60d": 0.086417,
+    "v2:extract:c1792d3b2451": 0.037615,
+    "v2:extract:c179b8522f6d": 0.088846,
+    "v2:extract:c924040229ee": 0.061959,
+    "v2:extract:d35d181daaed": 0.032746,
+    "v2:extract:d425ace35165": 0.058617,
+    "v2:extract:d68d7a360151": 0.042027,
+    "v2:extract:d75e7ab1dc9f": 0.104927,
+    "v2:extract:daead2c7d9c8": 0.051029,
+    "v2:extract:deb1488d62a2": 0.035586,
+    "v2:extract:e4008d4c27d9": 0.033666,
+    "v2:extract:f399ab50b217": 0.027727,
+    "v2:extract:fb75be277dce": 0.046956,
+    "v2:research:06256226dceb": 0.053938,
+    "v2:research:0a5f0c42b4ac": 0.102058,
+    "v2:research:1274a4965e34": 0.077345,
+    "v2:research:12903e7e8f8d": 0.027727,
+    "v2:research:1b9339cb43e7": 0.036587,
+    "v2:research:1ec013e9a9ac": 0.044423,
+    "v2:research:2acdc5c9b11b": 0.034613,
+    "v2:research:34944534e1d2": 0.063701,
+    "v2:research:362bba24dc62": 0.107877,
+    "v2:research:3aaa6f6b37dc": 0.043208,
+    "v2:research:3d14a3dba55e": 0.030979,
+    "v2:research:49e5593885e9": 0.065492,
+    "v2:research:4d19662d3d41": 0.086417,
+    "v2:research:5484013d26b9": 0.03976,
+    "v2:research:57960c8ae8a6": 0.067333,
+    "v2:research:5d4cff0cba97": 0.07523,
+    "v2:research:66941bb1db04": 0.028507,
+    "v2:research:685f96f24d12": 0.096552,
+    "v2:research:6d1e07c952a5": 0.104927,
+    "v2:research:718dde273cc1": 0.057014,
+    "v2:research:74e71c7157ff": 0.058617,
+    "v2:research:750291221fb6": 0.032746,
+    "v2:research:80eea2ab10ae": 0.07952,
+    "v2:research:8f85efc49cf4": 0.046956,
+    "v2:research:91e39e32d991": 0.055455,
+    "v2:research:9c9109d9bbf6": 0.051029,
+    "v2:research:9d6f97b41afa": 0.088846,
+    "v2:research:a10c01a69fab": 0.035586,
+    "v2:research:a24cf46f35ce": 0.099267,
+    "v2:research:a32739cd90ca": 0.093912,
+    "v2:research:a3413a2b256c": 0.040878,
+    "v2:research:a4cb474f6a14": 0.030132,
+    "v2:research:a80c4e6ed30b": 0.061959,
+    "v2:research:ae02d069d104": 0.045672,
+    "v2:research:b34160e561ab": 0.060265,
+    "v2:research:b94dc958c17b": 0.071172,
+    "v2:research:ba8b43c6285c": 0.052463,
+    "v2:research:c20895147bda": 0.081755,
+    "v2:research:c4018c7386b2": 0.049633,
+    "v2:research:cd15dd57dc53": 0.091344,
+    "v2:research:d0ad9e34d235": 0.042027,
+    "v2:research:d22090da5aba": 0.084054,
+    "v2:research:d823e98bd0f2": 0.069226,
+    "v2:research:d930773330d1": 0.038673,
+    "v2:research:e115690565f0": 0.029308,
+    "v2:research:ee8d95d6c393": 0.073173,
+    "v2:research:eed5fd97caed": 0.048276,
+    "v2:research:f58baf4c47b2": 0.037615,
+    "v2:research:f9a3c5445506": 0.03185,
+    "v2:research:fcad88303f39": 0.033666,
+    "v2:search:0d7a93566c36": 0.044563,
+    "v2:search:0e4f965c4a5e": 0.089127,
+    "v2:search:101384af4070": 0.057338,
+    "v2:search:14b8b741220f": 0.076136,
+    "v2:search:1f3e2fe7530b": 0.097962,
+    "v2:search:277fdbdb2192": 0.033561,
+    "v2:search:3198020abe07": 0.050549,
+    "v2:search:319d4ef8a5e7": 0.052167,
+    "v2:search:36a1bc6bd67a": 0.061067,
+    "v2:search:3a25184abc8c": 0.028669,
+    "v2:search:400d120e7771": 0.030534,
+    "v2:search:498d3d37e5bc": 0.029587,
+    "v2:search:4c7b8b9ba918": 0.06927,
+    "v2:search:4d36a03f314b": 0.081088,
+    "v2:search:4e87a6e35e8e": 0.094924,
+    "v2:search:504c3aac3c3c": 0.104333,
+    "v2:search:582ed1c418e6": 0.02778,
+    "v2:search:58764c082750": 0.040544,
+    "v2:search:5f0c5da9d7b7": 0.065039,
+    "v2:search:66303643e7b0": 0.053836,
+    "v2:search:704542f20d78": 0.04599,
+    "v2:search:717e850213d4": 0.107673,
+    "v2:search:7bf4ba10ad9e": 0.05556,
+    "v2:search:8b1e90936316": 0.101097,
+    "v2:search:8cc064209d7f": 0.036887,
+    "v2:search:8ce747f2e7b4": 0.039287,
+    "v2:search:9436995e9e0c": 0.047462,
+    "v2:search:999f92a197e3": 0.038068,
+    "v2:search:9b13b98fef76": 0.041842,
+    "v2:search:9c86582a3404": 0.043181,
+    "v2:search:9d66be1a51ec": 0.091979,
+    "v2:search:a05b2284d4cc": 0.03252,
+    "v2:search:a05fc7a3415a": 0.031511,
+    "v2:search:a3348c8dd22a": 0.078573,
+    "v2:search:aba8eaebe588": 0.035743,
+    "v2:search:ae7f4aeeafbe": 0.067121,
+    "v2:search:b3fd7a8dc91b": 0.086362,
+    "v2:search:ba1089657c78": 0.034635,
+    "v2:search:c865df06a3fc": 0.048981,
+    "v2:search:ca66e49cf105": 0.063022,
+    "v2:search:cf8a9a2fc39e": 0.083684,
+    "v2:search:d91a988a00ed": 0.059173,
+    "v2:search:e07ea98a38f8": 0.071487,
+    "v2:search:eb5f07a552af": 0.073775
+   }
+  },
+  {
+   "kind": "cost",
+   "source": "budgets_devmix_cc_sonnet.json",
+   "seed": 1231,
+   "typical": 0.059175,
+   "questions": [
+    {
+     "id": "v2:search:179cad16b911",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:a291ca2677ed",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:2a8c2dbc5dd7",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:b2c5db654f8b",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:38a241caea36",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:37ae98aa2630",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:7242be40f489",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:6e23fb82e4ab",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:dd7be729d279",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:9147e2968c92",
+     "tool": "search"
+    },
+    {
+     "id": "v2:research:981c866b09fe",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:61051b13c4c8",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:a3b71b1063d3",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:35a8aae92fc1",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:a144d6341bd6",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:23d38ad860a5",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:51a4b0e9f4a6",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:e5c170d1f37f",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:e8d6a0adaa2f",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:ebf1d9b910fe",
+     "tool": "research"
+    },
+    {
+     "id": "v2:extract:9db59b8b2c06",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:961e898c13ad",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:c0c7c0335a8e",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:f22b762e558e",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:35d513e11759",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:939b71f9c333",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:fd5813ef8cca",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:49aa4ddf9871",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:c297c219ece4",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:b0282c0f38a1",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:browse:d47aebcaadc2",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:9de730bf96a0",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:1972e8590f82",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:bc4d28999177",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:b1e560405ab6",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:62365fefefa9",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:e1b2518e548f",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:6530ab7b8cea",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:130d4b94b14e",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:6320e532470a",
+     "tool": "browse"
+    }
+   ],
+   "budgets": {
+    "v2:browse:130d4b94b14e": 0.088914,
+    "v2:browse:1972e8590f82": 0.077404,
+    "v2:browse:62365fefefa9": 0.038702,
+    "v2:browse:6320e532470a": 0.033692,
+    "v2:browse:6530ab7b8cea": 0.102136,
+    "v2:browse:9de730bf96a0": 0.058662,
+    "v2:browse:b1e560405ab6": 0.044457,
+    "v2:browse:bc4d28999177": 0.029331,
+    "v2:browse:d47aebcaadc2": 0.051068,
+    "v2:browse:e1b2518e548f": 0.067384,
+    "v2:extract:35d513e11759": 0.029331,
+    "v2:extract:49aa4ddf9871": 0.067384,
+    "v2:extract:939b71f9c333": 0.044457,
+    "v2:extract:961e898c13ad": 0.038702,
+    "v2:extract:9db59b8b2c06": 0.088914,
+    "v2:extract:b0282c0f38a1": 0.077404,
+    "v2:extract:c0c7c0335a8e": 0.033692,
+    "v2:extract:c297c219ece4": 0.102136,
+    "v2:extract:f22b762e558e": 0.051068,
+    "v2:extract:fd5813ef8cca": 0.058662,
+    "v2:research:23d38ad860a5": 0.058662,
+    "v2:research:35a8aae92fc1": 0.102136,
+    "v2:research:51a4b0e9f4a6": 0.077404,
+    "v2:research:61051b13c4c8": 0.044457,
+    "v2:research:981c866b09fe": 0.088914,
+    "v2:research:a144d6341bd6": 0.029331,
+    "v2:research:a3b71b1063d3": 0.033692,
+    "v2:research:e5c170d1f37f": 0.051068,
+    "v2:research:e8d6a0adaa2f": 0.067384,
+    "v2:research:ebf1d9b910fe": 0.038702,
+    "v2:search:179cad16b911": 0.044457,
+    "v2:search:2a8c2dbc5dd7": 0.077404,
+    "v2:search:37ae98aa2630": 0.029331,
+    "v2:search:38a241caea36": 0.067384,
+    "v2:search:6e23fb82e4ab": 0.102136,
+    "v2:search:7242be40f489": 0.033692,
+    "v2:search:9147e2968c92": 0.088914,
+    "v2:search:a291ca2677ed": 0.038702,
+    "v2:search:b2c5db654f8b": 0.051068,
+    "v2:search:dd7be729d279": 0.058662
+   }
+  },
+  {
+   "kind": "time",
+   "source": "time_budgets_cc_sonnet.json",
+   "seed": 1232,
+   "typical": 25.43,
+   "questions": [
+    {
+     "id": "v2:search:14b8b741220f",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:a05b2284d4cc",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:eb5f07a552af",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:101384af4070",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:498d3d37e5bc",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:5f0c5da9d7b7",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:3a25184abc8c",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:c865df06a3fc",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:9436995e9e0c",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:3198020abe07",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:4c7b8b9ba918",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:36a1bc6bd67a",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:ae7f4aeeafbe",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:9d66be1a51ec",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:717e850213d4",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:d91a988a00ed",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:58764c082750",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:704542f20d78",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:319d4ef8a5e7",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:400d120e7771",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:999f92a197e3",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:a3348c8dd22a",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:e07ea98a38f8",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:1f3e2fe7530b",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:0d7a93566c36",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:a05fc7a3415a",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:7bf4ba10ad9e",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:0e4f965c4a5e",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:66303643e7b0",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:ba1089657c78",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:4e87a6e35e8e",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:8ce747f2e7b4",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:cf8a9a2fc39e",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:ca66e49cf105",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:277fdbdb2192",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:8b1e90936316",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:9b13b98fef76",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:aba8eaebe588",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:b3fd7a8dc91b",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:8cc064209d7f",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:582ed1c418e6",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:504c3aac3c3c",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:9c86582a3404",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:4d36a03f314b",
+     "tool": "search"
+    },
+    {
+     "id": "v2:research:ba8b43c6285c",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:a3413a2b256c",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:80eea2ab10ae",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:d0ad9e34d235",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:718dde273cc1",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:1ec013e9a9ac",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:1b9339cb43e7",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:a24cf46f35ce",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:750291221fb6",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:cd15dd57dc53",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:06256226dceb",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:57960c8ae8a6",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:5484013d26b9",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:3d14a3dba55e",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:a4cb474f6a14",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:ee8d95d6c393",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:a10c01a69fab",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:49e5593885e9",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:74e71c7157ff",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:b34160e561ab",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:0a5f0c42b4ac",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:9c9109d9bbf6",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:2acdc5c9b11b",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:34944534e1d2",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:66941bb1db04",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:c20895147bda",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:4d19662d3d41",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:f9a3c5445506",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:ae02d069d104",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:6d1e07c952a5",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:91e39e32d991",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:c4018c7386b2",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:d930773330d1",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:d22090da5aba",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:a32739cd90ca",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:b94dc958c17b",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:12903e7e8f8d",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:8f85efc49cf4",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:1274a4965e34",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:685f96f24d12",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:362bba24dc62",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:e115690565f0",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:3aaa6f6b37dc",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:eed5fd97caed",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:5d4cff0cba97",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:fcad88303f39",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:9d6f97b41afa",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:d823e98bd0f2",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:a80c4e6ed30b",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:f58baf4c47b2",
+     "tool": "research"
+    },
+    {
+     "id": "v2:extract:17861459718d",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:58fe951f9d58",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:0fe74665b295",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:a7ebecc421af",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:800145c1015c",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:b47cfc2b9879",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:629beab29861",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:52181930b31d",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:fb75be277dce",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:8cd4910f2862",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:8e7bb25c2469",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:94fe4d3e1100",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:c179b8522f6d",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:c924040229ee",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:06de298a41b0",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:8dedf39f5438",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:444393b41fe2",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:179f25647c34",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:874101fdf56b",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:d425ace35165",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:e4008d4c27d9",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:aa5c0a523c20",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:ba82d3b96dac",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:4521a6393990",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:81a27affbfe5",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:bf8ef099a60d",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:52f2d212c137",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:865dfedf77b7",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:b1df805c7946",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:f399ab50b217",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:c1792d3b2451",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:bebb867f1c7d",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:88bb99c9da85",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:daead2c7d9c8",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:0b3cb7c5f72e",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:d35d181daaed",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:8e6427b3d0f0",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:deb1488d62a2",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:b9f26838611c",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:72cc520bbca6",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:6c99c583b27f",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:d68d7a360151",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:b1825a9d794b",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:5335d6886b9d",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:47142c967c53",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:af9cc9c7d90c",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:120d0d7a6992",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:8b95cd4bfda8",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:d75e7ab1dc9f",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:bdf46771609d",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:browse:9795cf50458c",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:0d198df5716d",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:94cede8954f9",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:961ca364aaf5",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:6272d9c94b75",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:3364be7f10ed",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:332ddb655582",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:d02c4ef7c1be",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:205ac1a5760c",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:1bf47f73d0d4",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:c2b14c95a1b5",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:5c957d887fc3",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:dbcb84f8d939",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:114bb4b94e23",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:02286dad049c",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:c9e4844ff388",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:1f0841c3b6f9",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:e61a8739127d",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:5976ff441201",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:562aab131a2d",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:6bd7de6db32e",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:9373fe57aca0",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:e0f46f353032",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:eeeaf3bab92e",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:40e7dce44cfd",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:d5bbebcf3607",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:81c3d00f9521",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:76463332d210",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:03cdcd2da24f",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:fc6e5da56b63",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:ca4d9fe7802d",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:d5808589b045",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:9445edd19716",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:7e5d6c030b26",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:252dafecbb36",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:ac095fcec2dc",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:f25f2d44da93",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:29417dab04c9",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:e95786141929",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:17a74ab7f9c5",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:79924f824ea1",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:1eb75f774165",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:ff0ee784f30f",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:ae1616b6dd1e",
+     "tool": "browse"
+    }
+   ],
+   "budgets": {
+    "v2:browse:02286dad049c": 61.9,
+    "v2:browse:03cdcd2da24f": 25.2,
+    "v2:browse:0d198df5716d": 51.3,
+    "v2:browse:114bb4b94e23": 15.0,
+    "v2:browse:17a74ab7f9c5": 20.9,
+    "v2:browse:1bf47f73d0d4": 18.1,
+    "v2:browse:1eb75f774165": 53.7,
+    "v2:browse:1f0841c3b6f9": 99.3,
+    "v2:browse:205ac1a5760c": 27.7,
+    "v2:browse:252dafecbb36": 64.9,
+    "v2:browse:29417dab04c9": 56.3,
+    "v2:browse:332ddb655582": 29.1,
+    "v2:browse:3364be7f10ed": 24.1,
+    "v2:browse:40e7dce44cfd": 26.5,
+    "v2:browse:562aab131a2d": 44.5,
+    "v2:browse:5976ff441201": 21.9,
+    "v2:browse:5c957d887fc3": 38.6,
+    "v2:browse:6272d9c94b75": 16.5,
+    "v2:browse:6bd7de6db32e": 15.7,
+    "v2:browse:76463332d210": 46.6,
+    "v2:browse:79924f824ea1": 78.4,
+    "v2:browse:7e5d6c030b26": 23.0,
+    "v2:browse:81c3d00f9521": 35.1,
+    "v2:browse:9373fe57aca0": 48.9,
+    "v2:browse:9445edd19716": 36.8,
+    "v2:browse:94cede8954f9": 86.2,
+    "v2:browse:961ca364aaf5": 90.4,
+    "v2:browse:9795cf50458c": 82.2,
+    "v2:browse:ac095fcec2dc": 33.5,
+    "v2:browse:ae1616b6dd1e": 74.8,
+    "v2:browse:c2b14c95a1b5": 40.5,
+    "v2:browse:c9e4844ff388": 13.6,
+    "v2:browse:ca4d9fe7802d": 94.8,
+    "v2:browse:d02c4ef7c1be": 13.0,
+    "v2:browse:d5808589b045": 17.3,
+    "v2:browse:d5bbebcf3607": 68.1,
+    "v2:browse:dbcb84f8d939": 59.1,
+    "v2:browse:e0f46f353032": 32.0,
+    "v2:browse:e61a8739127d": 14.3,
+    "v2:browse:e95786141929": 19.9,
+    "v2:browse:eeeaf3bab92e": 42.4,
+    "v2:browse:f25f2d44da93": 30.5,
+    "v2:browse:fc6e5da56b63": 19.0,
+    "v2:browse:ff0ee784f30f": 71.4,
+    "v2:extract:06de298a41b0": 87.9,
+    "v2:extract:0b3cb7c5f72e": 28.6,
+    "v2:extract:0fe74665b295": 15.3,
+    "v2:extract:120d0d7a6992": 23.2,
+    "v2:extract:17861459718d": 39.9,
+    "v2:extract:179f25647c34": 19.7,
+    "v2:extract:444393b41fe2": 27.4,
+    "v2:extract:4521a6393990": 49.1,
+    "v2:extract:47142c967c53": 58.0,
+    "v2:extract:52181930b31d": 99.6,
+    "v2:extract:52f2d212c137": 17.4,
+    "v2:extract:5335d6886b9d": 38.3,
+    "v2:extract:58fe951f9d58": 35.2,
+    "v2:extract:629beab29861": 77.6,
+    "v2:extract:6c99c583b27f": 21.4,
+    "v2:extract:72cc520bbca6": 68.5,
+    "v2:extract:800145c1015c": 36.7,
+    "v2:extract:81a27affbfe5": 51.2,
+    "v2:extract:865dfedf77b7": 18.9,
+    "v2:extract:874101fdf56b": 74.5,
+    "v2:extract:88bb99c9da85": 43.4,
+    "v2:extract:8b95cd4bfda8": 16.0,
+    "v2:extract:8cd4910f2862": 14.1,
+    "v2:extract:8dedf39f5438": 55.7,
+    "v2:extract:8e6427b3d0f0": 26.3,
+    "v2:extract:8e7bb25c2469": 33.8,
+    "v2:extract:94fe4d3e1100": 60.5,
+    "v2:extract:a7ebecc421af": 91.7,
+    "v2:extract:aa5c0a523c20": 41.6,
+    "v2:extract:af9cc9c7d90c": 63.1,
+    "v2:extract:b1825a9d794b": 14.7,
+    "v2:extract:b1df805c7946": 47.1,
+    "v2:extract:b47cfc2b9879": 84.4,
+    "v2:extract:b9f26838611c": 13.5,
+    "v2:extract:ba82d3b96dac": 31.1,
+    "v2:extract:bdf46771609d": 65.7,
+    "v2:extract:bebb867f1c7d": 20.5,
+    "v2:extract:bf8ef099a60d": 45.2,
+    "v2:extract:c1792d3b2451": 29.8,
+    "v2:extract:c179b8522f6d": 25.3,
+    "v2:extract:c924040229ee": 95.6,
+    "v2:extract:d35d181daaed": 32.4,
+    "v2:extract:d425ace35165": 18.1,
+    "v2:extract:d68d7a360151": 71.4,
+    "v2:extract:d75e7ab1dc9f": 16.7,
+    "v2:extract:daead2c7d9c8": 13.0,
+    "v2:extract:deb1488d62a2": 24.2,
+    "v2:extract:e4008d4c27d9": 80.9,
+    "v2:extract:f399ab50b217": 53.4,
+    "v2:extract:fb75be277dce": 22.3,
+    "v2:research:06256226dceb": 95.6,
+    "v2:research:0a5f0c42b4ac": 58.0,
+    "v2:research:1274a4965e34": 31.1,
+    "v2:research:12903e7e8f8d": 35.2,
+    "v2:research:1b9339cb43e7": 25.3,
+    "v2:research:1ec013e9a9ac": 21.4,
+    "v2:research:2acdc5c9b11b": 20.5,
+    "v2:research:34944534e1d2": 71.4,
+    "v2:research:362bba24dc62": 22.3,
+    "v2:research:3aaa6f6b37dc": 43.4,
+    "v2:research:3d14a3dba55e": 74.5,
+    "v2:research:49e5593885e9": 51.2,
+    "v2:research:4d19662d3d41": 24.2,
+    "v2:research:5484013d26b9": 65.7,
+    "v2:research:57960c8ae8a6": 53.4,
+    "v2:research:5d4cff0cba97": 49.1,
+    "v2:research:66941bb1db04": 14.1,
+    "v2:research:685f96f24d12": 87.9,
+    "v2:research:6d1e07c952a5": 60.5,
+    "v2:research:718dde273cc1": 47.1,
+    "v2:research:74e71c7157ff": 36.7,
+    "v2:research:750291221fb6": 19.7,
+    "v2:research:80eea2ab10ae": 45.2,
+    "v2:research:8f85efc49cf4": 28.6,
+    "v2:research:91e39e32d991": 18.9,
+    "v2:research:9c9109d9bbf6": 77.6,
+    "v2:research:9d6f97b41afa": 23.2,
+    "v2:research:a10c01a69fab": 41.6,
+    "v2:research:a24cf46f35ce": 14.7,
+    "v2:research:a32739cd90ca": 29.8,
+    "v2:research:a3413a2b256c": 32.4,
+    "v2:research:a4cb474f6a14": 38.3,
+    "v2:research:a80c4e6ed30b": 13.5,
+    "v2:research:ae02d069d104": 17.4,
+    "v2:research:b34160e561ab": 15.3,
+    "v2:research:b94dc958c17b": 84.4,
+    "v2:research:ba8b43c6285c": 26.3,
+    "v2:research:c20895147bda": 33.8,
+    "v2:research:c4018c7386b2": 68.5,
+    "v2:research:cd15dd57dc53": 16.7,
+    "v2:research:d0ad9e34d235": 80.9,
+    "v2:research:d22090da5aba": 99.6,
+    "v2:research:d823e98bd0f2": 91.7,
+    "v2:research:d930773330d1": 39.9,
+    "v2:research:e115690565f0": 63.1,
+    "v2:research:ee8d95d6c393": 55.7,
+    "v2:research:eed5fd97caed": 18.1,
+    "v2:research:f58baf4c47b2": 27.4,
+    "v2:research:f9a3c5445506": 13.0,
+    "v2:research:fcad88303f39": 16.0,
+    "v2:search:0d7a93566c36": 38.6,
+    "v2:search:0e4f965c4a5e": 35.1,
+    "v2:search:101384af4070": 26.5,
+    "v2:search:14b8b741220f": 40.5,
+    "v2:search:1f3e2fe7530b": 82.2,
+    "v2:search:277fdbdb2192": 30.5,
+    "v2:search:3198020abe07": 36.8,
+    "v2:search:319d4ef8a5e7": 44.5,
+    "v2:search:36a1bc6bd67a": 20.9,
+    "v2:search:3a25184abc8c": 17.3,
+    "v2:search:400d120e7771": 13.6,
+    "v2:search:498d3d37e5bc": 48.9,
+    "v2:search:4c7b8b9ba918": 64.9,
+    "v2:search:4d36a03f314b": 32.0,
+    "v2:search:4e87a6e35e8e": 61.9,
+    "v2:search:504c3aac3c3c": 94.8,
+    "v2:search:582ed1c418e6": 29.1,
+    "v2:search:58764c082750": 24.1,
+    "v2:search:5f0c5da9d7b7": 46.6,
+    "v2:search:66303643e7b0": 68.1,
+    "v2:search:704542f20d78": 42.4,
+    "v2:search:717e850213d4": 33.5,
+    "v2:search:7bf4ba10ad9e": 13.0,
+    "v2:search:8b1e90936316": 51.3,
+    "v2:search:8cc064209d7f": 78.4,
+    "v2:search:8ce747f2e7b4": 19.9,
+    "v2:search:9436995e9e0c": 99.3,
+    "v2:search:999f92a197e3": 27.7,
+    "v2:search:9b13b98fef76": 90.4,
+    "v2:search:9c86582a3404": 74.8,
+    "v2:search:9d66be1a51ec": 18.1,
+    "v2:search:a05b2284d4cc": 14.3,
+    "v2:search:a05fc7a3415a": 86.2,
+    "v2:search:a3348c8dd22a": 59.1,
+    "v2:search:aba8eaebe588": 15.0,
+    "v2:search:ae7f4aeeafbe": 56.3,
+    "v2:search:b3fd7a8dc91b": 15.7,
+    "v2:search:ba1089657c78": 21.9,
+    "v2:search:c865df06a3fc": 71.4,
+    "v2:search:ca66e49cf105": 16.5,
+    "v2:search:cf8a9a2fc39e": 53.7,
+    "v2:search:d91a988a00ed": 19.0,
+    "v2:search:e07ea98a38f8": 23.0,
+    "v2:search:eb5f07a552af": 25.2
+   }
+  },
+  {
+   "kind": "time",
+   "source": "time_budgets_test120_codex_sol.json",
+   "seed": 1232,
+   "typical": 21.115000000000002,
+   "questions": [
+    {
+     "id": "v2:search:8b99fc763d45",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:70d830ed90b7",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:2c06790a8c84",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:f3029c91d7d0",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:a49553035980",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:c442c2cbbc8c",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:59c171b9a33f",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:4b0b333483aa",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:d4c1c2aad65a",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:a805436de6e3",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:e87a9d6a8782",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:a0d842ae3f16",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:253b4b9def99",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:9d93e8d59db6",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:2538705fba87",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:e7907163cda1",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:d0890372caff",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:e7f55260c0e9",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:b49b4413b947",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:fb05aaacda70",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:78b36ac18abb",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:b572ab70852a",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:e30cedbe3bf5",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:504a90ef47f7",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:587543529ab9",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:df093fb9e967",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:679bc0ec93fc",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:022d149ed1ec",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:b2a2507adb3e",
+     "tool": "search"
+    },
+    {
+     "id": "v2:search:05f60f0c6959",
+     "tool": "search"
+    },
+    {
+     "id": "v2:research:2a0dff28c860",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:45424fd84fcd",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:421d09cf8018",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:cecb3d025985",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:981493cb2115",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:1c5e2e576e4b",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:b1935495dc19",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:e5e2b2f9dd1f",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:75d2d9bdc88b",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:3e2437873626",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:d223ff9b58bc",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:a50d32f0441f",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:e4b0eaba76e8",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:c9ca84c8d632",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:002b4477c4a6",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:5de9d00b38a9",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:c3a5722462fd",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:775c02b7c0fe",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:fe9c63b04fec",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:ce34bb204743",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:18843508490c",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:e92e7b02b89c",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:83a38870d2dc",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:39e3d2915852",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:3498d8b8562d",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:febcba9f3643",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:37acd0e64dd0",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:5f323b587b93",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:59dba0219d0b",
+     "tool": "research"
+    },
+    {
+     "id": "v2:research:f67db4f25a74",
+     "tool": "research"
+    },
+    {
+     "id": "v2:extract:557107313533",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:98ebf5dd7c4f",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:59d91b8dd5a3",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:9ddcd1ed4983",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:e48c102ad8be",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:75db1f53d1f8",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:54d938f75007",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:6467ce2de1ea",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:69ba7230bbf0",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:0ccda890f8dd",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:df5cde2c22ca",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:7499f9fb4940",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:f6584237d4f2",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:c5f547451a6a",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:8d481278e8be",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:94f2a514ee94",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:511792489d9d",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:6cbf840889bb",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:7da9e48579c8",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:31f4e78696bb",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:4926015dbe7c",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:2fd8957fd826",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:73e2a8221d0f",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:1c7f12e9ed99",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:18e911b5b8eb",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:2ebef50d864a",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:d84071746d17",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:68c0ccf6f2b0",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:126efb3155b2",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:extract:0529f1fc7b47",
+     "tool": "extract"
+    },
+    {
+     "id": "v2:browse:33f62900910e",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:fffd21d2e318",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:8e1107a9b6fa",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:a4b0ddb7dce0",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:2bb3121f1464",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:2d6c78e6e146",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:c6bdf9d8f126",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:27a8880a5f60",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:111130c03185",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:b11fca5f5516",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:b44a06c89623",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:a987a7649a9f",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:5871d4a9618d",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:a2d5099408bc",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:374eb799fe08",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:1f5ed2ea5545",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:817ff5663b19",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:cd65f0d08511",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:9c89b17d5cf2",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:98bb6d3ba663",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:e0d9cd5d9fba",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:3c5a815920e2",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:95c08ea7b2c1",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:50ee61ef316c",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:75bee1d11098",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:d458298fc2cf",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:3124a60fa4f8",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:2039104506c0",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:131e6a0b2c39",
+     "tool": "browse"
+    },
+    {
+     "id": "v2:browse:2e355b88fda0",
+     "tool": "browse"
+    }
+   ],
+   "budgets": {
+    "v2:browse:111130c03185": 40.8,
+    "v2:browse:131e6a0b2c39": 12.6,
+    "v2:browse:1f5ed2ea5545": 15.5,
+    "v2:browse:2039104506c0": 46.9,
+    "v2:browse:27a8880a5f60": 17.8,
+    "v2:browse:2bb3121f1464": 28.8,
+    "v2:browse:2d6c78e6e146": 19.0,
+    "v2:browse:2e355b88fda0": 43.7,
+    "v2:browse:3124a60fa4f8": 53.8,
+    "v2:browse:33f62900910e": 16.6,
+    "v2:browse:374eb799fe08": 26.9,
+    "v2:browse:3c5a815920e2": 21.9,
+    "v2:browse:50ee61ef316c": 23.4,
+    "v2:browse:5871d4a9618d": 61.8,
+    "v2:browse:75bee1d11098": 30.9,
+    "v2:browse:817ff5663b19": 71.0,
+    "v2:browse:8e1107a9b6fa": 81.6,
+    "v2:browse:95c08ea7b2c1": 57.7,
+    "v2:browse:98bb6d3ba663": 10.9,
+    "v2:browse:9c89b17d5cf2": 13.5,
+    "v2:browse:a2d5099408bc": 35.5,
+    "v2:browse:a4b0ddb7dce0": 33.1,
+    "v2:browse:a987a7649a9f": 66.3,
+    "v2:browse:b11fca5f5516": 11.7,
+    "v2:browse:b44a06c89623": 76.1,
+    "v2:browse:c6bdf9d8f126": 25.1,
+    "v2:browse:cd65f0d08511": 20.4,
+    "v2:browse:d458298fc2cf": 50.2,
+    "v2:browse:e0d9cd5d9fba": 14.4,
+    "v2:browse:fffd21d2e318": 38.1,
+    "v2:extract:0529f1fc7b47": 30.9,
+    "v2:extract:0ccda890f8dd": 40.8,
+    "v2:extract:126efb3155b2": 13.5,
+    "v2:extract:18e911b5b8eb": 38.1,
+    "v2:extract:1c7f12e9ed99": 20.4,
+    "v2:extract:2ebef50d864a": 28.8,
+    "v2:extract:2fd8957fd826": 35.5,
+    "v2:extract:31f4e78696bb": 33.1,
+    "v2:extract:4926015dbe7c": 23.4,
+    "v2:extract:511792489d9d": 76.1,
+    "v2:extract:54d938f75007": 19.0,
+    "v2:extract:557107313533": 57.7,
+    "v2:extract:59d91b8dd5a3": 66.3,
+    "v2:extract:6467ce2de1ea": 46.9,
+    "v2:extract:68c0ccf6f2b0": 11.7,
+    "v2:extract:69ba7230bbf0": 10.9,
+    "v2:extract:6cbf840889bb": 50.2,
+    "v2:extract:73e2a8221d0f": 16.6,
+    "v2:extract:7499f9fb4940": 25.1,
+    "v2:extract:75db1f53d1f8": 61.8,
+    "v2:extract:7da9e48579c8": 17.8,
+    "v2:extract:8d481278e8be": 71.0,
+    "v2:extract:94f2a514ee94": 43.7,
+    "v2:extract:98ebf5dd7c4f": 14.4,
+    "v2:extract:9ddcd1ed4983": 15.5,
+    "v2:extract:c5f547451a6a": 26.9,
+    "v2:extract:d84071746d17": 12.6,
+    "v2:extract:df5cde2c22ca": 21.9,
+    "v2:extract:e48c102ad8be": 81.6,
+    "v2:extract:f6584237d4f2": 53.8,
+    "v2:research:002b4477c4a6": 17.8,
+    "v2:research:18843508490c": 26.9,
+    "v2:research:1c5e2e576e4b": 81.6,
+    "v2:research:2a0dff28c860": 38.1,
+    "v2:research:3498d8b8562d": 28.8,
+    "v2:research:37acd0e64dd0": 11.7,
+    "v2:research:39e3d2915852": 76.1,
+    "v2:research:3e2437873626": 40.8,
+    "v2:research:421d09cf8018": 20.4,
+    "v2:research:45424fd84fcd": 57.7,
+    "v2:research:59dba0219d0b": 61.8,
+    "v2:research:5de9d00b38a9": 25.1,
+    "v2:research:5f323b587b93": 23.4,
+    "v2:research:75d2d9bdc88b": 14.4,
+    "v2:research:775c02b7c0fe": 21.9,
+    "v2:research:83a38870d2dc": 19.0,
+    "v2:research:981493cb2115": 15.5,
+    "v2:research:a50d32f0441f": 12.6,
+    "v2:research:b1935495dc19": 33.1,
+    "v2:research:c3a5722462fd": 71.0,
+    "v2:research:c9ca84c8d632": 53.8,
+    "v2:research:ce34bb204743": 16.6,
+    "v2:research:cecb3d025985": 43.7,
+    "v2:research:d223ff9b58bc": 13.5,
+    "v2:research:e4b0eaba76e8": 30.9,
+    "v2:research:e5e2b2f9dd1f": 66.3,
+    "v2:research:e92e7b02b89c": 10.9,
+    "v2:research:f67db4f25a74": 35.5,
+    "v2:research:fe9c63b04fec": 46.9,
+    "v2:research:febcba9f3643": 50.2,
+    "v2:search:022d149ed1ec": 76.1,
+    "v2:search:05f60f0c6959": 19.0,
+    "v2:search:2538705fba87": 40.8,
+    "v2:search:253b4b9def99": 13.5,
+    "v2:search:2c06790a8c84": 21.9,
+    "v2:search:4b0b333483aa": 38.1,
+    "v2:search:504a90ef47f7": 16.6,
+    "v2:search:587543529ab9": 23.4,
+    "v2:search:59c171b9a33f": 46.9,
+    "v2:search:679bc0ec93fc": 15.5,
+    "v2:search:70d830ed90b7": 25.1,
+    "v2:search:78b36ac18abb": 30.9,
+    "v2:search:8b99fc763d45": 35.5,
+    "v2:search:9d93e8d59db6": 11.7,
+    "v2:search:a0d842ae3f16": 33.1,
+    "v2:search:a49553035980": 26.9,
+    "v2:search:a805436de6e3": 14.4,
+    "v2:search:b2a2507adb3e": 53.8,
+    "v2:search:b49b4413b947": 71.0,
+    "v2:search:b572ab70852a": 61.8,
+    "v2:search:c442c2cbbc8c": 28.8,
+    "v2:search:d0890372caff": 43.7,
+    "v2:search:d4c1c2aad65a": 81.6,
+    "v2:search:df093fb9e967": 66.3,
+    "v2:search:e30cedbe3bf5": 12.6,
+    "v2:search:e7907163cda1": 57.7,
+    "v2:search:e7f55260c0e9": 20.4,
+    "v2:search:e87a9d6a8782": 10.9,
+    "v2:search:f3029c91d7d0": 50.2,
+    "v2:search:fb05aaacda70": 17.8
+   }
+  }
+ ]
+}

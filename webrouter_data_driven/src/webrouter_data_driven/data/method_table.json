@@ -1,0 +1,479 @@
+{
+  "_about": "The data-driven router's method table: search, research, extract and browse backends and tiers, by measured quality (0-1, judged), mean US dollars per call and median seconds; browse rows also carry cost_p90, the 90th percentile of the cost per run, which a budget holds them to. Do not edit by hand.",
+  "measured": "WebBench",
+  "rows": [
+    {
+      "arm": "brave.search@base",
+      "method": "search",
+      "provider": "brave",
+      "effort": null,
+      "mode": null,
+      "quality": 0.5692,
+      "cost": 0.005,
+      "latency": 0.61
+    },
+    {
+      "arm": "brightdata.search@base",
+      "method": "search",
+      "provider": "brightdata",
+      "effort": null,
+      "mode": null,
+      "quality": 0.4899,
+      "cost": 0.0015,
+      "latency": 2.54
+    },
+    {
+      "arm": "exa.search@low",
+      "method": "search",
+      "provider": "exa",
+      "effort": null,
+      "mode": "exa-lite+fast",
+      "quality": 0.6422,
+      "cost": 0.004,
+      "latency": 0.45
+    },
+    {
+      "arm": "exa.search@high",
+      "method": "search",
+      "provider": "exa",
+      "effort": null,
+      "mode": "exa-deep-lite+fast",
+      "quality": 0.7406,
+      "cost": 0.012,
+      "latency": 2.0
+    },
+    {
+      "arm": "jina.search@base",
+      "method": "search",
+      "provider": "jina",
+      "effort": null,
+      "mode": null,
+      "quality": 0.5085,
+      "cost": 0.0005,
+      "latency": 1.63
+    },
+    {
+      "arm": "keenable.search@low",
+      "method": "search",
+      "provider": "keenable",
+      "effort": null,
+      "mode": "keenable-realtime+fast",
+      "quality": 0.5578,
+      "cost": 0.004,
+      "latency": 0.32
+    },
+    {
+      "arm": "keenable.search@high",
+      "method": "search",
+      "provider": "keenable",
+      "effort": null,
+      "mode": "keenable-pro+fast",
+      "quality": 0.5876,
+      "cost": 0.004,
+      "latency": 0.33
+    },
+    {
+      "arm": "nimble.search@base",
+      "method": "search",
+      "provider": "nimble",
+      "effort": null,
+      "mode": "fast",
+      "quality": 0.558,
+      "cost": 0.005,
+      "latency": 0.42
+    },
+    {
+      "arm": "oxylabs.search@base",
+      "method": "search",
+      "provider": "oxylabs",
+      "effort": null,
+      "mode": null,
+      "quality": 0.5228,
+      "cost": 0.001,
+      "latency": 45.78
+    },
+    {
+      "arm": "parallel.search@low",
+      "method": "search",
+      "provider": "parallel",
+      "effort": null,
+      "mode": "parallel-turbo+fast",
+      "quality": 0.597,
+      "cost": 0.001,
+      "latency": 0.55
+    },
+    {
+      "arm": "parallel.search@high",
+      "method": "search",
+      "provider": "parallel",
+      "effort": null,
+      "mode": "parallel-advanced+fast",
+      "quality": 0.7456,
+      "cost": 0.005,
+      "latency": 3.14
+    },
+    {
+      "arm": "tavily.search@base",
+      "method": "search",
+      "provider": "tavily",
+      "effort": null,
+      "mode": "fast",
+      "quality": 0.5486,
+      "cost": 0.016,
+      "latency": 3.12
+    },
+    {
+      "arm": "you.search@base",
+      "method": "search",
+      "provider": "you",
+      "effort": null,
+      "mode": "fast",
+      "quality": 0.6028,
+      "cost": 0.005,
+      "latency": 0.9
+    },
+    {
+      "arm": "linkup.search@low",
+      "method": "search",
+      "provider": "linkup",
+      "effort": null,
+      "mode": "linkup-flash",
+      "quality": 0.5792,
+      "cost": 0.005,
+      "latency": 0.47
+    },
+    {
+      "arm": "linkup.search@high",
+      "method": "search",
+      "provider": "linkup",
+      "effort": null,
+      "mode": "linkup-standard",
+      "quality": 0.6082,
+      "cost": 0.005,
+      "latency": 1.71
+    },
+    {
+      "arm": "perplexity.search@low",
+      "method": "search",
+      "provider": "perplexity",
+      "effort": null,
+      "mode": "perplexity-fast+fast",
+      "quality": 0.712,
+      "cost": 0.001,
+      "latency": 0.3
+    },
+    {
+      "arm": "perplexity.search@high",
+      "method": "search",
+      "provider": "perplexity",
+      "effort": null,
+      "mode": "fast",
+      "quality": 0.7092,
+      "cost": 0.005,
+      "latency": 0.32
+    },
+    {
+      "arm": "firecrawl.search@base",
+      "method": "search",
+      "provider": "firecrawl",
+      "effort": null,
+      "mode": null,
+      "quality": 0.5187,
+      "cost": 0.01,
+      "latency": 3.75
+    },
+    {
+      "arm": "nimble.research@low",
+      "method": "research",
+      "provider": "nimble",
+      "effort": "low",
+      "mode": null,
+      "quality": 0.6844,
+      "cost": 0.025,
+      "latency": 59.39
+    },
+    {
+      "arm": "nimble.research@medium",
+      "method": "research",
+      "provider": "nimble",
+      "effort": "medium",
+      "mode": null,
+      "quality": 0.8582,
+      "cost": 0.1,
+      "latency": 181.79
+    },
+    {
+      "arm": "nimble.research@high",
+      "method": "research",
+      "provider": "nimble",
+      "effort": "high",
+      "mode": null,
+      "quality": 0.9074,
+      "cost": 0.5,
+      "latency": 229.95
+    },
+    {
+      "arm": "parallel.research@low",
+      "method": "research",
+      "provider": "parallel",
+      "effort": "low",
+      "mode": null,
+      "quality": 0.6727,
+      "cost": 0.005,
+      "latency": 134.49
+    },
+    {
+      "arm": "parallel.research@medium",
+      "method": "research",
+      "provider": "parallel",
+      "effort": "medium",
+      "mode": null,
+      "quality": 0.8497,
+      "cost": 0.025,
+      "latency": 392.77
+    },
+    {
+      "arm": "parallel.research@high",
+      "method": "research",
+      "provider": "parallel",
+      "effort": "high",
+      "mode": null,
+      "quality": 0.86,
+      "cost": 0.1,
+      "latency": 225.45
+    },
+    {
+      "arm": "you.research@low",
+      "method": "research",
+      "provider": "you",
+      "effort": "low",
+      "mode": null,
+      "quality": 0.3768,
+      "cost": 0.012,
+      "latency": 8.34
+    },
+    {
+      "arm": "you.research@medium",
+      "method": "research",
+      "provider": "you",
+      "effort": "medium",
+      "mode": null,
+      "quality": 0.7057,
+      "cost": 0.05,
+      "latency": 27.77
+    },
+    {
+      "arm": "you.research@high",
+      "method": "research",
+      "provider": "you",
+      "effort": "high",
+      "mode": null,
+      "quality": 0.7764,
+      "cost": 0.1,
+      "latency": 43.23
+    },
+    {
+      "arm": "linkup.research@low",
+      "method": "research",
+      "provider": "linkup",
+      "effort": "low",
+      "mode": null,
+      "quality": 0.5394,
+      "cost": 0.25,
+      "latency": 223.82
+    },
+    {
+      "arm": "linkup.research@medium",
+      "method": "research",
+      "provider": "linkup",
+      "effort": "medium",
+      "mode": null,
+      "quality": 0.5956,
+      "cost": 0.5,
+      "latency": 359.45
+    },
+    {
+      "arm": "linkup.research@high",
+      "method": "research",
+      "provider": "linkup",
+      "effort": "high",
+      "mode": null,
+      "quality": 0.6116,
+      "cost": 1.5,
+      "latency": 449.66
+    },
+    {
+      "arm": "perplexity.research@low",
+      "method": "research",
+      "provider": "perplexity",
+      "effort": "low",
+      "mode": null,
+      "quality": 0.671,
+      "cost": 0.00824,
+      "latency": 18.62
+    },
+    {
+      "arm": "perplexity.research@medium",
+      "method": "research",
+      "provider": "perplexity",
+      "effort": "medium",
+      "mode": null,
+      "quality": 0.7912,
+      "cost": 0.03536,
+      "latency": 75.39
+    },
+    {
+      "arm": "perplexity.research@high",
+      "method": "research",
+      "provider": "perplexity",
+      "effort": "high",
+      "mode": null,
+      "quality": 0.8253,
+      "cost": 0.21789,
+      "latency": 121.62
+    },
+    {
+      "arm": "browserbase.extract@base",
+      "method": "extract",
+      "provider": "browserbase",
+      "effort": null,
+      "mode": null,
+      "quality": 0.2646,
+      "cost": 0.001,
+      "latency": 0.57
+    },
+    {
+      "arm": "brightdata.extract@base",
+      "method": "extract",
+      "provider": "brightdata",
+      "effort": null,
+      "mode": null,
+      "quality": 0.3636,
+      "cost": 0.0015,
+      "latency": 2.9
+    },
+    {
+      "arm": "deepseek.extract@base",
+      "method": "extract",
+      "provider": "deepseek",
+      "effort": null,
+      "mode": null,
+      "quality": 0.4112,
+      "cost": 0.00075,
+      "latency": 5.72
+    },
+    {
+      "arm": "exa.extract@base",
+      "method": "extract",
+      "provider": "exa",
+      "effort": null,
+      "mode": null,
+      "quality": 0.7096,
+      "cost": 0.001,
+      "latency": 0.25
+    },
+    {
+      "arm": "firecrawl.extract@base",
+      "method": "extract",
+      "provider": "firecrawl",
+      "effort": null,
+      "mode": null,
+      "quality": 0.8152,
+      "cost": 0.005,
+      "latency": 2.35
+    },
+    {
+      "arm": "jina.extract@base",
+      "method": "extract",
+      "provider": "jina",
+      "effort": null,
+      "mode": null,
+      "quality": 0.8538,
+      "cost": 0.0005,
+      "latency": 3.15
+    },
+    {
+      "arm": "keenable.extract@base",
+      "method": "extract",
+      "provider": "keenable",
+      "effort": null,
+      "mode": null,
+      "quality": 0.88,
+      "cost": 0.004,
+      "latency": 0.54
+    },
+    {
+      "arm": "linkup.extract@base",
+      "method": "extract",
+      "provider": "linkup",
+      "effort": null,
+      "mode": null,
+      "quality": 0.7328,
+      "cost": 0.001,
+      "latency": 0.85
+    },
+    {
+      "arm": "nimble.extract@base",
+      "method": "extract",
+      "provider": "nimble",
+      "effort": null,
+      "mode": null,
+      "quality": 0.4744,
+      "cost": 0.001,
+      "latency": 4.38
+    },
+    {
+      "arm": "oxylabs.extract@base",
+      "method": "extract",
+      "provider": "oxylabs",
+      "effort": null,
+      "mode": null,
+      "quality": 0.3586,
+      "cost": 0.001,
+      "latency": 5.12
+    },
+    {
+      "arm": "tavily.extract@base",
+      "method": "extract",
+      "provider": "tavily",
+      "effort": null,
+      "mode": null,
+      "quality": 0.778,
+      "cost": 0.008,
+      "latency": 0.38
+    },
+    {
+      "arm": "browser-use.browse@low",
+      "method": "browse",
+      "provider": "browser-use",
+      "effort": null,
+      "mode": "browser-use-gemini-flash-lite-latest",
+      "quality": 0.4561,
+      "cost": 0.04872,
+      "cost_p90": 0.095,
+      "latency": 74.75
+    },
+    {
+      "arm": "browser-use.browse@medium",
+      "method": "browse",
+      "provider": "browser-use",
+      "effort": null,
+      "mode": null,
+      "quality": 0.806,
+      "cost": 0.06834,
+      "cost_p90": 0.12,
+      "latency": 44.5
+    },
+    {
+      "arm": "browser-use.browse@high",
+      "method": "browse",
+      "provider": "browser-use",
+      "effort": null,
+      "mode": "browser-use-claude-sonnet-5",
+      "quality": 0.9029,
+      "cost": 0.19268,
+      "cost_p90": 0.33,
+      "latency": 60.6
+    }
+  ]
+}

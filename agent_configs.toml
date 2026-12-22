@@ -1,0 +1,35 @@
+# The agents a router release is validated with. Each model answers the same fresh questions twice: with the released
+# router behind its web tool (base) and with the candidate. The two builds are named on the command line, since they
+# change with every release; what is here stays the same from one release to the next.
+#
+# A model's budget is per question, and both its tokens (at the prices below, USD per 1M tokens) and the web tool's
+# fees count against it. The budgets are those of the 0.2.0 confirmation run: each model's mean cost of answering
+# with its own built-in web search. Changing a budget or a price changes the agent config's hash, so its answers
+# are kept apart from earlier ones.
+#
+# A model may list its arms (`arms = ["alone", "native", "webrouter"]`; default `["webrouter"]`): validate runs the
+# webrouter arm only. `native` needs a model with a built-in web search (Claude, GPT).
+router = "data-driven"
+max_calls = 10
+max_turns = 14
+
+# Every worker environment gets these beside its WebRouter build. Pinned, so two runs call the models the same way.
+requirements = ["anthropic==2.18.0", "openai==3.66.0", "tavily-python==0.8.5"]
+
+[[model]]
+name = "claude-sonnet-5-5"
+budget_usd = 0.36
+price_in_per_m = 2.0
+price_out_per_m = 10.0
+
+[[model]]
+name = "gpt-6.2-astra"
+budget_usd = 0.188
+price_in_per_m = 10.0
+price_out_per_m = 50.0
+
+[[model]]
+name = "gpt-6.1-sol"
+budget_usd = 0.083
+price_in_per_m = 2.0
+price_out_per_m = 10.0

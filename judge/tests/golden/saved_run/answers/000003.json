@@ -1,0 +1,1 @@
+{"id":null,"line":3,"judge_version":"web-evals-v1.0","evidence":null,"judgement":null,"repeats":[],"cost":null,"seconds":0.0,"error":"invalid line: 3 validation errors for AnswerRecord question Field required [type=missing, input_value={'id': 'q3', 'sources': []}, input_type=dict] For further information vi","failure":"invalid_line","evidence_reused_from":null}

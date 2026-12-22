@@ -1,0 +1,149 @@
+# question-generation
+
+Writes fresh WebBench Search and Research questions from things that changed on the web in the last days or weeks.
+It is the generator behind the V2 question sets, ported from a script to a package. The prompts, categories, quotas, model
+choices and output records are unchanged.
+
+No gold answers are stored. No benchmarked provider's search is called. No human review.
+
+## The five steps
+
+1. **Find a change** (`feeds`): about 35 free, public, primary feeds across 15 categories (SEC filings, press wires,
+   Crossref, arXiv, NWS, Federal Register, city open data, recalls, GitHub releases, Kagi Small Web...). Up to
+   `--per-feed` dated events per feed.
+2. **Fetch the page** (`pages`): the event's page as plain text (trafilatura), cut to 6,000 characters. A feed record
+   that is its own page (an NWS alert, a city licence row) is used as is; a long feed summary stands in for a page
+   that won't fetch.
+3. **Write** (`writing`): one question per candidate. The writer alternates between two model families:
+   `claude-sonnet-5-5` and `gpt-6.1-sol`. Each candidate has a target tool, category, freshness, difficulty, and,
+   depending on the mode, a public-benchmark style (with up to three V1 exemplars) and an effort recipe.
+4. **Check** (`checking`): `gpt-6.1-terra` answers with no web access, then the writer's *other* family judges
+   whether the question is grounded in the page, does not give itself away, makes sense, is in the right category,
+   is realistic, rates at least 3 of 5 for being smart, and isn't memorised (a fresh or hard question the no-web
+   model got right).
+5. **Select** (`selection`): drop near-duplicates of each other and of V1 queries (word-trigram Jaccard of 0.5 or
+   more), then fill each (tool, category) quota, best-rated first and evenly across recipe and style.
+
+`planning` turns the quotas into candidates (2.5 written per kept question, except `smoke`), `report` writes the
+per-category funnel and go/no-go, and `pipeline` runs it all.
+
+## Run it
+
+```sh
+cd question_generation
+uv sync
+uv run question-generation --mode smoke --out runs/smoke --v1-data path/to/vertical_dataset/data
+```
+
+Modes: `smoke` (one per cell, 30 candidates), `pilot` (341 kept), `round1`, `round2`, `round3` (dress rehearsal,
+about 180 kept), `research_e2e` and `search_e2e` (60 kept per category), and the probes `research_v21`,
+`research_v22`, `search_v21`. Other options: `--per-feed`, `--seed`, `--concurrency`, `--categories` (a re-run of some
+categories), `--per-cat` (scale a probe), `--exclude-runs` (skip pages earlier runs used).
+
+To merge finished runs and select again with no model calls (a category re-run replaces that category's earlier
+candidates):
+
+```sh
+uv run question-generation --reselect runs/pilot runs/pilot_weather --out runs/pilot_merged
+```
+
+Each run folder gets `events.jsonl`, `feed_stats.json`, `candidates.jsonl`, `kept.jsonl` and `report.json`. The raw
+rows can name people from social and personal-site feeds, so `.gitignore` keeps them out of git; the aggregates can be
+committed.
+
+**V1 data.** `--v1-data` is the folder of V1 dataset JSON Lines files (`data_sets/webrouter-v1/`, not part of the public
+repo). Every `*.jsonl` there is used for dedupe, and `train.jsonl` and `test.jsonl` for style exemplars.
+Without it the run still works, but nothing is deduped against V1 and style prompts say "no examples", so runs are only
+comparable with the source's when it is given.
+
+## From builds to a question set
+
+Three steps run after the builds, with no provider or model answer involved:
+
+1. **Research fit** (`fit`): Claude (`claude-sonnet-5-5`) and GPT (`gpt-6.1-sol`) each estimate how many distinct pages
+   a complete answer needs. A Research question is kept only if both say 3 or more; a family that fails three times
+   (three model calls, each without the client's own retries; a reply without a whole number of pages, 0 or more, is
+   a failure) counts as 0 pages and its error is recorded. Writes `research_fit.jsonl` beside `kept.jsonl`; the
+   summary line counts the estimates that failed.
+2. **Merge** (`merge`): every build's kept rows (Research rows only when fit) by tool, sorted by id, shuffled by one
+   random stream seeded once, in the order search, research, extract, browse; the first `--per-tool` of each are taken.
+   Each row gets `tool_built`, `build` (the build folder's name) and, if given, `split`. Writes `questions.jsonl` and
+   `merge_report.json` to a new output folder.
+3. **Overlap check** (inside `merge`): the set must share nothing with any `--exclude` set, by id, by normalised text
+   (case, spacing, punctuation and the "Asked as of" suffix ignored), by source page, or by Federal Register document
+   number (older sets stored federalregister.gov URLs, newer ones govinfo.gov). Nor may two rows of the set repeat an
+   id, a text or a document. Any overlap exits 1, lists each overlapping row once and writes nothing.
+   `--drop-overlap` instead leaves overlapping rows out before the draw (of two rows that repeat each other, the one
+   with the lowest id stays). Without `--exclude`, `merge` warns that nothing was checked; an `--exclude` set with no
+   question rows (rows with an id, a text or a source page) exits 1.
+
+```sh
+uv run question-generation fit --run runs/research
+uv run question-generation merge --runs runs/search runs/research --per-tool 50 --seed 2025 --split lift_test \
+  --out sets/mix --exclude sets/earlier_set_a sets/earlier_set_b
+```
+
+`--runs`, `--exclude` and `fit --run` take a local path or an `s3://<bucket>/<prefix>` folder (`uv sync --extra s3`,
+AWS credentials from the standard chain). An `--exclude` folder is searched for `*kept*` and `*questions*` JSON (Lines)
+files. `fit --run s3://...` needs a local `--out`. A prefix with a key that would be written outside the download
+folder, or two keys that would be written to one file (names that differ only by case, or by Unicode form such as
+`é` as one code point or as `e` plus an accent, count as one), is refused before anything is downloaded.
+
+**Named sets.** `src/question_generation/recipes.toml` records merge settings for each named set (lift mix, dev mix,
+confirm mix, train mix, verticals). `merge --recipe <name>` takes its `--per-tool`, `--seed` and `--split` from there
+(flags win); the vertical recipe also selects `--drop-overlap`.
+
+## Keys
+
+From the environment, or a `.env` file in the folder you run from:
+
+| Key | For |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | the Claude writer and checker |
+| `OPENAI_API_KEY` | the GPT writer and checker, and the no-web answer |
+| `SEC_USER_AGENT` (optional) | the three SEC EDGAR feeds, which ask automated clients to declare a contact (`"Company Name contact@example.com"`); without it they are skipped |
+
+A build or `fit` stops with an error naming any missing model key. `--reselect` and `merge` need no keys.
+
+## Cost
+
+The source's DATASHEET reports $10.19 for the pilot (336 kept of 341 target, 857 written; about $0.03 per kept
+question) and $5.77 for 169 kept in round 3 ($0.034 each), against a target of under $0.05 per kept question.
+`report.json` gives each run's cost per stage and per kept question.
+
+## Checks
+
+```sh
+uv run pytest -q          # offline: no network, no model calls
+uv run ruff check && uv run ruff format --check
+uv run mypy src
+```
+
+## What differs from the original script
+
+- A package with a `question-generation` command instead of a script run with `uv run --with ...`. `--out` is
+  required (the script defaulted to a folder beside itself).
+- Keys come from the environment or `./.env`, not `~/.config/webrouter/new_providers.env`, and a missing model key is
+  an error up front rather than a failure on the first call.
+- The V1 data folder is the `--v1-data` option instead of `../data` beside the script. Without it, V1 dedupe and
+  exemplars are off (the script required the folder).
+- `feed_stats.json` keys a feed that returned nothing by its feed name. The script used the function's name, which
+  was `<lambda>` for most feeds, so several empty feeds in one category collapsed into one key.
+- `--categories` accepts only the 15 known categories.
+- Federal Register events point at the document's GovInfo page instead of federalregister.gov, which answers automated
+  fetches with a CAPTCHA (the source made the same change later).
+- `fit`: the GPT estimate's output budget is 6,000 tokens (the client's usual 3x for reasoning) where the source used
+  2,000, and a failed estimate is recorded as `{"pages": null, "error": ...}` where the source wrote
+  `{"label": null, "why": ...}`. The verdict rule is the same.
+- `merge`: one command for what were several per-set scripts. The overlap check runs on every merge; the source ran it
+  only for the vertical top-up. A repeated Federal Register document inside a new set keeps the row with the lowest
+  id; the source kept the first in file order. A Research row its build's fit file has no verdict for stops the merge;
+  the source read it as not fit.
+- `fit`: a reply without a whole number of pages, or with a negative one, is retried like a reply without JSON; the
+  source counted it as 0.
+- `--exclude-runs` also leaves out a Federal Register document an earlier run used under its federalregister.gov URL.
+
+Everything else (prompts, categories, quotas, the random draws for a given seed, model calls and their token limits,
+check gates, selection order, the kept record and its id) matches the source. A one-off comparison against the
+source code gave identical plans, selections and reports for every mode, identical prompts and model calls in
+`build_one`, and identical feed parsing on the test fixtures.

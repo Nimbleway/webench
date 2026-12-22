@@ -1,0 +1,121 @@
+# What a coding-agent harness run (`webench agent --harness`) holds fixed: the words the agent is given, the time
+# limits, and the MCP server each arm starts. Changing any of it changes the agent config's hash, so its answers
+# are kept apart from earlier ones. Keys never go here: a server gets only the names of the variables to pass on.
+
+timeout_s = 1800    # per question without a time budget; research runs take minutes
+time_cap_x = 2.0    # a run with a time budget is stopped at this multiple of it, and counts as no answer
+
+[wording]
+# The main chart's agent prompt, "tool" made plural since an MCP server offers several. The same in every arm.
+prompt = """Answer the question. Use your web tools to find current facts. Be specific, give the exact facts asked for, and cite the URLs you rely on.
+
+Question:
+{q}"""
+safety = "Read only: do not log in, create accounts, buy, book, submit or send any form or message, upload or download files, or change anything on any site."
+budget_told = "You have a web budget of ${b:.3f} for this question. Your web tool calls are billed at list prices, and a call that would go over the budget is refused."
+time_told = "You have a time budget of {t:.0f} seconds for this question. Answer within it: a run that takes more than {cap:.0f} seconds is stopped and counts as no answer."
+
+[nimble]
+url = "https://mcp.nimbleway.com/mcp"
+bearer_env = "NIMBLE_API_KEY"
+# Tools that change or delete what already exists in the account: the key belongs to a shared account.
+blocked_tools = ["nimble_agents_delete", "nimble_agents_update", "nimble_crawl_terminate", "nimble_extract_templates_update_from_template"]
+
+[nimble.prices]
+# Nimble's published list prices (USD), used when WebRouter's price list has no row for the call.
+search_fast_usd = 0.005
+search_lite_usd = 0.0011
+search_per_result_usd = 0.001    # deep search and full content fetch each result's page, billed per page on top of the search
+search_default_results = 3
+extract_usd = 0.001
+extract_driver_usd = 0.0025      # a named driver is priced at the nimble-max extract row: the closest published price, not the driver's own
+template_run_usd = 0.003
+agent_run_tier_usd = 0.10
+agent_run_unknown_usd = 0.50     # an agent run of no known effort is priced at high, Nimble's default effort
+max_run_usd = 2.00               # max effort is published as a flat price per run, not a row of WebRouter's price list
+map_usd = 0.001
+crawl_page_usd = 0.001
+crawl_default_limit = 100
+
+[webrouter]
+router = "data-driven"
+router_config = { browse = true }  # browse is opt-in in WebRouter
+# The agent sees web_run and the status tools; the methods web_run plans are served (the server refuses a method
+# it doesn't serve) but hidden. web_run's own limits are stripped, so only the run's per-question budget applies.
+served = ["web_run", "search", "extract", "research", "research_status", "browse", "browse_status"]
+hidden = ["search", "extract", "research", "browse"]
+strip = { web_run = ["max_cost_usd", "time_limit_s"] }
+
+[nimble_only]
+# WebRouter with Nimble as its only provider; the agent can't name another provider either.
+router_config = { browse = false }
+strip = { web_run = ["max_cost_usd", "time_limit_s", "provider"] }
+
+[claude_code]
+native_off = ["WebSearch", "WebFetch", "Bash"]
+
+[codex]
+features_off = ["apps", "browser_use", "browser_use_external", "browser_use_full_cdp_access", "computer_use", "in_app_browser", "plugins", "remote_plugin", "skill_search", "tool_suggest", "image_generation", "goals", "shell_tool", "unified_exec", "hooks"]
+startup_timeout_s = 120
+tool_timeout_s = 1800
+
+# Per-question budgets, drawn once per run from a reference run's typical value (`--budgets-from`): typical x 2^u,
+# u evenly spaced over [u_low, u_high] within each question's tool and shuffled with the seed, so no tool lands on
+# mostly low or mostly high budgets. Cost and time use different seeds, so the two budgets aren't tied.
+[budgets.cost]
+seed = 1231
+u_low = -1.0         # half the typical spend
+u_high = 1.0         # to double it
+scale_to_mean = true # scaled so the mean budget is exactly the typical spend
+decimals = 6
+
+[budgets.time]
+seed = 1232
+u_low = -1.0         # half the typical time
+u_high = 2.0         # to four times it, past WebRouter's median, so quality shows from tight to loose budgets
+scale_to_mean = false
+decimals = 1
+
+# Token prices (USD per 1M) of the models a harness run may name: what a Codex answer's tokens are priced at, and a
+# Claude Code answer's when the CLI didn't report its cost. cached_input_share is the share of the input price a cached
+# input token is billed at. budget_usd is the agent config's nominal budget: a harness run is held to its web budget
+# and time limit, never to this.
+[models."claude-sonnet-5-5"]
+price_in_per_m = 2.0
+price_out_per_m = 10.0
+cached_input_share = 0.1
+budget_usd = 1.0
+
+[models."claude-opus-5-5"]
+price_in_per_m = 4.0
+price_out_per_m = 20.0
+cached_input_share = 0.1
+budget_usd = 1.0
+
+[models."gpt-6.2-sol"]
+price_in_per_m = 2.0   # provisional in the earlier research runs: GPT-6.1's rates until confirmed
+price_out_per_m = 10.0
+cached_input_share = 0.1
+budget_usd = 1.0
+
+[models."gpt-6.2-astra"]
+price_in_per_m = 10.0  # provisional, as above
+price_out_per_m = 50.0
+cached_input_share = 0.1
+budget_usd = 1.0
+
+# Before a WebRouter arm asks anything, one small call to every backend its build's router can pick. A failure not
+# listed here stops the run. Each entry was failing on 2026-12-02 for the reason given; remove it once fixed.
+[provider_check]
+query = "Python 3.13 release date"
+url = "https://www.python.org/downloads/release/python-3130/"
+extra_search = ["parallel-mcp", "exa-mcp", "you-mcp"]  # keyless routes the router uses that aren't method-table rows
+workers = 12
+retry_wait_s = 3.0
+known_fail = [
+  "search:you",      # YOU_API_KEY rejected (403 Forbidden)
+  "research:you",    # YOU_API_KEY rejected (401 Invalid API key)
+  "search:brave",    # no BRAVE_SEARCH_API_KEY
+  "search:you-mcp",  # keyless free route, free tier exhausted (402)
+  "search:exa-mcp",  # keyless free route, free MCP rate limit (429)
+]

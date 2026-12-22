@@ -1,0 +1,10 @@
+# Changelog
+
+Each version is the data release the package ships.
+
+## [0.2.0]
+
+### Added
+
+- First release as its own package: the data-driven router from webrouter, data release 0.2.0, as a webrouter
+  router plugin (`webrouter.routers` entry point `data-driven`) with no runtime dependencies.

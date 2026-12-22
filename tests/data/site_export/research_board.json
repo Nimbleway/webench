@@ -1,0 +1,146 @@
+{
+  "run_hash": "4e5f6a7b",
+  "scorer_version": "0.9.0",
+  "split": "test",
+  "tools": {
+    "research": [
+      {
+        "vendor_config": "exa.research@low.reader",
+        "vendor_config_hash": "88fca46108f69ff8",
+        "n_asked": 3,
+        "n_answered": 3,
+        "n_vendor_error": 0,
+        "n_our_error": 0,
+        "n_unscored": 0,
+        "dropped": false,
+        "quality": {
+          "mean": 0.95,
+          "low": 0.9,
+          "high": 1.0
+        },
+        "quality_scored": {
+          "mean": 0.95,
+          "low": 0.9,
+          "high": 1.0
+        },
+        "coverage": {
+          "mean": 0.9,
+          "low": 0.8,
+          "high": 1.0
+        },
+        "success_rate": {
+          "mean": 1.0,
+          "low": 0.8,
+          "high": 1.0
+        },
+        "latency": {
+          "p50_s": 20.0,
+          "p95_s": 30.0
+        },
+        "answer_writer_latency": null,
+        "cost_per_query_usd": 0.05,
+        "answer_writer_cost_per_query_usd": 0.002,
+        "cost_source": "estimated",
+        "measured_cost_share": null,
+        "tier": null,
+        "tier_both_scored": null
+      },
+      {
+        "vendor_config": "nimble.research@medium",
+        "vendor_config_hash": "b7752a05834e2fbb",
+        "n_asked": 3,
+        "n_answered": 3,
+        "n_vendor_error": 0,
+        "n_our_error": 0,
+        "n_unscored": 0,
+        "dropped": false,
+        "quality": {
+          "mean": 0.7777,
+          "low": 0.7,
+          "high": 0.85
+        },
+        "quality_scored": {
+          "mean": 0.7777,
+          "low": 0.7,
+          "high": 0.85
+        },
+        "coverage": {
+          "mean": 0.8,
+          "low": 0.7,
+          "high": 0.9
+        },
+        "success_rate": {
+          "mean": 1.0,
+          "low": 0.8,
+          "high": 1.0
+        },
+        "latency": {
+          "p50_s": 41.256,
+          "p95_s": 62.4
+        },
+        "answer_writer_latency": null,
+        "cost_per_query_usd": 0.02,
+        "answer_writer_cost_per_query_usd": 0.002,
+        "cost_source": "mixed",
+        "measured_cost_share": null,
+        "tier": 2,
+        "tier_both_scored": 2
+      },
+      {
+        "vendor_config": "parallel.research@low",
+        "vendor_config_hash": "566f6e04875d791d",
+        "n_asked": 3,
+        "n_answered": 2,
+        "n_vendor_error": 1,
+        "n_our_error": 0,
+        "n_unscored": 0,
+        "dropped": false,
+        "quality": {
+          "mean": 0.4,
+          "low": 0.2,
+          "high": 0.6
+        },
+        "quality_scored": {
+          "mean": 0.6,
+          "low": 0.5,
+          "high": 0.7
+        },
+        "coverage": {
+          "mean": 0.55,
+          "low": 0.4,
+          "high": 0.7
+        },
+        "success_rate": {
+          "mean": 0.6667,
+          "low": 0.5667,
+          "high": 1.0
+        },
+        "latency": {
+          "p50_s": 15.5,
+          "p95_s": 25.0
+        },
+        "answer_writer_latency": null,
+        "cost_per_query_usd": null,
+        "answer_writer_cost_per_query_usd": 0.002,
+        "cost_source": null,
+        "measured_cost_share": null,
+        "tier": 3,
+        "tier_both_scored": 3
+      }
+    ]
+  },
+  "comparisons": [],
+  "created_at": "2026-12-01T00:00:00Z",
+  "seed": 0,
+  "n_prompts": {
+    "research": 3
+  },
+  "job_requests": {},
+  "schema_version": 4,
+  "scope": "subset",
+  "prompt_ids": [
+    "v2:research:feedface0001",
+    "v2:research:feedface0002",
+    "v2:research:feedface0003"
+  ]
+}

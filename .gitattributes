@@ -1,0 +1,14 @@
+# What a public snapshot leaves out. `git archive` drops every path marked export-ignore, so the public tree is
+#   git archive --format=tar --prefix=webench/ origin/main | tar -x -C <empty dir>
+# and these paths stay in this repo for the people who use them.
+
+# Third-party benchmark rows under mixed licenses (some share-alike, some unstated) and people lists.
+data_sets/webrouter-v1/ export-ignore
+# Earlier end-to-end checks, not behind webench.net, and not reviewed for personal data.
+data_sets/webrouter-v2/pilot/ export-ignore
+# Router development and confirmation sets, not on webench.net, and not reviewed for personal data yet.
+data_sets/webrouter-v2/validation/ export-ignore
+# Notes that only work with Nimble's private systems.
+internal/ export-ignore
+# Allowlists commits of this repo's history, which a fresh public repo does not have.
+.gitleaksignore export-ignore

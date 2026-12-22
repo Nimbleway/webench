@@ -1,0 +1,314 @@
+# The site's current vendor configs: 18 search, 15 research, plus Parallel ultra2x and Exa deep search read by the
+# answer writer (the repo's vendor_configs.toml).
+[answer_writer]
+vendor = "anthropic"
+model = "claude-sonnet-5-5"
+prompt = "answer_writer.v1.txt"
+temperature = 1
+max_tokens = 1500
+results_chars = 30000
+
+[concurrency]
+exa = 8
+parallel = 12
+keenable = 8
+you = 12
+brave = 6
+tavily = 8
+nimble = 12
+linkup = 8
+perplexity = 4
+firecrawl = 6
+jina = 6
+brightdata = 6
+oxylabs = 6
+
+[[vendor_config]]
+vendor = "exa"
+tool = "search"
+tier = "low"
+params = { max_results = 10, search_depth = "fast", effort = "low" }
+site = { label = "Exa · type=lite", params = "type=lite" }
+
+[[vendor_config]]
+vendor = "exa"
+tool = "search"
+tier = "high"
+params = { max_results = 10, search_depth = "fast", effort = "high" }
+site = { label = "Exa · type=deep-lite", params = "type=deep-lite" }
+
+[[vendor_config]]
+vendor = "parallel"
+tool = "search"
+tier = "low"
+params = { max_results = 10, search_depth = "fast", effort = "low" }
+price_usd = 0.001
+site = { label = "Parallel · mode=turbo", params = "mode=turbo" }
+
+[[vendor_config]]
+vendor = "parallel"
+tool = "search"
+tier = "high"
+params = { max_results = 10, search_depth = "fast", effort = "high" }
+price_usd = 0.005
+site = { label = "Parallel · mode=advanced", params = "mode=advanced" }
+
+[[vendor_config]]
+vendor = "keenable"
+tool = "search"
+tier = "low"
+params = { max_results = 10, search_depth = "fast", effort = "low" }
+site = { label = "Keenable · mode=realtime", params = "mode=realtime" }
+
+[[vendor_config]]
+vendor = "keenable"
+tool = "search"
+tier = "high"
+params = { max_results = 10, search_depth = "fast", effort = "high" }
+site = { label = "Keenable · mode=pro", params = "mode=pro" }
+
+[[vendor_config]]
+vendor = "brave"
+tool = "search"
+tier = "base"
+params = { max_results = 10, search_depth = "lite" }
+site = { label = "Brave" }
+
+[[vendor_config]]
+vendor = "you"
+tool = "search"
+tier = "base"
+params = { max_results = 10, search_depth = "fast" }
+site = { label = "You.com" }
+
+[[vendor_config]]
+vendor = "tavily"
+tool = "search"
+tier = "base"
+params = { max_results = 10, search_depth = "fast" }
+site = { label = "Tavily" }
+
+[[vendor_config]]
+vendor = "nimble"
+tool = "search"
+tier = "base"
+params = { max_results = 10, search_depth = "fast" }
+site = { label = "Nimble" }
+
+[[vendor_config]]
+vendor = "jina"
+tool = "search"
+tier = "base"
+params = { max_results = 10 }
+price_usd = 0.0005
+site = { label = "Jina" }
+
+[[vendor_config]]
+vendor = "brightdata"
+tool = "search"
+tier = "base"
+params = { max_results = 10 }
+price_usd = 0.0015
+site = { label = "Bright Data" }
+
+[[vendor_config]]
+vendor = "oxylabs"
+tool = "search"
+tier = "base"
+params = { max_results = 10 }
+site = { label = "Oxylabs" }
+
+[[vendor_config]]
+vendor = "linkup"
+tool = "search"
+tier = "low"
+params = { max_results = 10, effort = "low" }
+site = { label = "Linkup · depth=flash", params = "depth=flash" }
+
+[[vendor_config]]
+vendor = "linkup"
+tool = "search"
+tier = "high"
+params = { max_results = 10, effort = "high" }
+site = { label = "Linkup · depth=standard", params = "depth=standard" }
+
+[[vendor_config]]
+vendor = "perplexity"
+tool = "search"
+tier = "low"
+params = { max_results = 10, search_depth = "fast", effort = "low" }
+site = { label = "Perplexity · search_type=fast", params = "search_type=fast" }
+
+[[vendor_config]]
+vendor = "perplexity"
+tool = "search"
+tier = "high"
+params = { max_results = 10, search_depth = "fast", effort = "high" }
+site = { label = "Perplexity · default", params = "default" }
+
+[[vendor_config]]
+vendor = "firecrawl"
+tool = "search"
+tier = "base"
+params = { max_results = 10 }
+site = { label = "Firecrawl" }
+
+[[vendor_config]]
+vendor = "parallel"
+tool = "research"
+tier = "low"
+params = { effort = "low" }
+site = { label = "Parallel · processor=lite", params = "processor=lite" }
+timeout_s = 1800
+
+[[vendor_config]]
+vendor = "parallel"
+tool = "research"
+tier = "medium"
+params = { effort = "medium" }
+site = { label = "Parallel · processor=core", params = "processor=core" }
+timeout_s = 1800
+
+[[vendor_config]]
+vendor = "parallel"
+tool = "research"
+tier = "high"
+params = { effort = "high" }
+site = { label = "Parallel · processor=pro", params = "processor=pro" }
+timeout_s = 3600
+
+[[vendor_config]]
+vendor = "parallel"
+tool = "research"
+tier = "high"
+variant = "ultra2x"
+params = { provider_options = { processor = "ultra2x" } }
+timeout_s = 3600
+price_usd = 0.60
+opt_in = true
+
+[[vendor_config]]
+vendor = "nimble"
+tool = "research"
+tier = "low"
+params = { effort = "low" }
+site = { label = "Nimble · effort=low", params = "effort=low" }
+timeout_s = 1800
+
+[[vendor_config]]
+vendor = "nimble"
+tool = "research"
+tier = "medium"
+params = { effort = "medium" }
+site = { label = "Nimble · effort=medium", params = "effort=medium" }
+timeout_s = 3600
+
+[[vendor_config]]
+vendor = "nimble"
+tool = "research"
+tier = "high"
+params = { effort = "high" }
+site = { label = "Nimble · effort=high", params = "effort=high" }
+timeout_s = 3600
+
+[[vendor_config]]
+vendor = "you"
+tool = "research"
+tier = "low"
+params = { effort = "low" }
+site = { label = "You.com · research_effort=lite", params = "research_effort=lite" }
+timeout_s = 1800
+price_usd = 0.012
+
+[[vendor_config]]
+vendor = "you"
+tool = "research"
+tier = "medium"
+params = { effort = "medium" }
+site = { label = "You.com · research_effort=standard", params = "research_effort=standard" }
+timeout_s = 1800
+price_usd = 0.05
+
+[[vendor_config]]
+vendor = "you"
+tool = "research"
+tier = "high"
+params = { effort = "high" }
+site = { label = "You.com · research_effort=deep", params = "research_effort=deep" }
+timeout_s = 1800
+price_usd = 0.10
+
+[[vendor_config]]
+vendor = "linkup"
+tool = "research"
+tier = "low"
+params = { effort = "low" }
+site = { label = "Linkup · reasoningDepth=S", params = "reasoningDepth=S" }
+timeout_s = 1800
+
+[[vendor_config]]
+vendor = "linkup"
+tool = "research"
+tier = "medium"
+params = { effort = "medium" }
+site = { label = "Linkup · reasoningDepth=M", params = "reasoningDepth=M" }
+timeout_s = 1800
+
+[[vendor_config]]
+vendor = "linkup"
+tool = "research"
+tier = "high"
+params = { effort = "high" }
+site = { label = "Linkup · reasoningDepth=L", params = "reasoningDepth=L" }
+timeout_s = 1800
+
+[[vendor_config]]
+vendor = "perplexity"
+tool = "research"
+tier = "low"
+params = { effort = "low" }
+site = { label = "Perplexity · preset=low", params = "preset=low" }
+timeout_s = 1800
+price_usd = 0.03
+
+[[vendor_config]]
+vendor = "perplexity"
+tool = "research"
+tier = "medium"
+params = { effort = "medium" }
+site = { label = "Perplexity · preset=medium", params = "preset=medium" }
+timeout_s = 1800
+price_usd = 0.09
+
+[[vendor_config]]
+vendor = "perplexity"
+tool = "research"
+tier = "high"
+params = { effort = "high" }
+site = { label = "Perplexity · preset=high", params = "preset=high" }
+timeout_s = 1800
+price_usd = 0.95
+
+[[vendor_config]]
+vendor = "exa"
+tool = "research"
+tier = "low"
+variant = "reader"
+params = { max_results = 10, effort = "medium" }
+timeout_s = 300
+
+[[vendor_config]]
+vendor = "exa"
+tool = "research"
+tier = "medium"
+variant = "reader"
+params = { max_results = 10, effort = "high" }
+timeout_s = 300
+
+[[vendor_config]]
+vendor = "exa"
+tool = "research"
+tier = "high"
+variant = "reader"
+params = { max_results = 10, effort = "max" }
+timeout_s = 300

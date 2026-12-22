@@ -1,0 +1,80 @@
+[project]
+name = "question-generation"
+version = "0.0.1"
+description = "Fresh WebBench Search and Research questions from page changes, written and checked by two model families"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+authors = [{ name = "Nimble" }]
+dependencies = [
+    "anthropic>=0.40",
+    "feedparser>=6.0",
+    "httpx>=0.27",
+    "openai>=1.60",
+    "python-dotenv>=1.0",
+    "trafilatura>=1.12",
+]
+
+[project.optional-dependencies]
+# s3:// inputs for `fit` and `merge`.
+s3 = ["boto3>=1.34"]
+
+[project.scripts]
+question-generation = "question_generation.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+    "mypy>=1.11",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/question_generation"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# urllib3 (through trafilatura) warns that SOCKS proxies need PySocks; nothing here uses one.
+filterwarnings = ["ignore:SOCKS support:Warning"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.format]
+# Join a call or literal that fits on one line, even when it ends with a comma: fewer lines that say nothing.
+skip-magic-trailing-comma = true
+
+[tool.ruff.lint]
+# The rules of Nimble's internal apps (E, F, UP, B, SIM, I), plus the complexity gate: C901 and PLR0915. The same in
+# every project of this repo; raising a threshold is a reviewed diff to this table like any other.
+select = ["E", "F", "UP", "B", "SIM", "I", "C901", "PLR0915"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.pylint]
+max-statements = 50
+
+[tool.ruff.lint.per-file-ignores]
+# The prompts are kept byte for byte as the source wrote them, so their lines are not re-wrapped.
+"src/question_generation/{writing,checking,fit}.py" = ["E501"]
+"tests/test_fit.py" = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["feedparser", "feedparser.*", "boto3", "boto3.*"]
+ignore_missing_imports = true
+
+[tool.ruff.lint.isort]
+# Matches skip-magic-trailing-comma above, so the formatter and import sorting agree.
+split-on-trailing-comma = false

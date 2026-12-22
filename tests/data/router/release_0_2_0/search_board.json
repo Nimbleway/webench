@@ -1,0 +1,577 @@
+{
+ "schema_version": 4,
+ "scope": "full_split",
+ "run_hash": "release-0.2.0-search",
+ "scorer_version": "web-evals-v1.0@1.0.0",
+ "split": "test",
+ "n_prompts": {
+  "search": 125
+ },
+ "job_requests": {
+  "brave.search@base": 0,
+  "brightdata.search@base": 0,
+  "exa.search@low": 0,
+  "exa.search@high": 0,
+  "jina.search@base": 0,
+  "keenable.search@low": 0,
+  "keenable.search@high": 0,
+  "nimble.search@base": 0,
+  "oxylabs.search@base": 0,
+  "parallel.search@low": 0,
+  "parallel.search@high": 0,
+  "tavily.search@base": 0,
+  "you.search@base": 0,
+  "linkup.search@low": 0,
+  "linkup.search@high": 0,
+  "perplexity.search@low": 0,
+  "perplexity.search@high": 0,
+  "firecrawl.search@base": 0
+ },
+ "tools": {
+  "search": [
+   {
+    "vendor_config": "brave.search@base",
+    "vendor_config_hash": "385e3cda30b1ae2b",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.5692,
+     "low": 0.5692,
+     "high": 0.5692
+    },
+    "quality_scored": {
+     "mean": 0.5692,
+     "low": 0.5692,
+     "high": 0.5692
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 0.61,
+     "p95_s": 0.61
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.005,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "brightdata.search@base",
+    "vendor_config_hash": "eb7266bd2bbfddf7",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.4899,
+     "low": 0.4899,
+     "high": 0.4899
+    },
+    "quality_scored": {
+     "mean": 0.4899,
+     "low": 0.4899,
+     "high": 0.4899
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 2.54,
+     "p95_s": 2.54
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.0015,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "exa.search@low",
+    "vendor_config_hash": "4b5e35b26d2221a3",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.6422,
+     "low": 0.6422,
+     "high": 0.6422
+    },
+    "quality_scored": {
+     "mean": 0.6422,
+     "low": 0.6422,
+     "high": 0.6422
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 0.45,
+     "p95_s": 0.45
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.004,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "exa.search@high",
+    "vendor_config_hash": "fe04294e28c5d322",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.7406,
+     "low": 0.7406,
+     "high": 0.7406
+    },
+    "quality_scored": {
+     "mean": 0.7406,
+     "low": 0.7406,
+     "high": 0.7406
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 2.0,
+     "p95_s": 2.0
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.012,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "jina.search@base",
+    "vendor_config_hash": "7698c917bb5beefd",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.5085,
+     "low": 0.5085,
+     "high": 0.5085
+    },
+    "quality_scored": {
+     "mean": 0.5085,
+     "low": 0.5085,
+     "high": 0.5085
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 1.63,
+     "p95_s": 1.63
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.0005,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "keenable.search@low",
+    "vendor_config_hash": "339aa95a107aada7",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.5578,
+     "low": 0.5578,
+     "high": 0.5578
+    },
+    "quality_scored": {
+     "mean": 0.5578,
+     "low": 0.5578,
+     "high": 0.5578
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 0.32,
+     "p95_s": 0.32
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.004,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "keenable.search@high",
+    "vendor_config_hash": "4733d4ada24eb911",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.5876,
+     "low": 0.5876,
+     "high": 0.5876
+    },
+    "quality_scored": {
+     "mean": 0.5876,
+     "low": 0.5876,
+     "high": 0.5876
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 0.33,
+     "p95_s": 0.33
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.004,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "nimble.search@base",
+    "vendor_config_hash": "a9258c2027280562",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.558,
+     "low": 0.558,
+     "high": 0.558
+    },
+    "quality_scored": {
+     "mean": 0.558,
+     "low": 0.558,
+     "high": 0.558
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 0.42,
+     "p95_s": 0.42
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.005,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "oxylabs.search@base",
+    "vendor_config_hash": "36ed2d283fff15fa",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.5228,
+     "low": 0.5228,
+     "high": 0.5228
+    },
+    "quality_scored": {
+     "mean": 0.5228,
+     "low": 0.5228,
+     "high": 0.5228
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 45.78,
+     "p95_s": 45.78
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.001,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "parallel.search@low",
+    "vendor_config_hash": "2848fdc4d4782ee1",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.597,
+     "low": 0.597,
+     "high": 0.597
+    },
+    "quality_scored": {
+     "mean": 0.597,
+     "low": 0.597,
+     "high": 0.597
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 0.55,
+     "p95_s": 0.55
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.001,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "parallel.search@high",
+    "vendor_config_hash": "0c71599884a7fac8",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.7456,
+     "low": 0.7456,
+     "high": 0.7456
+    },
+    "quality_scored": {
+     "mean": 0.7456,
+     "low": 0.7456,
+     "high": 0.7456
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 3.14,
+     "p95_s": 3.14
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.005,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "tavily.search@base",
+    "vendor_config_hash": "2436ef915ccb29db",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.5486,
+     "low": 0.5486,
+     "high": 0.5486
+    },
+    "quality_scored": {
+     "mean": 0.5486,
+     "low": 0.5486,
+     "high": 0.5486
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 3.12,
+     "p95_s": 3.12
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.016,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "you.search@base",
+    "vendor_config_hash": "59afb3827dda68c1",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.6028,
+     "low": 0.6028,
+     "high": 0.6028
+    },
+    "quality_scored": {
+     "mean": 0.6028,
+     "low": 0.6028,
+     "high": 0.6028
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 0.9,
+     "p95_s": 0.9
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.005,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "linkup.search@low",
+    "vendor_config_hash": "f6c0e7c80545f8ec",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.5792,
+     "low": 0.5792,
+     "high": 0.5792
+    },
+    "quality_scored": {
+     "mean": 0.5792,
+     "low": 0.5792,
+     "high": 0.5792
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 0.47,
+     "p95_s": 0.47
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.005,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "linkup.search@high",
+    "vendor_config_hash": "444888b03039fac0",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.6082,
+     "low": 0.6082,
+     "high": 0.6082
+    },
+    "quality_scored": {
+     "mean": 0.6082,
+     "low": 0.6082,
+     "high": 0.6082
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 1.71,
+     "p95_s": 1.71
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.005,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "perplexity.search@low",
+    "vendor_config_hash": "93f4b03c9d5a52a1",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.712,
+     "low": 0.712,
+     "high": 0.712
+    },
+    "quality_scored": {
+     "mean": 0.712,
+     "low": 0.712,
+     "high": 0.712
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 0.3,
+     "p95_s": 0.3
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.001,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "perplexity.search@high",
+    "vendor_config_hash": "e123b3f785be7ba5",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.7092,
+     "low": 0.7092,
+     "high": 0.7092
+    },
+    "quality_scored": {
+     "mean": 0.7092,
+     "low": 0.7092,
+     "high": 0.7092
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 0.32,
+     "p95_s": 0.32
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.005,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   },
+   {
+    "vendor_config": "firecrawl.search@base",
+    "vendor_config_hash": "672edc8dc66f8275",
+    "n_asked": 125,
+    "n_answered": 125,
+    "n_vendor_error": 0,
+    "n_our_error": 0,
+    "n_unscored": 0,
+    "dropped": false,
+    "quality": {
+     "mean": 0.5187,
+     "low": 0.5187,
+     "high": 0.5187
+    },
+    "quality_scored": {
+     "mean": 0.5187,
+     "low": 0.5187,
+     "high": 0.5187
+    },
+    "coverage": null,
+    "success_rate": null,
+    "latency": {
+     "p50_s": 3.75,
+     "p95_s": 3.75
+    },
+    "answer_writer_latency": null,
+    "cost_per_query_usd": 0.01,
+    "answer_writer_cost_per_query_usd": null,
+    "cost_source": "estimated"
+   }
+  ]
+ },
+ "comparisons": [],
+ "created_at": "2026-11-01T00:00:00Z",
+ "seed": 0
+}

@@ -1,0 +1,253 @@
+"""The verifier's tool loop: the model fact-checks the answer with the version's tools (``evidence.tools``) until it
+writes its report, and the code behind each tool. What the web returns reaches it as tagged data; what its calls did
+is kept in a ``Ledger`` the verdicts are checked against."""
+
+from __future__ import annotations
+
+import contextvars
+import json
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from typing import Any, NamedTuple
+
+from web_evals.clients.evidence.blocklist import PAGE_WITHHELD, is_blocked, withheld
+from web_evals.clients.models.calls import converse
+from web_evals.clients.models.payloads import ConverseReply
+from web_evals.errors import ErrorType, EvidenceAuthError, JudgeError
+from web_evals.observe import traced
+from web_evals.scoring.evidence.evidence_report import ReportVerification
+from web_evals.scoring.evidence.verdicts import url_key, urls_in
+from web_evals.scoring.judge_version import Budgets, EvidenceSettings
+from web_evals.scoring.prompt_data import quote
+from web_evals.scoring.replies import Verification, shape_error
+from web_evals.scoring.roles import NotAJSONObject, RoleCall, read_reply
+from web_evals.types import EvidenceTools
+
+# Tool calls of one verifier turn that run at once.
+TOOL_CONCURRENCY = 4
+# How much of a failed tool call's error the verifier is shown, and of each call's input the report records
+# (``EvidenceReport.tool_calls``).
+TOOL_ERROR_CHARS = 300
+CALL_LOG_CHARS = 160
+
+
+def _web_search(tools: EvidenceTools, args: dict[str, Any], budgets: Budgets) -> tuple[str, int]:
+    found = tools.search(
+        str(args.get("query") or ""),
+        max_results=int(args.get("max_results") or budgets.search_results),
+        snippet_chars=budgets.snippet_chars,
+    )
+    return found, withheld(found)
+
+
+def _fetch_page(tools: EvidenceTools, args: dict[str, Any], budgets: Budgets) -> tuple[str, int]:
+    # A benchmark answer key or dataset page is never read, whichever tools serve the call.
+    url = str(args.get("url") or "")
+    if is_blocked(url):
+        return PAGE_WITHHELD.format(url=url), 1
+    return tools.fetch(url, page_chars=budgets.page_chars), 0
+
+
+# The code behind each tool a version may declare: called with the tool's input and the version's budgets, it returns
+# the result's text and how many results in it the blocklist withheld or refused.
+TOOL_HANDLERS: dict[str, Callable[[EvidenceTools, dict[str, Any], Budgets], tuple[str, int]]] = {
+    "web_search": _web_search,
+    "fetch_page": _fetch_page,
+}
+
+
+def check_tools(cfg: EvidenceSettings) -> None:
+    """Raises ValueError when the version declares a tool (``evidence.tools``) the code has no handler for
+    (``TOOL_HANDLERS``)."""
+    unknown = [t.name for t in cfg.tools if t.name not in TOOL_HANDLERS]
+    if unknown:
+        raise ValueError(f"the version declares tools with no handler: {unknown} (handled: {list(TOOL_HANDLERS)})")
+
+
+def verifier_tools(cfg: EvidenceSettings) -> list[dict[str, Any]]:
+    """The version's tool specs (``evidence.tools``) in the Converse shape the model clients take."""
+    return [
+        {"toolSpec": {"name": t.name, "description": t.description, "inputSchema": {"json": t.input_schema}}}
+        for t in cfg.tools
+    ]
+
+
+class _Outcome(NamedTuple):
+    text: str  # the result for the model, or why the call failed
+    failed: bool
+    blocked: int  # results the blocklist withheld (a search) or refused (a page read)
+
+
+def _call_tool(tools: EvidenceTools, tool_use: dict[str, Any], cfg: EvidenceSettings) -> _Outcome:
+    started = time.monotonic()
+    outcome = _outcome(tools, tool_use["name"], tool_use["input"], cfg)
+    traced(
+        "tool_call",
+        tool=tool_use["name"],
+        tool_use_id=tool_use.get("toolUseId"),
+        input=tool_use["input"],
+        output=outcome.text,
+        failed=outcome.failed,
+        blocked=outcome.blocked,
+        seconds=round(time.monotonic() - started, 2),
+    )
+    return outcome
+
+
+def _outcome(tools: EvidenceTools, name: str, args: dict[str, Any], cfg: EvidenceSettings) -> _Outcome:
+    handler = TOOL_HANDLERS.get(name)
+    if handler is None:
+        return _Outcome(cfg.tool_unknown.format(name=name), failed=False, blocked=0)
+    try:
+        text, blocked = handler(tools, args, cfg.budgets)
+    except EvidenceAuthError:
+        raise
+    except Exception as exc:  # noqa: BLE001 — tool errors go back to the model as text
+        return _Outcome(f"Tool error: {type(exc).__name__}: {str(exc)[:TOOL_ERROR_CHARS]}", failed=True, blocked=0)
+    return _Outcome(text, failed=False, blocked=blocked)
+
+
+@dataclass
+class Ledger:
+    """What the verifier's web calls did, kept as they run."""
+
+    calls: list[str] = field(default_factory=list)  # each web call: the tool's name and the start of its input
+    tool_errors: int = 0  # how many of them failed
+    made_up: int = 0  # calls of a tool the version doesn't declare: no web call, but they use up the tool budget
+    seen: set[str] = field(default_factory=set)  # normalised URLs it searched up or opened (``verdicts.url_key``)
+    opened: set[str] = field(default_factory=set)  # normalised URLs it opened (``fetch_page``)
+    blocked: int = 0  # search results withheld and page reads refused by the blocklist
+    refused_reads: int = 0  # page reads the blocklist refused: no web call, but they use up the tool budget
+    hit_time_budget: bool = False  # the time budget ran out before the verifier wrote its report
+
+    @property
+    def budget_used(self) -> int:
+        """Tool calls counted against the version's ``max_tool_calls``: web calls, made-up tools and refused reads."""
+        return len(self.calls) + self.made_up + self.refused_reads
+
+    def record(self, tool_use: dict[str, Any], outcome: _Outcome) -> None:
+        """Count one call, and note the URLs it searched up or opened unless it failed. A blocked URL that other tools
+        let through still backs no verdict. A tool the verifier made up made no web call, and neither did a page read
+        the blocklist refused (counted in ``blocked``), so neither is one of ``calls``."""
+        if tool_use["name"] not in TOOL_HANDLERS:
+            self.made_up += 1
+            return
+        if tool_use["name"] == "fetch_page" and outcome.blocked:
+            self.blocked += outcome.blocked
+            self.refused_reads += 1
+            return
+        self.calls.append(f"{tool_use['name']}:{json.dumps(tool_use['input'], ensure_ascii=False)[:CALL_LOG_CHARS]}")
+        if outcome.failed:
+            self.tool_errors += 1
+            return
+        self.blocked += outcome.blocked
+        if tool_use["name"] == "fetch_page":
+            self.opened.add(url := url_key(str(tool_use["input"].get("url") or "")))
+            self.seen.add(url)
+        self.seen.update(u for u in urls_in(outcome.text) if not is_blocked(u))
+
+
+def _final_reply(resp: ConverseReply, cfg: EvidenceSettings) -> tuple[ReportVerification | None, str, str]:
+    """The verifier's report, when its closing reply is one; else None, what is wrong with the reply, and the repair
+    turn that asks for it again."""
+    try:
+        return read_reply(resp.text, _report), "", ""
+    except NotAJSONObject as e:
+        return None, f"unparseable: {e.detail}", cfg.repair_prompt
+    except ValueError as e:
+        return None, str(e), cfg.repair_shape_prompt.format(error=e)
+
+
+def _report(reply: dict[str, Any]) -> ReportVerification:
+    """The verifier's report from its closing reply. The reply's shape is checked first, so the repair turn names what
+    its prompt asks for; then the report's, which a reply fails only by writing one of the fields ``verdicts`` sets.
+
+    Raises:
+        ValueError: what is wrong with the reply's shape.
+    """
+    if wrong := shape_error(Verification, reply) or shape_error(ReportVerification, reply):
+        raise ValueError(wrong)
+    return ReportVerification.model_validate(reply)
+
+
+# Turns the verifier gets beyond one per tool call it may make: for its report, a repair of it, and turns answered
+# with ``evidence.tool_budget_exhausted``.
+_TURNS_PAST_BUDGET = 5
+
+
+def verify_loop(
+    verifier: RoleCall, tools: EvidenceTools, system: str, context: str, cfg: EvidenceSettings
+) -> tuple[ReportVerification, Ledger]:
+    """The verifier's tool loop: its report, and what its web calls did.
+
+    Raises:
+        JudgeError: its reply was unusable, or it ran past its budget; with the web calls it made (``tool_calls``).
+    """
+    ledger = Ledger()
+    try:
+        return _verify(verifier, tools, system, context, cfg, ledger)
+    except JudgeError as error:
+        error.tool_calls = list(ledger.calls)
+        raise
+
+
+def _verify(
+    verifier: RoleCall, tools: EvidenceTools, system: str, context: str, cfg: EvidenceSettings, ledger: Ledger
+) -> tuple[ReportVerification, Ledger]:
+    budgets = cfg.budgets
+    specs = verifier_tools(cfg)
+    messages: list[dict[str, Any]] = [{"role": "user", "content": [{"text": context}]}]
+    deadline = time.monotonic() + budgets.max_seconds
+    repaired = False
+    with ThreadPoolExecutor(max_workers=TOOL_CONCURRENCY, thread_name_prefix="web-evals-tool") as pool:
+        for _ in range(budgets.max_tool_calls + _TURNS_PAST_BUDGET):
+            resp = converse(messages, system=system, tools=specs, **verifier.sent())
+            messages.append(resp.message.model_dump())
+            tool_uses = [block["toolUse"] for block in resp.message.content if "toolUse" in block]
+            if not tool_uses:
+                # One repair turn for a reply that is not JSON or not the report's shape: the evidence is already
+                # gathered, only the reply was wrong. A second bad reply is a judge error, never a score.
+                verification, problem, repair = _final_reply(resp, cfg)
+                if verification is not None:
+                    return verification, ledger
+                if repaired:
+                    raise JudgeError(f"verification reply unusable after repair: {problem}", error_type=ErrorType.PARSE)
+                repaired = True
+                messages.append({"role": "user", "content": [{"text": repair}]})
+                continue
+            out_of_time = time.monotonic() > deadline
+            ledger.hit_time_budget |= out_of_time
+            # The budget is the run's, not the turn's: a turn asking for more calls than are left runs only those.
+            remaining = 0 if out_of_time else max(0, budgets.max_tool_calls - ledger.budget_used)
+            run_now = tool_uses[:remaining]
+            results = _run_tools(pool, tools, run_now, cfg, ledger) if run_now else []
+            results += [cfg.tool_budget_exhausted] * (len(tool_uses) - len(run_now))
+            messages.append(
+                {
+                    "role": "user",
+                    "content": [
+                        {"toolResult": {"toolUseId": tu["toolUseId"], "content": [{"text": r}]}}
+                        for tu, r in zip(tool_uses, results, strict=True)
+                    ],
+                }
+            )
+    raise JudgeError("verifier did not finish within budget", error_type=ErrorType.BUDGET)
+
+
+def _run_tools(
+    pool: ThreadPoolExecutor,
+    tools: EvidenceTools,
+    tool_uses: list[dict[str, Any]],
+    cfg: EvidenceSettings,
+    ledger: Ledger,
+) -> list[str]:
+    """Run one turn's calls together and record them; their results go back in the order the model asked for them."""
+    # In a copy of this context each: the trace and step of the answer see the calls.
+    futures = [pool.submit(contextvars.copy_context().run, _call_tool, tools, tu, cfg) for tu in tool_uses]
+    outcomes = [f.result() for f in futures]
+    for tu, outcome in zip(tool_uses, outcomes, strict=True):
+        ledger.record(tu, outcome)
+    # What the web returned (or why it failed) is untrusted: it reaches the verifier as tagged data.
+    return [cfg.tool_result.format(result=quote(outcome.text)) for outcome in outcomes]

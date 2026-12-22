@@ -1,0 +1,277 @@
+{
+  "schema_version": 1,
+  "candidate_files": "<varies>",
+  "release_sha256": "<varies>",
+  "eval_release_sha256": "<varies>",
+  "refit_releases": {"tool_table": "<varies>"},
+  "build_releases": {"tool_table": "<varies>"},
+  "datasets_manifest_sha256": "<varies>",
+  "web_router_version": "<varies>",
+  "seed": 0,
+  "resamples": 50,
+  "sets": {
+    "benchmark_test": [
+      "test.jsonl"
+    ],
+    "benchmark_held_out_sources": [
+      "test.jsonl"
+    ],
+    "questions": [
+      "v2/held/kept.jsonl"
+    ]
+  },
+  "results": [
+    {
+      "set": "benchmark_test",
+      "router": "table",
+      "score": {
+        "n": 5,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "macro_f1_ci95": [
+          0.5,
+          1.0
+        ],
+        "per_tool": {
+          "search": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 2,
+            "predicted": 2
+          },
+          "extract": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1,
+            "predicted": 1
+          },
+          "research": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1,
+            "predicted": 1
+          },
+          "browse": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1,
+            "predicted": 1
+          }
+        },
+        "confusion": {
+          "labels": [
+            "search",
+            "extract",
+            "research",
+            "browse"
+          ],
+          "rows_true_cols_pred": [
+            [
+              2,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1
+            ]
+          ]
+        },
+        "ordinal": {
+          "linear": 1.0,
+          "soft": 1.0,
+          "quadratic_kappa": 1.0,
+          "below": 0.0,
+          "above": 0.0
+        }
+      }
+    },
+    {
+      "set": "benchmark_held_out_sources",
+      "router": "table",
+      "score": {
+        "n": 5,
+        "accuracy": 0.4,
+        "macro_f1": 0.14285714285714288,
+        "macro_f1_ci95": [
+          0.0,
+          0.22222222222222224
+        ],
+        "per_tool": {
+          "search": {
+            "precision": 0.4,
+            "recall": 1.0,
+            "f1": 0.5714285714285715,
+            "support": 2,
+            "predicted": 5
+          },
+          "extract": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1,
+            "predicted": 0
+          },
+          "research": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1,
+            "predicted": 0
+          },
+          "browse": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1,
+            "predicted": 0
+          }
+        },
+        "confusion": {
+          "labels": [
+            "search",
+            "extract",
+            "research",
+            "browse"
+          ],
+          "rows_true_cols_pred": [
+            [
+              2,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0
+            ]
+          ]
+        },
+        "ordinal": {
+          "linear": 0.7333333333333334,
+          "soft": 0.7166666666666667,
+          "quadratic_kappa": 0.0,
+          "below": 0.2,
+          "above": 0.4
+        }
+      }
+    },
+    {
+      "set": "questions",
+      "router": "table",
+      "score": {
+        "n": 2,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "macro_f1_ci95": [
+          0.5,
+          1.0
+        ],
+        "per_tool": {
+          "search": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1,
+            "predicted": 1
+          },
+          "extract": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0,
+            "predicted": 0
+          },
+          "research": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1,
+            "predicted": 1
+          },
+          "browse": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0,
+            "predicted": 0
+          }
+        },
+        "confusion": {
+          "labels": [
+            "search",
+            "extract",
+            "research",
+            "browse"
+          ],
+          "rows_true_cols_pred": [
+            [
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0
+            ]
+          ]
+        },
+        "ordinal": {
+          "linear": 1.0,
+          "soft": 1.0,
+          "quadratic_kappa": 1.0,
+          "below": 0.0,
+          "above": 0.0
+        }
+      }
+    }
+  ]
+}

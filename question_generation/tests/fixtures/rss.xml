@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example Wire</title>
+    <item>
+      <title>Example Corp appoints new CEO</title>
+      <link>https://example.com/news/ceo</link>
+      <pubDate>Fri, 20 Nov 2026 14:00:00 GMT</pubDate>
+      <description>&lt;p&gt;Example Corp   named a new chief executive.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Example Corp opens a warehouse</title>
+      <link>https://example.com/news/warehouse</link>
+      <pubDate>Sat, 21 Nov 2026 09:30:00 GMT</pubDate>
+      <description>A new site in the north.</description>
+    </item>
+    <item>
+      <title>Old Example Corp appointment</title>
+      <link>https://example.com/news/old</link>
+      <pubDate>Thu, 01 Oct 2026 10:00:00 GMT</pubDate>
+      <description>Last month's board change.</description>
+    </item>
+    <item>
+      <title>Undated board appointment</title>
+      <link>https://example.com/news/undated</link>
+      <description>No date on this one.</description>
+    </item>
+  </channel>
+</rss>

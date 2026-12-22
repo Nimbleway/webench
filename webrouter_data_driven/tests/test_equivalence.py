@@ -1,0 +1,129 @@
+"""The plugin decides as webrouter's built-in data-driven router does, over the golden prompts and #663's configs.
+
+webrouter at the plugin-contract commit is installed as a test dependency. For each golden prompt, each config
+and each budget, webrouter builds the request its own built-in router is shown; the built-in answers it in
+process and the plugin answers the same request as wire JSON. Both answers are read back from the wire, as
+webrouter reads a plugin's, and must be equal field for field. What the plugin describes -- the modes it asks
+to be shown and the measured costs it prices with -- must equal the built-in's attributes too.
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from web_router import Budget, RouteDecision, RouteRequest, WebRouter
+from web_router.routing.contract import Candidate
+from web_router.routing.data_driven import DataDrivenRouter as BuiltIn
+from web_router.routing.plugin_router import PluginRouter
+from web_router.routing.plugin_testing import _cases
+from web_router.routing.registry import register_router, unregister_router
+from web_router.routing.wire import decision_from_wire, decision_to_wire, request_from_wire, request_to_wire
+
+from tests.helpers import ALL_BACKENDS, clear_keys, set_keys
+from webrouter_data_driven import DataDrivenRouter
+
+GOLDEN = Path(__file__).parent / "data" / "golden.jsonl.gz"
+CONFIGS = [{}, {"browse": True}, {"prefer": "cheap"}, {"prefer": "accurate"}]
+BUDGETS = [None, Budget(max_cost_usd=0.006), Budget(max_cost_usd=0.5), Budget(time_limit_s=5.0, strict=True)]
+SHOWN: list[RouteRequest] = []
+
+
+def _golden() -> list[str]:
+    return [json.loads(line)[0] for line in gzip.decompress(GOLDEN.read_bytes()).decode("utf-8").splitlines()]
+
+
+def _prompts() -> list[str]:
+    """The golden prompts a plan takes: webrouter refuses a blank one before any router is asked."""
+    return [prompt for prompt in _golden() if prompt.strip()]
+
+
+def _kit_pool() -> tuple[Candidate, ...]:
+    """Every candidate the conformance kit offers, once each."""
+    pool = {c.id: c for req in _cases().values() for c in req.candidates}
+    return tuple(pool.values())
+
+
+class Recording(BuiltIn):
+    """The built-in router, keeping each request webrouter shows it."""
+
+    def route(self, req: RouteRequest) -> RouteDecision:
+        SHOWN.append(req)
+        return super().route(req)
+
+
+@pytest.fixture
+def every_backend(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    set_keys(clear_keys(monkeypatch), *ALL_BACKENDS)
+    register_router("recording", Recording)
+    yield
+    unregister_router("recording")
+    SHOWN.clear()
+
+
+def _as_read(decision: RouteDecision) -> RouteDecision:
+    return decision_from_wire(decision_to_wire(decision))
+
+
+@pytest.mark.usefixtures("every_backend")
+@pytest.mark.parametrize("config", CONFIGS, ids=json.dumps)
+def test_every_golden_prompt_is_decided_the_same(config: dict[str, Any]) -> None:
+    prompts, plugin, built_in = _prompts(), DataDrivenRouter(**config), BuiltIn(**config)
+    with WebRouter(router="recording", router_config=config) as router:
+        for prompt in prompts:
+            router.plan(prompt)
+        for budget in BUDGETS[1:]:  # every fourth prompt under each budget keeps the run short
+            for prompt in prompts[::4]:
+                router.plan(prompt, budget=budget)
+    assert len(SHOWN) >= len(prompts), "every plan asked the router"
+    assert len({len(req.candidates) for req in SHOWN}) >= 1 and max(len(r.candidates) for r in SHOWN) > 10
+    differ = []
+    for req in SHOWN:
+        wire = request_to_wire(req)
+        ours = _as_read(built_in.route(request_from_wire(wire)))
+        if decision_from_wire(plugin.route(wire)) != ours:
+            differ.append(req.prompt)
+    assert not differ, f"{len(differ)} of {len(SHOWN)} requests decided differently, first {differ[:3]!r}"
+
+
+@pytest.mark.parametrize("config", CONFIGS, ids=json.dumps)
+def test_every_golden_prompt_blank_too_is_decided_the_same_over_the_kits_candidates(config: dict[str, Any]) -> None:
+    plugin, built_in, pool = DataDrivenRouter(**config), BuiltIn(**config), _kit_pool()
+    differ = []
+    for budget in BUDGETS:
+        for prompt in _golden():
+            req = RouteRequest(prompt=prompt, candidates=pool, deadline_s=1.0, budget=budget)
+            wire = request_to_wire(req)
+            if decision_from_wire(plugin.route(wire)) != _as_read(built_in.route(request_from_wire(wire))):
+                differ.append(prompt)
+    assert not differ, f"{len(differ)} prompts decided differently, first {differ[:3]!r}"
+
+
+@pytest.mark.parametrize("config", CONFIGS, ids=json.dumps)
+def test_it_describes_the_same_modes_and_costs(config: dict[str, Any]) -> None:
+    adapted, native = PluginRouter("data-driven", DataDrivenRouter(**config)), BuiltIn(**config)
+    assert dict(adapted.measured_costs) == native.measured_costs  # type: ignore[attr-defined]
+    assert {k: tuple(v) for k, v in adapted.extra_modes.items()} == {  # type: ignore[attr-defined]
+        k: tuple(v) for k, v in native.extra_modes.items()
+    }
+    assert (tuple(adapted.route_tools), adapted.route_modes) == (native.route_tools, native.route_modes)  # type: ignore[attr-defined]
+
+
+@pytest.mark.usefixtures("every_backend")
+@pytest.mark.parametrize("config", CONFIGS, ids=json.dumps)
+def test_a_plan_through_the_plugin_is_the_built_ins_plan(config: dict[str, Any]) -> None:
+    register_router("built-in", BuiltIn)
+    try:
+        with (
+            WebRouter(router="built-in", router_config=config) as ours,
+            WebRouter(router="data-driven", router_config=config) as theirs,
+        ):
+            for prompt in _prompts()[::10]:
+                a, b = ours.plan(prompt), theirs.plan(prompt)
+                assert (b.tool, b.decision.merged, b.decision.reason) == (a.tool, a.decision.merged, a.decision.reason)
+    finally:
+        unregister_router("built-in")

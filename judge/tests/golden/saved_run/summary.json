@@ -1,0 +1,120 @@
+{
+  "answers": 4,
+  "scored": 2,
+  "failed": 2,
+  "overall_mean": 7.0,
+  "overall_sd": 0.0,
+  "overall_ci95": {
+    "low": 7.0,
+    "high": 7.0
+  },
+  "overall_mean_failed_as_zero": 3.5,
+  "overall_ci95_failed_as_zero": {
+    "low": 0.0,
+    "high": 7.0
+  },
+  "dimensions": {
+    "factual_accuracy": {
+      "mean": 7.0,
+      "sd": 0.0,
+      "ci95": {
+        "low": 7.0,
+        "high": 7.0
+      },
+      "scored": 2,
+      "not_applicable": 0,
+      "error": 1
+    },
+    "coverage": {
+      "mean": 7.0,
+      "sd": 0.0,
+      "ci95": {
+        "low": 7.0,
+        "high": 7.0
+      },
+      "scored": 2,
+      "not_applicable": 0,
+      "error": 1
+    },
+    "result_quality": {
+      "mean": 7.0,
+      "sd": 0.0,
+      "ci95": {
+        "low": 7.0,
+        "high": 7.0
+      },
+      "scored": 3,
+      "not_applicable": 0,
+      "error": 0
+    },
+    "sources_cited": {
+      "mean": 7.0,
+      "sd": 0.0,
+      "ci95": {
+        "low": 7.0,
+        "high": 7.0
+      },
+      "scored": 3,
+      "not_applicable": 0,
+      "error": 0
+    },
+    "schema_compliance": {
+      "mean": null,
+      "sd": null,
+      "ci95": null,
+      "scored": 0,
+      "not_applicable": 3,
+      "error": 0
+    },
+    "hallucination": {
+      "mean": 7.0,
+      "sd": 0.0,
+      "ci95": {
+        "low": 7.0,
+        "high": 7.0
+      },
+      "scored": 2,
+      "not_applicable": 0,
+      "error": 1
+    }
+  },
+  "evidence_metrics": {
+    "citation_precision": {
+      "mean": null,
+      "sd": null,
+      "ci95": null,
+      "answers": 0
+    },
+    "claim_support_rate": {
+      "mean": 1.0,
+      "sd": 0.0,
+      "ci95": {
+        "low": 1.0,
+        "high": 1.0
+      },
+      "answers": 2
+    }
+  },
+  "repeats": 1,
+  "judge_spread": null,
+  "cost": {
+    "models_usd": 0.0044,
+    "web_calls_usd": 0.04,
+    "total_usd": 0.0444,
+    "unpriced": []
+  },
+  "web_calls": 4,
+  "seconds_mean": 0.0,
+  "seconds_p50": {
+    "seconds": 0.0,
+    "at_least": false
+  },
+  "seconds_p95": {
+    "seconds": 0.0,
+    "at_least": false
+  },
+  "hit_time_budget": 0,
+  "judge_versions": [
+    "web-evals-v1.0"
+  ]
+}

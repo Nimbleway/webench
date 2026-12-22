@@ -1,0 +1,68 @@
+# A small vendor_configs.toml for tests/test_site_export.py: two configs a site shows per tool, one it doesn't.
+[answer_writer]
+vendor = "anthropic"
+model = "claude-sonnet-5-5"
+prompt = "answer_writer.v1.txt"
+temperature = 1  # claude-sonnet-5-5 accepts no other value
+# max_tokens bounds the whole completion, hidden reasoning included. A reasoning model (e.g. valar's
+# zai-org/GLM-5.3) can spend 1500 thinking and return no text: give it 8000 or more. A blank answer cut off
+# on length fails as ours/empty, naming this setting. Changing it changes the run's hash.
+max_tokens = 1500
+results_chars = 30000
+
+[concurrency]
+exa = 8
+parallel = 12
+keenable = 8
+you = 12
+brave = 6
+tavily = 8
+nimble = 12
+linkup = 8
+perplexity = 4  # lower than the rest: Perplexity rate-limits
+firecrawl = 6
+jina = 6
+brightdata = 6
+oxylabs = 6
+
+[[vendor_config]]
+vendor = "exa"
+tool = "search"
+tier = "low"
+params = { max_results = 10, search_depth = "fast", effort = "low" }
+site = { label = "Exa · type=lite", params = "type=lite" }
+
+[[vendor_config]]
+vendor = "parallel"
+tool = "search"
+tier = "high"
+params = { max_results = 10, search_depth = "fast", effort = "high" }
+site = { label = "Parallel · mode=advanced", params = "mode=advanced" }
+
+[[vendor_config]]
+vendor = "brave"
+tool = "search"
+tier = "base"
+params = { max_results = 10 }
+site = { label = "Brave" }
+
+[[vendor_config]]
+vendor = "parallel"
+tool = "research"
+tier = "low"
+params = { effort = "low" }
+site = { label = "Parallel · processor=lite", params = "processor=lite" }
+
+[[vendor_config]]
+vendor = "nimble"
+tool = "research"
+tier = "medium"
+params = { effort = "medium" }
+site = { label = "Nimble · effort=medium", params = "effort=medium" }
+
+[[vendor_config]]
+vendor = "exa"
+tool = "research"
+tier = "low"
+variant = "reader"
+params = { max_results = 10, search_depth = "deep", effort = "low" }

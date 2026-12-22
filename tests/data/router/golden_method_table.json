@@ -1,0 +1,36 @@
+{
+  "_about": "The data-driven router's method table: search, research, extract and browse backends and tiers, by measured quality (0-1, judged), mean US dollars per call and median seconds; browse rows also carry cost_p90, the 90th percentile of the cost per run, which a budget holds them to. Do not edit by hand.",
+  "measured": "WebBench",
+  "rows": [
+    {
+      "arm": "parallel.research@high",
+      "method": "research",
+      "provider": "parallel",
+      "effort": "high",
+      "mode": null,
+      "quality": 0.8,
+      "cost": 0.01235,
+      "latency": 1.25
+    },
+    {
+      "arm": "exa.search@low",
+      "method": "search",
+      "provider": "exa",
+      "effort": null,
+      "mode": "exa-lite+fast",
+      "quality": 0.8,
+      "cost": 0.01235,
+      "latency": 1.25
+    },
+    {
+      "arm": "example.extract@base",
+      "method": "extract",
+      "provider": "example",
+      "effort": null,
+      "mode": null,
+      "quality": 0.45,
+      "cost": 0.001,
+      "latency": 0.25
+    }
+  ]
+}

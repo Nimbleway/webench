@@ -1,0 +1,109 @@
+# Rule sets for harness runs (`webench check --rules <name> --run <first> --run <later> ...`). Write a set before
+# its runs are looked at. Per-run rules check each run; paired rules compare each later run with the first, on the
+# questions both answered. With `pairs = true` the runs are read as (first, later) pairs, one per setup, and a
+# `pooled` paired rule gives one result over every pair. Quality is the board's headline quality (0-1; a failed
+# answer counts 0).
+
+[[rule_set]]
+name = "harness-health"
+description = "Stage gate 1-6: every arm answered, was judged, kept to its server, its budget and list prices."
+rules = [
+  { kind = "all_asked" },  # the stage gates: every question of the stage has a run
+  { kind = "answered_share", min = 0.9 },  # gate 1
+  { kind = "judged_share", min = 0.95 },  # gate 2
+  { kind = "no_isolation_breaks" },  # gate 3
+  { kind = "no_nimble_evidence" },  # gate 4
+  { kind = "budget_kept", server = "webrouter-mcp", slack = 1.1, min_share = 0.95 },  # gate 5
+  { kind = "budget_kept", server = "nimble-mcp", slack = 1.0, min_share = 1.0 },  # gate 5
+  { kind = "flagged_share", max = 0.10 },  # gate 6
+]
+
+# gate 7: models + web over every attempt, retried ones too, + each verdict's cost ($0.03 when unknown), the
+# whole stage so far. Limits from "Pilot rerun and limits" (pilot $150, half $1,350) and the full stage's.
+[[rule_set]]
+name = "harness-spend-pilot"
+description = "Stage gate 7: the pilot stage's spend at most $150."
+pairs = true
+rules = [{ kind = "max_spend_usd", max = 150.0, judge_estimate_usd = 0.03 }]
+
+[[rule_set]]
+name = "harness-spend-half"
+description = "Stage gate 7: the stages' spend through half at most $1,350."
+pairs = true
+rules = [{ kind = "max_spend_usd", max = 1350.0, judge_estimate_usd = 0.03 }]
+
+[[rule_set]]
+name = "harness-spend-full"
+description = "Stage gate 7: the stages' spend through full at most $2,900."
+pairs = true
+rules = [{ kind = "max_spend_usd", max = 2900.0, judge_estimate_usd = 0.03 }]
+
+[[rule_set]]
+name = "harness-direction"
+description = "Stage gate 8: stop and review when the later arm is worse with the interval entirely below 0."
+# the stage gates: at least 5 pairs, an unjudged answer counts 0, 4000 resamples
+rules = [{ kind = "paired_quality", min_ci_upper = 0.0, min_pairs = 5, resamples = 4000, unjudged_as_zero = true }]
+
+[[rule_set]]
+name = "webrouter-021-wording"
+description = "Candidate rule (0.2.1 wording): research or browse used 20 points more often, quality not worse (CI lower >= -0.03)."
+pairs = true
+rules = [
+  # the wording verdict mechanism, over both setups
+  { kind = "share_rises", methods = ["research", "browse"], verticals = ["research", "browse"], min_points = 20.0, pooled = true },
+  # the wording verdict quality, over all pairs
+  { kind = "paired_quality", pooled = true, min_mean = 0.0, min_ci_lower = -0.03, resamples = 4000, unjudged_as_zero = true },
+]
+
+[[rule_set]]
+name = "webrouter-022"
+description = "Candidate rule (0.2.2) on the test split: routing +15 points, quality not worse, p50 at most 2x."
+pairs = true
+rules = [
+  # the 0.2.2 verdict routing, both budget settings pooled
+  { kind = "share_rises", methods = ["research", "browse"], verticals = ["research", "browse"], min_points = 15.0, pooled = true },
+  # the 0.2.2 verdict quality: pooled mean >= 0, CI lower >= -1.5 points
+  { kind = "paired_quality", pooled = true, min_mean = 0.0, min_ci_lower = -0.015, resamples = 4000, unjudged_as_zero = true },
+  # the 0.2.2 verdict quality: no pair's CI entirely below 0
+  { kind = "paired_quality", min_ci_upper = 0.0, resamples = 4000, unjudged_as_zero = true },
+  # the 0.2.2 verdict speed
+  { kind = "p50_ratio", max = 2.0, pooled = true },
+]
+
+[[rule_set]]
+name = "webrouter-023"
+description = "Candidate rule (0.2.3) = 0.2.2 + a time guard: no more stops, quality not worse, p50 at most 1.1x."
+pairs = true
+rules = [
+  { kind = "all_asked" },  # the 0.2.3 verdict health
+  { kind = "judged_share", min = 1.0 },  # the 0.2.3 verdict health: every answer judged
+  { kind = "stopped_vs_first", max_points = 0.0, pooled = true },  # the 0.2.3 verdict stopped runs
+  # the 0.2.3 verdict quality
+  { kind = "paired_quality", pooled = true, min_mean = 0.0, min_ci_lower = -0.015, resamples = 4000, unjudged_as_zero = true },
+  { kind = "p50_ratio", max = 1.1, pooled = true },  # the 0.2.3 verdict speed
+]
+
+[[rule_set]]
+name = "harness-time-pilot"
+description = "Time budget arms pilot: health, told the time, stops capped, spend at most $60."
+pairs = true
+rules = [
+  { kind = "all_asked" },  # the time pilot health
+  { kind = "judged_share", min = 1.0 },  # the time pilot health
+  { kind = "time_budget_told" },  # the time pilot wiring
+  { kind = "stopped_share", max = 0.2 },  # the time pilot stopped runs: each arm
+  { kind = "stopped_vs_first", max_points = 10.0, pooled = true },  # the time pilot: WebRouter at most Nimble's + 10
+  { kind = "max_spend_usd", max = 60.0, judge_estimate_usd = 0.0 },  # the time pilot spend
+]
+
+[[rule_set]]
+name = "harness-nimble-only-pilot"
+description = "Routing only: WebRouter with Nimble as its only vendor, stops capped, spend at most $30."
+pairs = true
+rules = [
+  { kind = "all_asked" },  # the Nimble-only pilot health
+  { kind = "judged_share", min = 1.0 },  # the Nimble-only pilot health
+  { kind = "only_vendor", vendor = "nimble" },  # the Nimble-only pilot Nimble only
+  { kind = "stopped_share", max = 0.2 },  # the Nimble-only pilot stopped runs
+  { kind = "max_spend_usd", max = 30.0, judge_estimate_usd = 0.0 },  # the Nimble-only pilot spend
+]

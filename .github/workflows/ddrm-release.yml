@@ -1,0 +1,69 @@
+name: webrouter-data-driven release
+
+# Publishes webrouter_data_driven/ to PyPI when a ddrm-v<version> tag is pushed. Publishing uses PyPI trusted
+# publishing (OIDC) from the `pypi` environment: no token is stored anywhere. webrouter picks up the new version
+# on its side, by moving its webrouter-data-driven pin.
+
+on:
+  push:
+    tags: ["ddrm-v*"]
+
+concurrency:
+  group: ddrm-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PROJECT: webrouter_data_driven
+
+jobs:
+  build:
+    name: Build and check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - id: version
+        name: The tag names the package version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)".*/\1/p' "$PROJECT/pyproject.toml" | head -n1)
+          if [ "ddrm-v$version" != "$TAG" ]; then
+            echo "::error::tag $TAG does not match $PROJECT/pyproject.toml version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: ./scripts/check.sh "$PROJECT"
+      - name: Build the sdist and wheel
+        working-directory: ${{ env.PROJECT }}
+        run: uv build --out-dir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: ${{ env.PROJECT }}/dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/webrouter-data-driven/${{ needs.build.outputs.version }}/
+    permissions:
+      id-token: write # trusted publishing
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

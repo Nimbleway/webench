@@ -1,0 +1,7 @@
+Answer the question using only the search results below. Be concise and specific, and cite the URLs you
+rely on. If the results don't contain the answer, say what is missing rather than guessing.
+
+Question: {question}
+
+Search results:
+{results}

@@ -1,0 +1,11 @@
+name = "public-use-cases"
+description = "Nimble's bottom-up use-case benchmark: 8 finance and 2 GTM jobs, 5 inputs each"
+manifests = ["public-use-cases/use_cases.toml"]
+labels = "public-use-cases/labels.toml"
+
+# The old benchmark's price-matched tiers (Public-benchmarks usecase_bench/arms.py, TIERS): Nimble medium against
+# Parallel pro ($0.10, which webench names parallel.research@high), Nimble high against Parallel ultra2x ($0.50 and
+# $0.60). `webench run --tier-hint` asks each question only of the configs of its tier_hint.
+[tier_hint]
+medium = ["nimble.research@medium", "parallel.research@high"]
+high = ["nimble.research@high", "parallel.research@high.ultra2x"]

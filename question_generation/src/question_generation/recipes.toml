@@ -1,0 +1,16 @@
+# Merge settings for the named question sets.
+
+[lift_mix]
+merge = { per_tool = 50, seed = 2025, split = "lift_test" }
+
+[dev_mix]
+merge = { per_tool = 50, seed = 2025, split = "lift_test" }
+
+[confirm_mix]
+merge = { per_tool = 25, seed = 2025, split = "lift_test" }
+
+[train_mix]
+merge = { per_tool = 30, seed = 2025, split = "lift_test" }
+
+[vertical]
+overlap = "drop"

@@ -1,0 +1,191 @@
+"""question-generation: build fresh WebBench questions, filter Research ones by fit, and merge builds into a set.
+
+question-generation --mode smoke --out runs/smoke [--v1-data path/to/vertical_dataset/data]
+question-generation --reselect runs/pilot runs/pilot_weather --out runs/pilot_merged
+question-generation fit --run runs/research
+question-generation merge --runs runs/search runs/research --per-tool 50 --seed 2025 --out sets/mix --exclude sets/old
+"""
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+from contextlib import ExitStack
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from question_generation import fit, locations, merge, overlap, recipes
+from question_generation.llm import API_KEYS, LLM, Spend
+from question_generation.modes import CATEGORIES, MODES
+from question_generation.pipeline import Options, reselect, run
+from question_generation.records import Json
+
+SUBCOMMANDS = ("fit", "merge")
+
+
+def positive(text: str) -> int:
+    """A count of 1 or more: 0 model calls at once never finishes, and a negative draw takes all but that many."""
+    n = int(text)
+    if n < 1:
+        raise argparse.ArgumentTypeError(f"{text} is not 1 or more")
+    return n
+
+
+def parser() -> argparse.ArgumentParser:
+    """The build command line (no subcommand)."""
+    ap = argparse.ArgumentParser(prog="question-generation", description=__doc__.splitlines()[0])
+    ap.add_argument("--mode", choices=MODES, default="smoke")
+    ap.add_argument("--out", type=Path, required=True, help="folder for events, candidates, kept rows and the report")
+    ap.add_argument(
+        "--v1-data", type=Path, default=None, help="V1 dataset folder (*.jsonl): dedupe against it, style exemplars"
+    )
+    ap.add_argument("--per-feed", type=int, default=10, help="events taken per feed")
+    ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--concurrency", type=positive, default=12, help="model calls at once")
+    ap.add_argument(
+        "--categories", nargs="*", choices=CATEGORIES, default=None, help="only these categories (a re-run)"
+    )
+    ap.add_argument("--per-cat", type=int, default=None, help="kept target per category (scale a probe recipe)")
+    ap.add_argument(
+        "--exclude-runs", nargs="*", type=Path, default=[], help="skip pages these runs' questions came from"
+    )
+    ap.add_argument("--reselect", nargs="*", type=Path, default=None, help="merge these run folders and select again")
+    return ap
+
+
+def fit_parser() -> argparse.ArgumentParser:
+    """`fit`: estimate pages per Research question with both families; keep it only if both say 3 or more."""
+    ap = argparse.ArgumentParser(prog="question-generation fit", description=fit_parser.__doc__)
+    ap.add_argument("--run", required=True, help="build folder (path or s3://) holding kept.jsonl")
+    ap.add_argument("--out", type=Path, default=None, help=f"folder for {fit.FIT_FILE} (default: the run folder)")
+    ap.add_argument("--concurrency", type=positive, default=16, help="model calls at once")
+    return ap
+
+
+def merge_parser() -> argparse.ArgumentParser:
+    """`merge`: a seeded random N per tool from builds' kept (and fit) rows, checked against earlier sets."""
+    ap = argparse.ArgumentParser(prog="question-generation merge", description=merge_parser.__doc__)
+    ap.add_argument("--runs", nargs="+", required=True, help="build folders (paths or s3://)")
+    ap.add_argument("--out", type=Path, required=True, help="folder for questions.jsonl and merge_report.json")
+    ap.add_argument("--recipe", choices=sorted(recipes.load()), default=None, help="take the settings of a named set")
+    ap.add_argument("--per-tool", type=positive, default=None, help="questions drawn per tool")
+    ap.add_argument("--seed", type=int, default=None, help="seed of the draw (default: the recipe's, else 0)")
+    ap.add_argument("--split", default=None, help="split name written on each row")
+    ap.add_argument(
+        "--exclude", nargs="*", default=[], help="earlier sets (files or folders, paths or s3://) to share nothing with"
+    )
+    ap.add_argument("--drop-overlap", action="store_true", help="leave overlapping rows out before the draw")
+    return ap
+
+
+def command(argv: list[str]) -> argparse.Namespace:
+    """The parsed command line, with `command` set to build, fit or merge."""
+    if argv and argv[0] in SUBCOMMANDS:
+        args = (fit_parser() if argv[0] == "fit" else merge_parser()).parse_args(argv[1:])
+        args.command = argv[0]
+        return args
+    args = parser().parse_args(argv)
+    args.command = "build"
+    return args
+
+
+def merge_settings(args: argparse.Namespace) -> tuple[int, int, str | None]:
+    """(per tool, seed, split): the flags, else the recipe's merge, else an error."""
+    step = recipes.get(args.recipe).merge if args.recipe else None
+    per_tool = args.per_tool if args.per_tool is not None else step and step.per_tool
+    if not per_tool:
+        sys.exit("merge needs --per-tool, or a --recipe with a merge step")
+    seed = args.seed if args.seed is not None else (step.seed if step else 0)
+    split = args.split if args.split is not None else (step.split if step else None)
+    return per_tool, seed, split
+
+
+def require_keys() -> None:
+    """Stop with a clear message when a model family's API key is missing."""
+    missing = [key for key in API_KEYS.values() if not os.environ.get(key)]
+    if missing:
+        sys.exit(f"missing {', '.join(missing)}: set them in the environment or in a .env file in the current folder")
+
+
+def run_fit(args: argparse.Namespace) -> None:
+    """Estimate the run's Research rows and write the fit file."""
+    if args.out is None and args.run.startswith(locations.SCHEME):
+        sys.exit("fit --run s3://... needs --out (a local folder)")
+    require_keys()
+    spend = Spend()
+    with locations.local(args.run) as folder:
+        try:
+            path = asyncio.run(fit.fit_run(LLM(spend, args.concurrency), folder, args.out or folder))
+        except fit.NoResearchRows as ex:
+            sys.exit(str(ex))
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    kept = sum(r["research_fit"] for r in rows)
+    failed = fit.failed(rows)
+    failures = f"; {failed} estimates failed after {fit.ATTEMPTS} calls each and count as 0 pages" if failed else ""
+    fits = f"{kept} of {len(rows)} Research questions need 3+ pages per both models"
+    print(f"{path}: {fits}; ${spend.total():.2f}{failures}")
+
+
+def question_rows(stack: ExitStack, uri: str) -> list[Json]:
+    """An earlier set's question rows; one without any stops the merge, named as it was given."""
+    try:
+        return overlap.read_set(stack.enter_context(locations.local(uri)))
+    except overlap.NoQuestionRows as ex:
+        sys.exit(f"{uri}: {ex}")
+
+
+def run_merge(args: argparse.Namespace) -> None:
+    """Draw the set and write it; exit 1 listing every overlapping id."""
+    per_tool, seed, split = merge_settings(args)
+    drop = args.drop_overlap or bool(args.recipe and recipes.get(args.recipe).overlap == "drop")
+    with ExitStack() as stack:
+        builds = []
+        for uri in args.runs:
+            folder = stack.enter_context(locations.local(uri))
+            name = uri.rstrip("/").rsplit("/", 1)[-1] if uri.startswith(locations.SCHEME) else None
+            builds.append(merge.load_build(folder, name))
+        # A row with no id, text or page cannot be matched, so it is not counted as checked.
+        earlier = [r for u in args.exclude for r in question_rows(stack, u) if overlap.keys(r)]
+        try:
+            rows = merge.merge(
+                builds, args.out, per_tool=per_tool, seed=seed, exclude=earlier, split=split, drop_overlap=drop
+            )
+        except (merge.FitMissing, FileExistsError, overlap.NoQuestionRows) as ex:
+            sys.exit(str(ex))
+        except merge.OverlapFound as ex:
+            print(ex, file=sys.stderr)
+            sys.exit(1)
+    print(f"{args.out / merge.QUESTIONS_FILE}: {len(rows)} questions; checked against {len(earlier)} earlier rows")
+
+
+def run_build(args: argparse.Namespace) -> None:
+    """A build or a re-selection."""
+    if not args.v1_data:
+        print("note: no --v1-data, so no V1 dedupe and no style exemplars", file=sys.stderr)
+    if args.reselect:
+        rep = reselect(args.reselect, args.out, args.v1_data)
+        print(json.dumps(rep["totals"], indent=1), flush=True)
+        return
+    require_keys()
+    opts = Options(
+        mode=args.mode,
+        out=args.out,
+        v1_data=args.v1_data,
+        per_feed=args.per_feed,
+        seed=args.seed,
+        concurrency=args.concurrency,
+        categories=args.categories,
+        per_cat=args.per_cat,
+        exclude_runs=args.exclude_runs,
+    )
+    rep = asyncio.run(run(opts))
+    print(json.dumps(rep["totals"], indent=1), f"categories go: {rep['categories_go']}/{len(CATEGORIES)}", flush=True)
+
+
+def main() -> None:
+    """Parse the command line and run it."""
+    load_dotenv(Path.cwd() / ".env")
+    args = command(sys.argv[1:])
+    {"build": run_build, "fit": run_fit, "merge": run_merge}[args.command](args)

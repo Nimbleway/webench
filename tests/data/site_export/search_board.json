@@ -1,0 +1,170 @@
+{
+  "run_hash": "0a1b2c3d",
+  "scorer_version": "0.9.0",
+  "split": "test",
+  "tools": {
+    "search": [
+      {
+        "vendor_config": "parallel.search@high",
+        "vendor_config_hash": "0c71599884a7fac8",
+        "n_asked": 12,
+        "n_answered": 12,
+        "n_vendor_error": 0,
+        "n_our_error": 0,
+        "n_unscored": 0,
+        "dropped": false,
+        "quality": {
+          "mean": 0.8123,
+          "low": 0.76,
+          "high": 0.86
+        },
+        "quality_scored": {
+          "mean": 0.8123,
+          "low": 0.7611,
+          "high": 0.8635
+        },
+        "coverage": {
+          "mean": 0.7,
+          "low": 0.6,
+          "high": 0.8
+        },
+        "success_rate": {
+          "mean": 1.0,
+          "low": 0.8,
+          "high": 1.0
+        },
+        "latency": {
+          "p50_s": 1.234,
+          "p95_s": 2.5
+        },
+        "answer_writer_latency": null,
+        "cost_per_query_usd": 0.009,
+        "answer_writer_cost_per_query_usd": 0.002,
+        "cost_source": "estimated",
+        "measured_cost_share": null,
+        "tier": 1,
+        "tier_both_scored": 1
+      },
+      {
+        "vendor_config": "exa.search@low",
+        "vendor_config_hash": "4b5e35b26d2221a3",
+        "n_asked": 12,
+        "n_answered": 11,
+        "n_vendor_error": 1,
+        "n_our_error": 0,
+        "n_unscored": 1,
+        "dropped": false,
+        "quality": {
+          "mean": 0.64,
+          "low": 0.5,
+          "high": 0.75
+        },
+        "quality_scored": {
+          "mean": 0.7,
+          "low": 0.6,
+          "high": 0.8
+        },
+        "coverage": {
+          "mean": 0.65,
+          "low": 0.5,
+          "high": 0.8
+        },
+        "success_rate": {
+          "mean": 0.9167,
+          "low": 0.8,
+          "high": 1.0
+        },
+        "latency": {
+          "p50_s": 0.4567,
+          "p95_s": 0.98
+        },
+        "answer_writer_latency": null,
+        "cost_per_query_usd": 0.005,
+        "answer_writer_cost_per_query_usd": 0.002,
+        "cost_source": "reported",
+        "measured_cost_share": null,
+        "tier": 2,
+        "tier_both_scored": 2
+      },
+      {
+        "vendor_config": "brave.search@base",
+        "vendor_config_hash": "7ff3813eaa668bbe",
+        "n_asked": 12,
+        "n_answered": 10,
+        "n_vendor_error": 2,
+        "n_our_error": 0,
+        "n_unscored": 10,
+        "dropped": false,
+        "quality": null,
+        "quality_scored": null,
+        "coverage": null,
+        "success_rate": {
+          "mean": 0.8333,
+          "low": 0.7333,
+          "high": 1.0
+        },
+        "latency": {
+          "p50_s": 0.3,
+          "p95_s": 0.6
+        },
+        "answer_writer_latency": null,
+        "cost_per_query_usd": 0.005,
+        "answer_writer_cost_per_query_usd": 0.002,
+        "cost_source": "estimated",
+        "measured_cost_share": null,
+        "tier": null,
+        "tier_both_scored": null
+      },
+      {
+        "vendor_config": "you.search@base",
+        "vendor_config_hash": "1234567890abcdef",
+        "n_asked": 12,
+        "n_answered": 12,
+        "n_vendor_error": 0,
+        "n_our_error": 0,
+        "n_unscored": 0,
+        "dropped": false,
+        "quality": {
+          "mean": 0.9,
+          "low": 0.85,
+          "high": 0.95
+        },
+        "quality_scored": {
+          "mean": 0.9,
+          "low": 0.85,
+          "high": 0.95
+        },
+        "coverage": {
+          "mean": 0.8,
+          "low": 0.7,
+          "high": 0.9
+        },
+        "success_rate": {
+          "mean": 1.0,
+          "low": 0.8,
+          "high": 1.0
+        },
+        "latency": {
+          "p50_s": 0.9,
+          "p95_s": 1.9
+        },
+        "answer_writer_latency": null,
+        "cost_per_query_usd": 0.005,
+        "answer_writer_cost_per_query_usd": 0.002,
+        "cost_source": "estimated",
+        "measured_cost_share": null,
+        "tier": null,
+        "tier_both_scored": null
+      }
+    ]
+  },
+  "comparisons": [],
+  "created_at": "2026-12-01T00:00:00Z",
+  "seed": 0,
+  "n_prompts": {
+    "search": 12
+  },
+  "job_requests": {},
+  "schema_version": 4,
+  "scope": "full_split"
+}

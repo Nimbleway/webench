@@ -1,0 +1,100 @@
+[project]
+name = "web-evals"
+dynamic = ["version"]
+description = "An LLM judge for web agents that checks the answer against the live web before it scores it."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+authors = [{ name = "Nimble" }]
+keywords = ["llm-judge", "evals", "evaluation", "web-agents", "fact-checking", "search", "llm", "agents"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Testing",
+    "Typing :: Typed",
+]
+dependencies = [
+    # Judge models other than Valar and Bedrock (--model). The upper bound keeps a new
+    # release out until a reviewed change raises it (uv.lock pins the tested one, with hashes).
+    "litellm[mcp]>=1.108.0,<1.111",
+    "pydantic>=2.11,<3",
+    "requests>=2.31",
+    # Evidence search for the judge version's providers (Nimble, Exa, Parallel).
+    "webrouter[search]>=0.14.0,<1",
+]
+
+[project.scripts]
+web-evals = "web_evals.cli:main"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.11",
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.6",
+    "types-requests",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/web_evals/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/web_evals"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/web_evals", "tests", "README.md", "CHANGELOG.md"]
+
+[tool.uv]
+managed = true
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# The rules of Nimble's internal apps (E, F, UP, B, SIM, I), plus the complexity gate: C901 and PLR0915. The same in
+# every project of this repo; raising a threshold is a reviewed diff to this table like any other.
+select = ["E", "F", "UP", "B", "SIM", "I", "C901", "PLR0915"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.pylint]
+max-statements = 50
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["src/web_evals"]
+warn_unused_configs = true
+
+[tool.pydantic-mypy]
+init_typed = true
+init_forbid_extra = true
+
+[[tool.mypy.overrides]]
+module = ["boto3.*", "botocore.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Live tests (tests/test_live.py) call real APIs with the shell's keys: deselected unless asked for (make test-live).
+addopts = "--tb=short -m 'not live'"
+markers = ["live: calls real model and evidence APIs with the shell's keys; opt-in with -m live (make test-live)"]
+
+[tool.coverage.run]
+source = ["web_evals"]

@@ -1,0 +1,7 @@
+# Raw run rows (feed events, candidates, questions) can name individuals from social and personal-site feeds:
+# kept out of git until reviewed. The aggregates (report.json, feed_stats.json) can be committed.
+**/events.jsonl
+**/candidates*.jsonl
+**/kept.jsonl
+**/smoke/
+.env

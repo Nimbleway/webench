@@ -1,0 +1,128 @@
+"""What the verifier's report may claim: its verdicts checked against the URLs the answer gives, the pages the
+blocklist withholds and the pages the verifier's own web calls saw."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from web_evals.clients.evidence.blocklist import is_blocked
+from web_evals.scoring.evidence.evidence_report import ReportCitation, ReportHallucination, ReportVerification
+
+# A URL in a text: up to whitespace, a quote or a closing bracket other than ``)``, which a URL may hold
+# (``/wiki/Python_(programming_language)``); ``_trimmed`` drops what follows it in prose.
+_URL = re.compile(r"(?:https?://|www\.)[^\s<>\"'`\]}]+")
+_TRAILING = ".,;:!?"
+
+
+def _trimmed(url: str) -> str:
+    """``url`` without trailing punctuation or a ``)`` it doesn't open (``(see https://a.example/x).``)."""
+    while True:
+        url = url.rstrip(_TRAILING)
+        if url.endswith(")") and url.count(")") > url.count("("):
+            url = url[:-1]
+            continue
+        return url
+
+
+def url_key(url: str) -> str:
+    """``url`` normalised for comparison: no scheme, ``www.``, fragment or trailing slash; the host lowercase, the rest
+    as written (paths and ids are case-sensitive on many hosts)."""
+    u = str(url or "").strip().split("#")[0]
+    for prefix in ("https://", "http://"):
+        if u[: len(prefix)].lower() == prefix:
+            u = u[len(prefix) :]
+            break
+    host, sep, rest = u.partition("/")
+    host, qsep, query = host.partition("?")
+    u = host.lower() + qsep + query + sep + rest
+    return u.removeprefix("www.").rstrip("/")
+
+
+def urls_in(text: str) -> set[str]:
+    """The normalised URLs (``url_key``) in ``text`` (an answer, a search result, a page), JSON-escaped slashes
+    included."""
+    return {url_key(_trimmed(m.group())) for m in _URL.finditer(text.replace("\\/", "/"))}
+
+
+def checked_verification(
+    verification: ReportVerification,
+    *,
+    answer: str,
+    seen: set[str],
+    opened: set[str],
+    web_calls: bool,
+    answer_cited_only: bool,
+) -> ReportVerification:
+    """The verifier's report with every rule here applied, in order: what rests on a blocked page taken out
+    (``withhold_blocked``), verdicts on pages its web calls never ``seen`` or ``opened``, or every verdict when it made
+    no ``web_calls`` at all, made unclear (``flag_unseen_evidence``), then, when the version counts only the answer's
+    own citations (``answer_cited_only``), checks of other URLs moved aside (``split_citation_checks``)."""
+    checked = flag_unseen_evidence(withhold_blocked(verification), seen, opened, web_calls=web_calls)
+    return split_citation_checks(checked, answer) if answer_cited_only else checked
+
+
+def split_citation_checks(verification: ReportVerification, answer: str) -> ReportVerification:
+    """Keep as citation checks only URLs the answer itself gives; move the rest to
+    ``independent_checks``. A verifier that looks up a source the answer names but never links
+    must not make that page count as the answer's citation (answers with every URL
+    removed still scored 9-10 on sources_cited)."""
+    given = urls_in(answer)
+    kept: list[ReportCitation] = []
+    moved: list[ReportCitation] = []
+    for check in verification.citation_checks:
+        key = url_key(check.url)
+        (kept if key and key in given else moved).append(check)
+    update: dict[str, Any] = {"citation_checks": kept}
+    if moved:
+        update["independent_checks"] = moved
+    return verification.model_copy(update=update)
+
+
+def withhold_blocked(verification: ReportVerification) -> ReportVerification:
+    """Take out of the verdicts what rests on a page the blocklist keeps the verifier from reading.
+
+    A citation check of a blocked URL moves to ``blocked_citations``: it is neither support nor a failure, so the
+    citation counts as one the verifier did not check, as if past its budget of cited URLs. A hallucination whose
+    evidence URL, or a URL in its text, is blocked moves to ``blocked_hallucinations``: a page the verifier could not
+    read can't show the answer made something up. (Claims judged on a blocked URL turn unverifiable in
+    ``flag_unseen_evidence``: the verifier never saw it.)"""
+
+    def rests_on_blocked(item: ReportHallucination) -> bool:
+        urls = {item.evidence_url or "", *urls_in(item.what)}
+        return any(is_blocked(u) for u in urls if u)
+
+    checks = verification.citation_checks
+    hallucinations = verification.hallucinations
+    update: dict[str, Any] = {}
+    if blocked_citations := [c for c in checks if is_blocked(c.url)]:
+        update["citation_checks"] = [c for c in checks if not is_blocked(c.url)]
+        update["blocked_citations"] = blocked_citations
+    if blocked_hallucinations := [h for h in hallucinations if rests_on_blocked(h)]:
+        update["hallucinations"] = [h for h in hallucinations if not rests_on_blocked(h)]
+        update["blocked_hallucinations"] = blocked_hallucinations
+    return verification.model_copy(update=update)
+
+
+def flag_unseen_evidence(
+    verification: ReportVerification, seen: set[str], opened: set[str], *, web_calls: bool
+) -> ReportVerification:
+    """Verdicts the verifier's own web calls can't back are not evidence. A claim judged supported or contradicted on
+    an ``evidence_url`` it never searched up or opened becomes ``unverifiable`` (``verifier_verdict`` keeps what it
+    said); a citation check of a page it never opened becomes unclear (``supports: None``). With no ``web_calls`` at
+    all, every such claim becomes ``unverifiable``, with an evidence URL or without: nothing was looked up."""
+    claims = []
+    for claim in verification.claims:
+        url = claim.evidence_url
+        unseen = not web_calls or bool(url and url_key(url) not in seen)
+        if claim.verdict in ("supported", "contradicted") and unseen:
+            claim = claim.model_copy(
+                update={"verdict": "unverifiable", "verifier_verdict": claim.verdict, "evidence_url_unseen": True}
+            )
+        claims.append(claim)
+    checks = []
+    for check in verification.citation_checks:
+        if check.supports is not None and url_key(check.url) not in opened:
+            check = check.model_copy(update={"supports": None, "verifier_supports": check.supports, "unopened": True})
+        checks.append(check)
+    return verification.model_copy(update={"claims": claims, "citation_checks": checks})

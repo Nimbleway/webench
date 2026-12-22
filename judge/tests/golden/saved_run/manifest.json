@@ -1,0 +1,26 @@
+{
+  "call_settings": {
+    "api_base": null,
+    "routing": {},
+    "thinking": {},
+    "window": "standard"
+  },
+  "command": null,
+  "effort": null,
+  "evidence": "version",
+  "input": "answers.jsonl",
+  "input_sha256": "9cdbef874f2ea9e81340a4c2aefc9f2fa1feef831d6695d9418423055eafd143",
+  "judge_version": "web-evals-v1.0",
+  "like": null,
+  "models": {
+    "judge": "valar:zai-org/GLM-5.3",
+    "verifier": "valar:zai-org/GLM-5.3"
+  },
+  "repeats": 1,
+  "reuse_evidence": null,
+  "started_at": "2026-11-24T10:27:28Z",
+  "thinking_budget": null,
+  "thinking_control": null,
+  "version_sha256": "701379ade5f4ecfb3cd9107b4004c3460799e84293d207f8d125b429477a07f6",
+  "web_evals": "1.0.0"
+}

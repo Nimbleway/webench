@@ -1,0 +1,7 @@
+{"features": [
+  {"properties": {"@id": "https://api.weather.gov/alerts/urn:oid:example.1", "event": "Blizzard Warning", "severity": "Extreme",
+   "areaDesc": "Example County", "headline": "Blizzard Warning issued November 23", "description": "Heavy snow.",
+   "instruction": "Stay home.", "sent": "2026-11-23T05:00:00-05:00"}},
+  {"properties": {"@id": "https://api.weather.gov/alerts/urn:oid:example.2", "event": "Frost Advisory", "severity": "Minor",
+   "areaDesc": "Other County", "headline": "Frost", "sent": "2026-11-23T05:00:00-05:00"}}
+]}

@@ -1,0 +1,251 @@
+{
+  "schema_version": 3,
+  "frozen_at": "2026-11-01T00:00:00+00:00",
+  "dataset": "Example questions for the site export test.",
+  "judge": "example-judge (test)",
+  "effort": "Example effort note.",
+  "webrouter": "Example WebRouter note.",
+  "metrics": {
+    "quality": {
+      "label": "Quality",
+      "unit": "0-1",
+      "higher_is_better": true,
+      "description": "Example."
+    }
+  },
+  "tools": [
+    {
+      "id": "search",
+      "label": "Search",
+      "n": 12,
+      "requests_left_out": 0,
+      "providers": [
+        {
+          "name": "exa.low",
+          "label": "Exa · type=lite",
+          "provider": "exa",
+          "effort": "low",
+          "endpoint": null,
+          "is_webrouter": false,
+          "n_requests": 10,
+          "n_scored": 10,
+          "n_judged": 10,
+          "quality": {
+            "mean": 0.5,
+            "ci95": [0.4, 0.6]
+          },
+          "coverage": {
+            "mean": 0.5,
+            "ci95": [0.4, 0.6]
+          },
+          "success_rate": {
+            "mean": 1.0,
+            "ci95": [0.7, 1.0]
+          },
+          "latency": {
+            "p50_s": 1.0,
+            "p95_s": 2.0
+          },
+          "cost": {
+            "per_request_usd": 0.001,
+            "per_1k_usd": 1.0
+          },
+          "cost_source": "list price",
+          "tier": 1,
+          "params": "type=lite"
+        },
+        {
+          "name": "brave.base",
+          "label": "Brave",
+          "provider": "brave",
+          "effort": null,
+          "endpoint": null,
+          "is_webrouter": false,
+          "n_requests": 10,
+          "n_scored": 10,
+          "n_judged": 10,
+          "quality": {
+            "mean": 0.5,
+            "ci95": [0.4, 0.6]
+          },
+          "coverage": {
+            "mean": 0.5,
+            "ci95": [0.4, 0.6]
+          },
+          "success_rate": {
+            "mean": 1.0,
+            "ci95": [0.7, 1.0]
+          },
+          "latency": {
+            "p50_s": 1.0,
+            "p95_s": 2.0
+          },
+          "cost": {
+            "per_request_usd": 0.001,
+            "per_1k_usd": 1.0
+          },
+          "cost_source": "list price",
+          "tier": 1
+        }
+      ]
+    },
+    {
+      "id": "research",
+      "label": "Research",
+      "n": 10,
+      "requests_left_out": 0,
+      "providers": [
+        {
+          "name": "parallel.low",
+          "label": "Parallel · processor=lite",
+          "provider": "parallel",
+          "effort": "low",
+          "endpoint": null,
+          "is_webrouter": false,
+          "n_requests": 10,
+          "n_scored": 10,
+          "n_judged": 10,
+          "quality": {
+            "mean": 0.5,
+            "ci95": [0.4, 0.6]
+          },
+          "coverage": {
+            "mean": 0.5,
+            "ci95": [0.4, 0.6]
+          },
+          "success_rate": {
+            "mean": 1.0,
+            "ci95": [0.7, 1.0]
+          },
+          "latency": {
+            "p50_s": 1.0,
+            "p95_s": 2.0
+          },
+          "cost": {
+            "per_request_usd": 0.001,
+            "per_1k_usd": 1.0
+          },
+          "cost_source": "list price",
+          "tier": 1,
+          "params": "processor=lite"
+        },
+        {
+          "name": "exa.low · agent",
+          "label": "Exa Agent · low",
+          "provider": "exa",
+          "effort": "low",
+          "endpoint": "/agent/runs",
+          "is_webrouter": false,
+          "n_requests": 10,
+          "n_scored": 10,
+          "n_judged": 10,
+          "quality": {
+            "mean": 0.5,
+            "ci95": [0.4, 0.6]
+          },
+          "coverage": {
+            "mean": 0.5,
+            "ci95": [0.4, 0.6]
+          },
+          "success_rate": {
+            "mean": 1.0,
+            "ci95": [0.7, 1.0]
+          },
+          "latency": {
+            "p50_s": 1.0,
+            "p95_s": 2.0
+          },
+          "cost": {
+            "per_request_usd": 0.001,
+            "per_1k_usd": 1.0
+          },
+          "cost_source": "list price",
+          "tier": 2,
+          "params": "effort=low"
+        }
+      ]
+    },
+    {
+      "id": "extract",
+      "label": "Extract",
+      "n": 10,
+      "requests_left_out": 1,
+      "providers": [
+        {
+          "name": "jina.base",
+          "label": "Jina",
+          "provider": "jina",
+          "effort": null,
+          "endpoint": null,
+          "is_webrouter": false,
+          "n_requests": 10,
+          "n_scored": 10,
+          "n_judged": 10,
+          "quality": {
+            "mean": 0.5,
+            "ci95": [0.4, 0.6]
+          },
+          "coverage": {
+            "mean": 0.5,
+            "ci95": [0.4, 0.6]
+          },
+          "success_rate": {
+            "mean": 1.0,
+            "ci95": [0.7, 1.0]
+          },
+          "latency": {
+            "p50_s": 1.0,
+            "p95_s": 2.0
+          },
+          "cost": {
+            "per_request_usd": 0.001,
+            "per_1k_usd": 1.0
+          },
+          "cost_source": "list price",
+          "tier": 1
+        }
+      ]
+    },
+    {
+      "id": "browse",
+      "label": "Browse",
+      "n": 10,
+      "requests_left_out": 0,
+      "providers": [
+        {
+          "name": "skyvern.v1",
+          "label": "Skyvern (v1)",
+          "provider": "skyvern",
+          "effort": null,
+          "endpoint": null,
+          "is_webrouter": false,
+          "n_requests": 10,
+          "n_scored": 10,
+          "n_judged": 10,
+          "quality": {
+            "mean": 0.5,
+            "ci95": [0.4, 0.6]
+          },
+          "coverage": {
+            "mean": 0.5,
+            "ci95": [0.4, 0.6]
+          },
+          "success_rate": {
+            "mean": 1.0,
+            "ci95": [0.7, 1.0]
+          },
+          "latency": {
+            "p50_s": 1.0,
+            "p95_s": 2.0
+          },
+          "cost": {
+            "per_request_usd": 0.001,
+            "per_1k_usd": 1.0
+          },
+          "cost_source": "estimated",
+          "tier": 1
+        }
+      ]
+    }
+  ]
+}

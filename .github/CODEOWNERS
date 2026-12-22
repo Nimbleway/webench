@@ -1,0 +1,33 @@
+# Every tracked path needs an owner; there is no catch-all `*`.
+# README.md, LICENSE and .gitignore are owned too, so a change to them needs approval.
+/src/            @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/tests/          @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/pyproject.toml  @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/uv.lock         @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/judge/          @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/scripts/        @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/question_generation/ @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/webrouter_data_driven/ @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/data_sets/      @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/docs/           @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/.github/        @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/.python-version @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/AGENTS.md       @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/CLAUDE.md       @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/.agents/        @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/.claude/        @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/vendor_configs.toml @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/release.toml    @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/agent_configs.toml @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/harness_configs.toml @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/harness_rules.toml @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/.gitleaksignore @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/.pre-commit-config.yaml @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/README.md       @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/LICENSE         @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/.gitignore      @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/.gitattributes @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/.env.example @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/CODE_OF_CONDUCT.md @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/SECURITY.md     @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble
+/CONTRIBUTING.md @ella-sheer @yuvalbrt @michael-levinger @koreng-nimble @eytans-nimble

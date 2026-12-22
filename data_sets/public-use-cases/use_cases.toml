@@ -1,0 +1,6 @@
+name = "public-use-cases"
+description = "Nimble's bottom-up use-case benchmark (Finance and GTM), from Public-benchmarks at 7181eed"
+source = "use_cases.questions.jsonl"
+sha256 = "8f3ad4ff3cc1729742d2767fd2a6c4284f2fdbec471a2fb727c51db689f8e2d0"
+tools = ["research"]
+license = "Apache-2.0"

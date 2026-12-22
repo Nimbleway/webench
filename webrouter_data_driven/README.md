@@ -1,0 +1,66 @@
+# webrouter-data-driven
+
+The data-driven router for [webrouter](https://github.com/Nimbleway/webrouter), as a router plugin. It picks the
+method (search, extract, answer, research, browse) and orders the backends for a request from tables measured on
+this repository's benchmark runs. The router is pure standard-library Python: installing it pulls in nothing else,
+and it never imports webrouter.
+
+```bash
+pip install webrouter webrouter-data-driven
+```
+
+```python
+from web_router import WebRouter
+
+with WebRouter(router="data-driven", router_config={"prefer": "cheap"}) as router:
+    print(router.plan("compare EV battery chemistries in depth"))
+```
+
+webrouter finds the router through the `webrouter.routers` entry point `data-driven` and builds it as
+`DataDrivenRouter(**router_config)`. The config takes `prefer` (`"cheap"`, `"fast"`, `"accurate"` or none) and
+`browse` (whether a request that needs a browser goes to `browse`).
+
+## What it answers
+
+The plugin speaks webrouter's router wire format (schema 1):
+
+- `route(request: dict) -> dict` takes the request webrouter sends (prompt, candidates, URLs, budget, pinned
+  method, preference) and returns the decision: the methods to run, the backends to try in order, and why.
+- `describe() -> dict` names the release version, the backend modes it wants to be shown (`extra_modes`) and the
+  measured cost of each method, backend and mode (`measured_costs`), which webrouter prices with under a budget.
+  It routes every method (`route_tools=[]`) and does not take over mode choice (`route_modes=false`).
+
+A decision takes well under a millisecond, inside the contract's default timeout, so it declares no `timeout_s`.
+
+## Versions
+
+The package version is the version of the data release it ships (`src/webrouter_data_driven/data/manifest.json`),
+and a test keeps the two equal. A new release is cut in three steps:
+
+1. Import the delivery: `make release SOURCE=<delivered folder> VERSION=0.3.0 [LOOKUP=<lookup table>] [METHODS=<method table>]`.
+   It checks every table, replays the golden prompts against the new model and writes the release files, the
+   golden file and the new package version only when all of them agree.
+2. Add a `CHANGELOG.md` section for the version, open a pull request and merge it.
+3. Tag the merge commit `ddrm-v0.3.0` and push the tag. The release workflow
+   (`.github/workflows/ddrm-release.yml`) checks the package and publishes it to PyPI. webrouter then moves
+   its `webrouter-data-driven==` pin to the new version in a pull request of its own.
+
+## Development
+
+```bash
+make sync     # the package, plus webrouter at its plugin-contract commit on main, for the tests
+make check    # ruff, mypy (strict) and the tests
+make build    # sdist and wheel into dist/
+```
+
+The tests run offline. Besides the router's own tests, they run webrouter's plugin contract kit
+(`check_router_plugin`) and an equivalence check: over every golden prompt and four configs, the plugin's decisions,
+measured costs and extra modes must equal those of the data-driven router built into webrouter. webrouter is a
+development dependency only, pinned in `pyproject.toml`.
+
+| Path | What it is |
+|---|---|
+| `src/webrouter_data_driven/` | The router: `router.py` (the plugin), `wire.py` (the wire format), the tables and models |
+| `src/webrouter_data_driven/data/` | The data release: manifest, tool, method, provider and stage-two tables |
+| `scripts/` | Offline tools: `import_release.py` (`make release`) and its checks |
+| `tests/` | The router's tests, the contract kit, the equivalence check and the golden prompts (`tests/data/`) |

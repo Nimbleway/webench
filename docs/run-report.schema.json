@@ -1,0 +1,251 @@
+{
+  "$defs": {
+    "Benchmark": {
+      "additionalProperties": false,
+      "description": "The benchmark whose boards the provider table was built from, kept in the run folder.",
+      "properties": {
+        "result": {
+          "title": "Result",
+          "type": "string"
+        },
+        "cost": {
+          "title": "Cost",
+          "type": "string"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Location"
+        }
+      },
+      "required": [
+        "result",
+        "cost",
+        "location"
+      ],
+      "title": "Benchmark",
+      "type": "object"
+    },
+    "Gate": {
+      "additionalProperties": false,
+      "description": "How the run ended.",
+      "properties": {
+        "result": {
+          "enum": [
+            "passed",
+            "gate_failed",
+            "incomplete",
+            "unchanged"
+          ],
+          "title": "Result",
+          "type": "string"
+        },
+        "failures": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Failures",
+          "type": "array"
+        },
+        "stopped": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Stopped"
+        },
+        "unchanged_against": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unchanged Against"
+        }
+      },
+      "required": [
+        "result",
+        "failures",
+        "stopped",
+        "unchanged_against"
+      ],
+      "title": "Gate",
+      "type": "object"
+    },
+    "StepCost": {
+      "additionalProperties": false,
+      "description": "What a step may spend and what it did, in USD. Building and scoring the candidate call no paid service. For a\nvalidation stage, the estimate is its answers' budget bound plus judging them, and the actual is what its own\nquestions cost, answers and judging, over every attempt. The benchmark's steps are its answers (vendor and answer\nwriter) and its judging, each estimated before its first call and spent over every attempt; a cost no vendor\nreported is counted in ``cost.json``, not here.",
+      "properties": {
+        "step": {
+          "enum": [
+            "benchmark",
+            "benchmark_judge",
+            "build",
+            "router_eval",
+            "pilot",
+            "half",
+            "full"
+          ],
+          "title": "Step",
+          "type": "string"
+        },
+        "estimate_usd": {
+          "title": "Estimate Usd",
+          "type": "number"
+        },
+        "actual_usd": {
+          "title": "Actual Usd",
+          "type": "number"
+        }
+      },
+      "required": [
+        "step",
+        "estimate_usd",
+        "actual_usd"
+      ],
+      "title": "StepCost",
+      "type": "object"
+    },
+    "ValidationStage": {
+      "additionalProperties": false,
+      "description": "One validation stage of the run: the base, the candidate and the agent alone, each asked the stage's\nquestions.",
+      "properties": {
+        "stage": {
+          "enum": [
+            "pilot",
+            "half",
+            "full"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "arms": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Arms",
+          "type": "array"
+        },
+        "report": {
+          "title": "Report",
+          "type": "string"
+        },
+        "gate": {
+          "title": "Gate",
+          "type": "string"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Outcome"
+        }
+      },
+      "required": [
+        "stage",
+        "arms",
+        "report",
+        "gate"
+      ],
+      "title": "ValidationStage",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``run_report.json``.",
+  "properties": {
+    "schema_version": {
+      "const": 2,
+      "default": 2,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "baseline": {
+      "title": "Baseline",
+      "type": "string"
+    },
+    "inputs": {
+      "title": "Inputs",
+      "type": "string"
+    },
+    "result": {
+      "title": "Result",
+      "type": "string"
+    },
+    "candidate": {
+      "title": "Candidate",
+      "type": "string"
+    },
+    "router_eval": {
+      "title": "Router Eval",
+      "type": "string"
+    },
+    "boards": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Boards",
+      "type": "array"
+    },
+    "benchmark": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Benchmark"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "validation": {
+      "items": {
+        "$ref": "#/$defs/ValidationStage"
+      },
+      "title": "Validation",
+      "type": "array"
+    },
+    "gate": {
+      "$ref": "#/$defs/Gate"
+    },
+    "cost": {
+      "items": {
+        "$ref": "#/$defs/StepCost"
+      },
+      "title": "Cost",
+      "type": "array"
+    }
+  },
+  "required": [
+    "baseline",
+    "inputs",
+    "result",
+    "candidate",
+    "router_eval",
+    "boards",
+    "benchmark",
+    "validation",
+    "gate",
+    "cost"
+  ],
+  "title": "RunReport",
+  "type": "object"
+}

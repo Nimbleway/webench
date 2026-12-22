@@ -1,0 +1,75 @@
+[project]
+name = "webrouter-data-driven"
+version = "0.2.0"  # the data release's version too: make release sets it, tests/test_plugin.py checks it
+description = "web-router's data-driven router as a router plugin: web methods and backends ranked from measured tables, with no model call"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+# The lowest Python web-router supports, so web-router can depend on this package
+requires-python = ">=3.11"
+dependencies = []  # web-router loads it, so it must not import web-router; it needs nothing beyond the stdlib
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Source = "https://github.com/Nimbleway/webench/tree/main/webrouter_data_driven"
+
+[project.entry-points."webrouter.routers"]
+data-driven = "webrouter_data_driven.router:DataDrivenRouter"
+
+[dependency-groups]
+# web-router is a test and release-tooling dependency only: the conformance kit, the equivalence test against the
+# built-in router, and naming the vendor mode a measured search row ran in (scripts/modes.py). The runtime never
+# imports it. Pinned to the commit that adds router plugins until a web-router release ships them.
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "build>=1.2",
+    "webrouter @ git+https://github.com/Nimbleway/webrouter@d6ac745beae14ea65be9c339c786183336dadd4a",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/webrouter_data_driven"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/webrouter_data_driven", "scripts", "tests", "Makefile", "README.md", "CHANGELOG.md", "LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q -rxX"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["*.md"]
+
+[tool.ruff.format]
+skip-magic-trailing-comma = true
+
+[tool.ruff.lint]
+# The same rules as every project in this repo (E, F, UP, B, SIM, I), plus the complexity gate.
+select = ["E", "F", "UP", "B", "SIM", "I", "C901", "PLR0915"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.pylint]
+max-statements = 50
+
+[tool.ruff.lint.isort]
+split-on-trailing-comma = false
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+files = ["src", "scripts"]

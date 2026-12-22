@@ -1,0 +1,6 @@
+{"message": {"items": [
+  {"title": ["A study of example widgets"], "URL": "https://doi.org/10.0000/example.1", "created": {"date-parts": [[2026, 11, 21]]},
+   "container-title": ["Journal of Examples"], "publisher": "Example Press"},
+  {"title": [], "URL": "https://doi.org/10.0000/example.2", "created": {"date-parts": [[2026, 11, 21]]}},
+  {"title": ["No link"], "created": {"date-parts": [[2026, 11, 21]]}}
+]}}

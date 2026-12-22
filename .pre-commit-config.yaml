@@ -1,0 +1,52 @@
+# Git hooks for the whole repo. Install once per clone: `uvx pre-commit@4.7.0 install`. CI runs them too
+# (`pre-commit` job).
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: cef0300fd0fc4d2a87a85fa2093c6b283ea36f4b # frozen: v5.0.0
+    hooks:
+      # The two hooks that rewrite files skip what must stay byte for byte: lockfiles, datasets, and the prompt and
+      # judge files whose exact bytes feed hashes and scores (answer_writer.v1.txt has no final newline, and its
+      # bytes are its prompt_sha256). Every other hook still checks them.
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+        exclude: &byte_for_byte |
+          (?x)^(
+            .*uv\.lock|
+            data_sets/.*|
+            src/webench/statics/.*|
+            judge/src/web_evals/scoring/versions/.*|
+            judge/src/web_evals/scoring/version_prompts\.py
+          )$
+      - id: end-of-file-fixer
+        exclude: *byte_for_byte
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: check-ast
+      - id: check-merge-conflict
+      - id: debug-statements
+      - id: detect-private-key
+      - id: check-added-large-files
+        # Every file, not only newly added ones, so CI's --all-files run checks the tree. 4 MB rather than the default
+        # 500 KB: the lockfiles and the largest question file (data_sets/webrouter-v1/train.jsonl, 2.8 MB) are bigger.
+        args: [--enforce-all, --maxkb=4096]
+      - id: no-commit-to-branch
+        args: [--branch, main]
+
+  # Secrets in the staged change. Same version as the secrets job's GITLEAKS_VERSION in ci.yml; bump both together.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # frozen: v8.30.1
+    hooks:
+      - id: gitleaks
+        always_run: true # it reads the staged change itself, so it must run even when every file is excluded above
+
+  # Each project's own ruff, from its uv.lock, the same one scripts/check.sh and CI run.
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff (per project)
+        entry: scripts/pre_commit_ruff.sh
+        language: system
+        types: [python]
+        require_serial: true # the script groups files by project itself; parallel batches would each sync every env
