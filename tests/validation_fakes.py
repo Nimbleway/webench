@@ -27,7 +27,14 @@ from webench.models import AgentConfig, Response, Step
 from webench.router.candidate import Artifact, Candidate
 from webench.scoring.web_evals import WebEvalsScorer
 from webench.store import RunFolder, append_jsonl, atomic_write
-from webench.validation.candidate_build import DATA_DIR, TABLES_DATA_DIR, Baseline, BuildPorts, Package
+from webench.validation.candidate_build import (
+    DATA_DIR,
+    TABLES_DATA_DIR,
+    WEBROUTER_PACKAGE,
+    Baseline,
+    BuildPorts,
+    Package,
+)
 from webench.validation.manifest import ValidationManifest, read_validation
 from webench.validation.replay import Build, Pick, price_table
 from webench.validation.run import ValidationTally
@@ -193,7 +200,12 @@ class FakeBaseline:
     release ``release``. ``fetched`` lists each version asked for."""
 
     def __init__(
-        self, *, latest: str = "0.18.0", release: str = "0.1.3", names: tuple[str, ...] = (), package: str = "webrouter"
+        self,
+        *,
+        latest: str = "0.18.0",
+        release: str = "0.1.3",
+        names: tuple[str, ...] = (),
+        package: Package = WEBROUTER_PACKAGE,
     ) -> None:
         self.newest, self.release, self.package = latest, release, package
         self.names = names or ("tool_table.json", "provider_table.json")
@@ -205,7 +217,9 @@ class FakeBaseline:
     def fetch(self, version: str, cache: Path) -> Baseline:
         self.fetched.append(version)
         tree = cache / version / "src" / f"{self.package}-{version}"
-        baseline = Baseline(version=version, sdist_sha256="ab" * 32, tree=tree, package=self.package)
+        baseline = Baseline(
+            version=version, sdist_sha256="ab" * 32, tree=tree, package=self.package, sdist_version=version
+        )
         data = baseline.data
         data.mkdir(parents=True, exist_ok=True)
         (tree / "pyproject.toml").write_text(f"[project]\nname = '{self.package}'\n")
@@ -262,9 +276,13 @@ class FakePyPI:
             return json.dumps({"info": {"version": self.newest}}).encode()
         for (package, version), body in self.sdists.items():
             if url.endswith(f"/{package}/{version}/json"):
-                file = {"packagetype": "sdist", "filename": f"{package}-{version}.tar.gz", "url": f"files/{package}"}
+                file = {
+                    "packagetype": "sdist",
+                    "filename": f"{package}-{version}.tar.gz",
+                    "url": f"files/{package}/{version}",
+                }
                 return json.dumps({"urls": [{**file, "digests": {"sha256": self.sha256(package, version)}}]}).encode()
-            if url == f"files/{package}":
+            if url == f"files/{package}/{version}":
                 return body
         raise BaselineUnavailable(f"{url}: PyPI answered 404")
 

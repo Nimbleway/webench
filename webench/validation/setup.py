@@ -30,9 +30,9 @@ from webench.validation.thresholds import Thresholds
 AGENT_SETTINGS_FILE = "agent_configs.toml"
 DATA_SETS = "data_sets"
 RUNS = Path("runs") / "validation"  # under runs/, which is gitignored
-RELEASED = "webrouter[all]=={version}"  # the base side's requirement
 BASELINES = "webrouter"  # the baselines' folder under the cache
 COMMIT_CHARS = 12  # of the candidate's commit in its agent config
+RELEASED = "webrouter[all]=={version}"  # the base side's requirement
 _VERSION = re.compile(r"^[0-9][0-9A-Za-z.+!-]*$")
 
 

@@ -24,9 +24,8 @@ from typing import Any
 from webench.errors import BaselineUnavailable
 from webench.hashing import sha256_hex
 from webench.models import Record
-from webench.validation.candidate_build import DATA_DIR, MANIFEST, TABLES_DATA_DIR, TABLES_PACKAGE, Baseline
+from webench.validation.candidate_build import DATA_DIR, MANIFEST, TABLES_PACKAGE, WEBROUTER_PACKAGE, Baseline
 
-PACKAGE = "webrouter"
 _PIN = re.compile(
     r"\s*webrouter[-_.]data[-_.]driven(?![-_.A-Za-z0-9])\s*(\[[^\]]*\])?\s*(?P<spec>[^;]*)(;.*)?", re.IGNORECASE
 )
@@ -61,13 +60,15 @@ def tables_pin(tree: Path, version: str) -> str | None:
         with (tree / "PKG-INFO").open("rb") as metadata:
             requirements = BytesHeaderParser().parse(metadata).get_all("Requires-Dist") or []
     except OSError as error:
-        raise BaselineUnavailable(f"{PACKAGE} {version}'s sdist has no readable PKG-INFO") from error
+        raise BaselineUnavailable(f"{WEBROUTER_PACKAGE} {version}'s sdist has no readable PKG-INFO") from error
     for requirement in requirements:
         if (match := _PIN.fullmatch(str(requirement))) is None:
             continue
         spec = match["spec"].strip()
         if not spec.startswith("==") or not _VERSION.fullmatch(pinned := spec[2:].strip()):
-            raise BaselineUnavailable(f"{PACKAGE} {version} doesn't pin {TABLES_PACKAGE} to one version: {spec!r}")
+            raise BaselineUnavailable(
+                f"{WEBROUTER_PACKAGE} {version} doesn't pin {TABLES_PACKAGE} to one version: {spec!r}"
+            )
         return pinned
     return None
 
@@ -75,7 +76,9 @@ def tables_pin(tree: Path, version: str) -> str | None:
 class PyPI:
     """``candidate_build.BaselineSource`` over PyPI's JSON API; ``get`` fetches a URL's bytes."""
 
-    def __init__(self, index: str = INDEX, package: str = PACKAGE, get: Callable[[str], bytes] = _get) -> None:
+    def __init__(
+        self, index: str = INDEX, package: str = WEBROUTER_PACKAGE, get: Callable[[str], bytes] = _get
+    ) -> None:
         self.index = index
         self.package = package
         self.get = get
@@ -131,15 +134,19 @@ class PyPI:
     def fetch(self, version: str, cache: Path) -> Baseline:
         own = self._source(self.package, version, cache / version)
         if (own.tree / DATA_DIR / MANIFEST).is_file():
-            return Baseline(version=version, sdist_sha256=own.sha256, tree=own.tree)
+            return Baseline(
+                version=version,
+                sdist_sha256=own.sha256,
+                tree=own.tree,
+                package=WEBROUTER_PACKAGE,
+                sdist_version=version,
+            )
         if (pinned := tables_pin(own.tree, version)) is None:
             raise BaselineUnavailable(
                 f"{self.package} {version} ships no {(DATA_DIR / MANIFEST).as_posix()} and pins no {TABLES_PACKAGE}: "
                 "no data-driven tables to build from"
             )
         tables = self._source(TABLES_PACKAGE, pinned, cache / TABLES_PACKAGE / pinned)
-        if not (tables.tree / TABLES_DATA_DIR).is_dir():
-            raise BaselineUnavailable(f"{TABLES_PACKAGE} {pinned}'s sdist has no {TABLES_DATA_DIR.as_posix()}")
         return Baseline(
             version=version, sdist_sha256=tables.sha256, tree=tables.tree, package=TABLES_PACKAGE, sdist_version=pinned
         )

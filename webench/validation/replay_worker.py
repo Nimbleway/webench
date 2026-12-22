@@ -80,10 +80,12 @@ def package_sha256(package: Path) -> str:
     return digest.hexdigest()
 
 
-def build_sha256(packages: list[Path]) -> str:
-    """``package_sha256`` of a build of one package; over each package's, in order, for more."""
-    digests = [package_sha256(package) for package in packages]
-    return digests[0] if len(digests) == 1 else hashlib.sha256("".join(digests).encode()).hexdigest()
+def build_sha256(package: Path, plugin: Path | None) -> str:
+    """``package_sha256`` of ``web_router``'s package alone; with the ``webrouter_data_driven`` package ``plugin``
+    that holds its tables, a sha256 over both digests."""
+    if plugin is None:
+        return package_sha256(package)
+    return hashlib.sha256((package_sha256(package) + package_sha256(plugin)).encode()).hexdigest()
 
 
 def tables_package(web_router_package: Path) -> Path | None:
@@ -178,7 +180,7 @@ def main() -> None:
     assume_configured(set(providers), constants)
     hello = {
         "version": web_router.__version__,
-        "sha256": build_sha256([package] if plugin is None else [package, plugin]),
+        "sha256": build_sha256(package, plugin),
         "method_table": method_rows,
         "provider_table": provider_table,
         "providers": providers,

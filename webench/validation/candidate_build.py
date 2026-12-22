@@ -45,11 +45,11 @@ from webench.storage.folder import fetch_folder
 from webench.storage.objects import ObjectStore
 
 DATA_DIR = Path("src", "web_router", "data", "data_driven")  # where a WebRouter source up to 0.19 keeps its release
-Package = Literal["webrouter", "webrouter-data-driven"]  # a package whose sdist a baseline can be
+Package = Literal["webrouter", "webrouter-data-driven"]
 WEBROUTER_PACKAGE: Final[Package] = "webrouter"
 TABLES_PACKAGE: Final[Package] = "webrouter-data-driven"  # the package that ships a later release's tables
-TABLES_DATA_DIR = Path("src", "webrouter_data_driven", "data")  # where its source keeps them
-DATA_DIRS = MappingProxyType({WEBROUTER_PACKAGE: DATA_DIR, TABLES_PACKAGE: TABLES_DATA_DIR})  # by the package a tree is
+TABLES_DATA_DIR = Path("src", "webrouter_data_driven", "data")
+DATA_DIRS = MappingProxyType({WEBROUTER_PACKAGE: DATA_DIR, TABLES_PACKAGE: TABLES_DATA_DIR})
 MANIFEST = "manifest.json"
 BUILD_FILE = "build.json"
 CANDIDATE_ID_CHARS = 12
@@ -62,10 +62,10 @@ class Baseline(Record):
     (``src/web_router``) or ``webrouter-data-driven``'s (``src/webrouter_data_driven``)."""
 
     version: str  # the WebRouter release
-    sdist_sha256: str  # of the sdist ``tree`` was unpacked from
+    sdist_sha256: str
     tree: Path
-    package: Package = WEBROUTER_PACKAGE
-    sdist_version: str | None = None  # the sdist's own version, when it isn't ``version``'s WebRouter sdist
+    package: Package
+    sdist_version: str  # ``version`` for WebRouter's own sdist; the pinned version for webrouter-data-driven's
 
     @property
     def data(self) -> Path:
@@ -88,7 +88,7 @@ class Baseline(Record):
     @property
     def sdist_label(self) -> str:
         """The sdist ``tree`` came from, as an error names it."""
-        return f"{self.package} {self.sdist_version or self.version}"
+        return f"{self.package} {self.sdist_version}"
 
     @property
     def release(self) -> str:
@@ -139,8 +139,8 @@ class CandidateBuild(Record):
     candidate_id: str
     baseline_version: str
     sdist_sha256: str
-    sdist_package: Package = WEBROUTER_PACKAGE  # the package whose sdist ``sdist_sha256`` is
-    sdist_version: str | None = None  # that sdist's version, when it isn't ``baseline_version``'s WebRouter sdist
+    sdist_package: Package = WEBROUTER_PACKAGE
+    sdist_version: str | None = None  # None in a build.json written before it was recorded
     base_release: str
     candidate_release: str
     replaced: dict[str, FileChange]  # every candidate file, by name: the baseline's sha256 and the candidate's

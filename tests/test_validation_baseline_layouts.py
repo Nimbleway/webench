@@ -53,7 +53,11 @@ def tables_sdist() -> bytes:
 def test_an_old_release_is_its_own_baseline(tmp_path: Path) -> None:
     body = webrouter_sdist("0.19.0")
     baseline = PyPI(get=FakePyPI({OLD: body})).fetch("0.19.0", tmp_path)
-    assert (baseline.package, baseline.sdist_version, baseline.sdist_sha256) == ("webrouter", None, sha256_hex(body))
+    assert (baseline.package, baseline.sdist_version, baseline.sdist_sha256) == (
+        "webrouter",
+        "0.19.0",
+        sha256_hex(body),
+    )
     assert baseline.data == baseline.tree / DATA_DIR
     assert baseline.release == json.loads((SHIPPED / "manifest.json").read_bytes())["version"]
 
@@ -169,5 +173,5 @@ def test_the_replay_reads_the_packages_tables_when_web_router_ships_none(
     (web_router / replay_worker.DATA).mkdir(parents=True)
     (web_router / replay_worker.DATA / "manifest.json").write_text("{}")
     assert replay_worker.tables_package(web_router) is None
-    assert replay_worker.build_sha256([web_router]) == replay_worker.package_sha256(web_router)
-    assert replay_worker.build_sha256([web_router, plugin]) != replay_worker.package_sha256(web_router)
+    assert replay_worker.build_sha256(web_router, None) == replay_worker.package_sha256(web_router)
+    assert replay_worker.build_sha256(web_router, plugin) != replay_worker.package_sha256(web_router)
