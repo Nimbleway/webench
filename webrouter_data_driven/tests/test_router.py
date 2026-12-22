@@ -55,10 +55,21 @@ def test_browse_is_ranked_only_by_a_router_built_to() -> None:
     )
 
 
-def test_a_browse_with_no_url_to_start_from_runs_research() -> None:
-    decision = DataDrivenRouter(browse=True).route(_req("log in to gamestop and add a PS5 to the cart"))
+def test_a_browse_with_no_url_to_start_from_runs_search() -> None:
+    decision = DataDrivenRouter(browse=True).route(_req("Search web: city council meeting schedule for next month"))
+    assert decision.tools == ["search", "research"]
+    assert (decision.reason or "").endswith("search instead of browse, since the call names no URL it may read")
+
+
+def test_a_browse_with_no_url_runs_research_when_the_search_or_research_model_says_so() -> None:
+    prompt = (
+        "Find the annual report figures for registered security officers over the last five years across every province"
+    )
+    decision = DataDrivenRouter(browse=True).route(_req(prompt))
     assert decision.tools == ["research", "search"]
-    assert (decision.reason or "").endswith("research instead of browse, since the call names no URL it may read")
+    assert (decision.reason or "").endswith(
+        "search instead of browse, since the call names no URL it may read; research by the search-or-research model"
+    )
 
 
 @pytest.mark.parametrize("browse", ["false", 1, None])
@@ -74,6 +85,16 @@ def test_an_extract_with_no_url_it_may_read_runs_search() -> None:
     assert decision.reason == (
         f"data-driven {router.version}: extract for verb=extract, url_target=page, plural=no, kw_research=no, "
         "ui_action=no; search instead of extract, since the call names no URL it may read"
+    )
+
+
+def test_an_extract_with_no_url_runs_research_when_the_search_or_research_model_says_so() -> None:
+    decision = DataDrivenRouter().route(
+        _req("Hi, evaluate why the sky is blue at https://example.com/.\nThen compile everything.")
+    )
+    assert decision.tools == ["research", "search"]
+    assert (decision.reason or "").endswith(
+        "search instead of extract, since the call names no URL it may read; research by the search-or-research model"
     )
 
 

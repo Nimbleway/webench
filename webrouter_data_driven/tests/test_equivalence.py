@@ -5,6 +5,11 @@ and each budget, webrouter builds the request its own built-in router is shown; 
 process and the plugin answers the same request as wire JSON. Both answers are read back from the wire, as
 webrouter reads a plugin's, and must be equal field for field. What the plugin describes -- the modes it asks
 to be shown and the measured costs it prices with -- must equal the built-in's attributes too.
+
+One difference is intended: when an extract or browse has no URL to start from, the plugin runs search and lets
+the search-or-research model decide, where the built-in runs search for an extract and research for a browse. So
+only a replaced browse, or a replaced extract the model then turned into research, may differ; any other request
+with no URL must still be equal. ``test_router.py`` checks the plugin's own choice.
 """
 
 from __future__ import annotations
@@ -30,6 +35,8 @@ from webrouter_data_driven import DataDrivenRouter
 GOLDEN = Path(__file__).parent / "data" / "golden.jsonl.gz"
 CONFIGS = [{}, {"browse": True}, {"prefer": "cheap"}, {"prefer": "accurate"}]
 BUDGETS = [None, Budget(max_cost_usd=0.006), Budget(max_cost_usd=0.5), Budget(time_limit_s=5.0, strict=True)]
+NO_URL = "since the call names no URL it may read"
+BY_MODEL = "research by the search-or-research model"
 SHOWN: list[RouteRequest] = []
 
 
@@ -69,6 +76,14 @@ def _as_read(decision: RouteDecision) -> RouteDecision:
     return decision_from_wire(decision_to_wire(decision))
 
 
+def _chosen_apart_for_no_url(built_in: RouteDecision, plugin: RouteDecision) -> bool:
+    """Whether the two start from different methods by the one intended difference, which each reason names."""
+    ours, theirs = built_in.reason or "", plugin.reason or ""
+    browse = f"research instead of browse, {NO_URL}" in ours and f"search instead of browse, {NO_URL}" in theirs
+    extract = f"search instead of extract, {NO_URL}"
+    return browse or (extract in ours and f"{extract}; {BY_MODEL}" in theirs)
+
+
 @pytest.mark.usefixtures("every_backend")
 @pytest.mark.parametrize("config", CONFIGS, ids=json.dumps)
 def test_every_golden_prompt_is_decided_the_same(config: dict[str, Any]) -> None:
@@ -85,7 +100,8 @@ def test_every_golden_prompt_is_decided_the_same(config: dict[str, Any]) -> None
     for req in SHOWN:
         wire = request_to_wire(req)
         ours = _as_read(built_in.route(request_from_wire(wire)))
-        if decision_from_wire(plugin.route(wire)) != ours:
+        theirs = decision_from_wire(plugin.route(wire))
+        if theirs != ours and not _chosen_apart_for_no_url(ours, theirs):
             differ.append(req.prompt)
     assert not differ, f"{len(differ)} of {len(SHOWN)} requests decided differently, first {differ[:3]!r}"
 
@@ -98,9 +114,26 @@ def test_every_golden_prompt_blank_too_is_decided_the_same_over_the_kits_candida
         for prompt in _golden():
             req = RouteRequest(prompt=prompt, candidates=pool, deadline_s=1.0, budget=budget)
             wire = request_to_wire(req)
-            if decision_from_wire(plugin.route(wire)) != _as_read(built_in.route(request_from_wire(wire))):
+            theirs, ours = decision_from_wire(plugin.route(wire)), _as_read(built_in.route(request_from_wire(wire)))
+            if theirs != ours and not _chosen_apart_for_no_url(ours, theirs):
                 differ.append(prompt)
     assert not differ, f"{len(differ)} prompts decided differently, first {differ[:3]!r}"
+
+
+@pytest.mark.parametrize(
+    ("prompt", "apart"),
+    [
+        ("log in to gamestop and add a PS5 to the cart", True),
+        ("Hi, evaluate why the sky is blue at https://example.com/.\nThen compile everything.", True),
+        ("extract the table from https://example.com/prices", False),
+        ("latest funding round for Acme", False),
+    ],
+)
+def test_only_a_browse_or_a_researched_extract_with_no_url_may_differ(prompt: str, apart: bool) -> None:
+    wire = request_to_wire(RouteRequest(prompt=prompt, candidates=_kit_pool(), deadline_s=1.0))
+    ours = _as_read(BuiltIn(browse=True).route(request_from_wire(wire)))
+    theirs = decision_from_wire(DataDrivenRouter(browse=True).route(wire))
+    assert (theirs != ours, _chosen_apart_for_no_url(ours, theirs)) == (apart, apart)
 
 
 @pytest.mark.parametrize("config", CONFIGS, ids=json.dumps)
@@ -124,6 +157,8 @@ def test_a_plan_through_the_plugin_is_the_built_ins_plan(config: dict[str, Any])
         ):
             for prompt in _prompts()[::10]:
                 a, b = ours.plan(prompt), theirs.plan(prompt)
+                if _chosen_apart_for_no_url(a.decision, b.decision):
+                    continue
                 assert (b.tool, b.decision.merged, b.decision.reason) == (a.tool, a.decision.merged, a.decision.reason)
     finally:
         unregister_router("built-in")

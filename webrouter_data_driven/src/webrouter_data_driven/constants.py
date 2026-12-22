@@ -50,8 +50,9 @@ DATA_DRIVEN_MODE_TIERED = ("search", "browse")
 """The tiered methods whose tiers are vendor modes, run as candidates by backend and mode whatever a row's effort;
 the rest run a backend at the row's ``effort``."""
 
-DATA_DRIVEN_NO_URL: dict[str, Literal["search", "research"]] = {"extract": "search", "browse": "research"}
-"""What runs instead of a method that needs a URL when the call names none it may read."""
+DATA_DRIVEN_NEEDS_URL = ("extract", "browse")
+"""The methods that need a URL to start from: when the call names none it may read,
+:data:`DATA_DRIVEN_LAST_RESORT` runs instead, which the search-or-research model may then turn into research."""
 
 DATA_DRIVEN_REASON_NO_URL = "{reason}; {tool} instead of {was}, since the call names no URL it may read"
 """The reason's tail when extract or browse had no URL to start from."""
