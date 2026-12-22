@@ -19,7 +19,7 @@ from webench.rules import select_prompts
 Stage = Literal["pilot", "half", "full"]
 PILOT: Stage = "pilot"
 FULL: Stage = "full"
-STAGES: Mapping[Stage, int | None] = {"pilot": 2, "half": 13, "full": None}
+STAGES: Mapping[Stage, int | None] = {"pilot": 1, "half": 13, "full": 14}
 """Questions per tool at each stage; None is all of them. A stage holds every question of the one before."""
 ORDER: tuple[Stage, ...] = ("pilot", "half", "full")
 STAGES_FOLDER = "stages"

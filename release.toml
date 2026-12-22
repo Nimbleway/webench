@@ -114,9 +114,9 @@ judge_usd_per_answer = 0.04
 # model's budget per question in agent_configs.toml on its three arms (base, candidate, alone), plus judging. Full is
 # below that bound (about $518): it is the spend the pilots show, where an answer uses most of its budget, with room.
 [validation.max_usd]
-pilot = 10.0
+pilot = 4.0
 half = 60.0
-full = 450.0
+full = 4.0
 
 # A [validation.gate] table here changes what the gate holds each validation stage to (min_answered, min_judged,
 # max_web_spend_of_budget, pilot_min_diff, min_lift); none is set, so each keeps its default
