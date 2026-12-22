@@ -19,7 +19,7 @@ it ran with.
 
 - **No `os.environ` reads in library code.** A command reads the environment once, at its start (`cli/env.py`), and
   passes down what code needs: a setting a code path needs is its argument, not something it looks up.
-  `api/runtime.py` exports the keys for the libraries that read their own (WebRouter, LiteLLM). Some reads in `src/webench` predate this rule: move them to an argument when you change that code. The
+  `api/runtime.py` exports the keys for the libraries that read their own (WebRouter, LiteLLM). Some reads in `webench/` predate this rule: move them to an argument when you change that code. The
   judge has its own key handling (`judge/AGENTS.md`).
 - **Required means required.** A key a command can't work without is checked before anything is spent, and its
   absence stops the command with every missing name (`vendors.keys.require_keys`, which raises `MissingKeys`).

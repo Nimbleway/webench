@@ -35,7 +35,7 @@ from webench.validation.replay_worker import (
     measured_tables,
 )
 
-SRC = Path(__file__).parents[1] / "src"
+SRC = Path(__file__).parents[1]
 EXA = Pick(tool="search", backend="search:exa")
 PARALLEL = Pick(tool="search", backend="search:parallel:turbo")
 NIMBLE_HIGH = Pick(tool="research", backend="research:nimble", effort="high")

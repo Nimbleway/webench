@@ -19,7 +19,7 @@ same day. A rerun on another day asks as of that day; unlike the old runner's `B
 the date. The judge's fact-check vendor is picked from the undated question, so every answer to a job shares one. The GTM signal-tracking inputs ask for changes since 2026-09-21.
 
 The parts are kept apart too, so each vendor the old benchmark called is sent them as it was there
-([`src/webench/vendors/research_request.py`](../../src/webench/vendors/research_request.py)):
+([`webench/vendors/research_request.py`](../../webench/vendors/research_request.py)):
 
 - **Nimble:** the task as the input, the instructions as the run's `skill`, the schema as its `output_schema`, and
   the job's `use_case` (`dataset_building` for deal sourcing, on an agent of its own).

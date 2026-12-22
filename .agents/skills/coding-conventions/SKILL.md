@@ -4,7 +4,7 @@ description: >
   WebBench's code conventions, each with good and bad examples: the reuse-first ladder, the anti-patterns this repo
   rejects (error-conversion wrappers, coincidental abstractions, tuple returns, unused code), Python style, module
   design, errors, settings and keys, comments, when not to extract a function, imports and new dependencies. Read
-  before writing or reviewing code in src/, tests/, judge/ or question_generation/.
+  before writing or reviewing code in webench/, tests/, judge/ or question_generation/.
 ---
 
 # Coding conventions
@@ -30,14 +30,14 @@ its rules; where the two differ inside that project, the project's wins.
 Parts of the code that already follow the rules. Each is named for the rule it shows, not as a model in every
 respect.
 
-- **Bounding a call:** `_bounded` in `src/webench/vendors/webrouter.py`: a timeout with a named constant carrying
+- **Bounding a call:** `_bounded` in `webench/vendors/webrouter.py`: a timeout with a named constant carrying
   its unit, failing as the domain's error. (The same file returns tuples from `_cost` and `submit_research`: not the
   example to follow there.)
 - **One place decides, by table:** `PROVIDER_KINDS`, `STATUS_KINDS` and `classify_failure` in
-  `src/webench/vendors/errors.py`: every failed vendor call is classified there.
-- **One error class per failure, named for the state:** `src/webench/errors.py`; `LockHeld`'s message
+  `webench/vendors/errors.py`: every failed vendor call is classified there.
+- **One error class per failure, named for the state:** `webench/errors.py`; `LockHeld`'s message
   says what to do next.
-- **A seam for each outside system:** the `Protocol`s in `src/webench/vendors/ports.py` and `src/webench/ports.py`,
+- **A seam for each outside system:** the `Protocol`s in `webench/vendors/ports.py` and `webench/ports.py`,
   so tests pass fakes and the modules import neither WebRouter nor an HTTP library.
-- **A concurrency guard with the test that fails without it:** `src/webench/store/locks.py` and
+- **A concurrency guard with the test that fails without it:** `webench/store/locks.py` and
   `test_two_processes_never_both_take_over_one_stale_lock` in `tests/test_locks.py`.

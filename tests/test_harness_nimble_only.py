@@ -18,7 +18,7 @@ from web_router.mcp.routing_config import McpRouting
 from webench.harness.nimble_only import nimble_only_router
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "src"
+SRC = ROOT
 
 ONLY_NIMBLE = ("nimble",)
 DELEGATING_TOOLS = ("search", "extract", "answer", "browser_open")

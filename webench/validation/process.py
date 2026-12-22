@@ -115,7 +115,7 @@ def one_arm_workers(root: Path, env: Mapping[str, str], requirements: Sequence[s
     async def start(config: AgentConfig) -> WorkerSession:
         return await ProcessSession.start(
             worker_command(config, requirements=requirements, concurrency=WINDOW),
-            env=worker_env(env, src=root / "src"),
+            env=worker_env(env, src=root),
             stderr=logs / f"{config.name}.log",
         )
 
@@ -136,7 +136,7 @@ def process_workers(
                 checkout=candidate.checkout,
                 wheel=candidate.wheel,
             ),
-            env=worker_env(env, src=root / "src"),
+            env=worker_env(env, src=root),
             stderr=logs / f"{config.name}.log",
         )
 

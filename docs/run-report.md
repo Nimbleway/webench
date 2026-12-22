@@ -4,7 +4,7 @@
 `release_result.json`, and `webench release report` writes both again once the half and full stages have run. It says how the run ended and where each step's full record is. It copies no number a step's
 own file holds: a reader opens that file. Every path in it is relative to the run folder.
 
-The fields are defined by `RunReport` in `src/webench/api/run_report.py`. The JSON Schema in
+The fields are defined by `RunReport` in `webench/api/run_report.py`. The JSON Schema in
 [run-report.schema.json](run-report.schema.json) is generated from it, and a test fails when the two differ. To
 regenerate it:
 

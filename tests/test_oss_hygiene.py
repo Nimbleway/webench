@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-PUBLIC = ["release.toml", "src/webench", "docs", "AGENTS.md", "README.md", ".github/workflows"]
+PUBLIC = ["release.toml", "webench", "docs", "AGENTS.md", "README.md", ".github/workflows"]
 BUCKET = re.compile(r"s3://([a-z0-9][a-z0-9.\-]*)")
 SECRET = re.compile(r"\bsecrets\.")
 

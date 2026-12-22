@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SRC = Path(__file__).resolve().parents[1] / "src"
+SRC = Path(__file__).resolve().parents[1]
 MODULES = (
     "webench.agent.loop",
     "webench.agent.web",

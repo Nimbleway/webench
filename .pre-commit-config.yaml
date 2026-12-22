@@ -14,7 +14,7 @@ repos:
           (?x)^(
             .*uv\.lock|
             data_sets/.*|
-            src/webench/statics/.*|
+            webench/statics/.*|
             judge/src/web_evals/scoring/versions/.*|
             judge/src/web_evals/scoring/version_prompts\.py
           )$

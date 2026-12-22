@@ -14,7 +14,7 @@ Nimble runs WebBench and scores its own APIs under the same rules as every other
 
 | Path | What it is |
 | --- | --- |
-| [`src/webench/`](src/webench/) | The harness and the `webench` CLI: run providers, judge, write boards, check run health |
+| [`webench/`](webench/) | The harness and the `webench` CLI: run providers, judge, write boards, check run health |
 | [`vendor_configs.toml`](vendor_configs.toml) | Every provider setting (one provider at one effort tier, fixed params) |
 | [`judge/`](judge/) | web-evals, the judge: fact-checks claims on the live web, then scores six dimensions |
 | [`question_generation/`](question_generation/) | Writes new questions from facts that changed on the web days earlier |

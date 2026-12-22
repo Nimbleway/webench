@@ -18,7 +18,7 @@ def legacy_status(record: Response) -> str: ...
 
 ## How to check
 
-- Search every caller before keeping a symbol: `rg -n "\bname\b"` across `src/`, `tests/`, `judge/`,
+- Search every caller before keeping a symbol: `rg -n "\bname\b"` across `webench/`, `tests/`, `judge/`,
   `question_generation/` and `scripts/`. A symbol only tests call is unused, unless the test checks a contract other
   code relies on.
 - A public name (`judge/`'s `__all__`, a CLI flag, a field of a record that is written to disk) is used by people

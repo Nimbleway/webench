@@ -103,6 +103,6 @@ def worker_command(
 
 
 def worker_env(env: Mapping[str, str], *, src: Path) -> dict[str, str]:
-    """The worker's environment: the caller's (it holds the keys), with only this repo's ``src`` on the Python
+    """The worker's environment: the caller's (it holds the keys), with only this repo's root on the Python
     path, so the agent package is found and nothing else of the caller's is."""
     return {**env, "PYTHONPATH": str(src)}
