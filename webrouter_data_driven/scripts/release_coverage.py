@@ -15,7 +15,8 @@ METHODS = frozenset({"search", "research", "extract", "browse"})
 
 
 def uncovered(rows: list[list[Any]], table: ToolTable, stage2: Stage2 | None) -> list[str]:
-    """What of ``table`` and ``stage2`` the golden ``rows`` never reach; empty when they reach all of it."""
+    """What of ``table`` and ``stage2`` the golden ``rows`` never reach, or a method they route to that no release
+    has; empty when they reach exactly all of it."""
     full = table.tables[-1]
     gaps = [
         f"tool table feature {name!r}: {sorted(missing)}"
@@ -30,6 +31,9 @@ def uncovered(rows: list[list[Any]], table: ToolTable, stage2: Stage2 | None) ->
         seen = {f"{name}={value}" for row in rows for name, value in featurize_stage2(row[0], stage2.features).items()}
         if values := set(stage2.onehot) - seen - UNREACHABLE:
             gaps.append(f"model values {sorted(values)}")
-        if methods := METHODS - {row[5] for row in rows}:
+        routed = {row[5] for row in rows}
+        if methods := METHODS - routed:
             gaps.append(f"methods {sorted(methods)}")
+        if extra := routed - METHODS:
+            gaps.append(f"methods outside {sorted(METHODS)}: {sorted(extra)}")
     return gaps

@@ -27,6 +27,7 @@ from webrouter_data_driven.constants import (
     MSG_DATA_DRIVEN_ROW_TOTAL,
     MSG_DATA_DRIVEN_ROW_WIDTH,
     MSG_DATA_DRIVEN_SCHEMA,
+    MSG_DATA_DRIVEN_SHAPE,
     MSG_DATA_DRIVEN_TABLE,
     MSG_DATA_DRIVEN_TABLE_DEPTH,
     MSG_DATA_DRIVEN_UNREADABLE,
@@ -79,8 +80,14 @@ def read_release(name: str, *, sha256: str | None = None, message: str = MSG_DAT
 
 def checked_table(version: str, data: Mapping[str, Any]) -> ToolTable:
     """Validate a table before using it, including an importer checking a staged release."""
-    features, labels, tables = data["features"], data["labels"], data["tables"]
-    min_count = data["min_count"]
+    if not isinstance(data, Mapping) or any(key not in data for key in ("features", "labels", "min_count", "tables")):
+        raise ReleaseError(MSG_DATA_DRIVEN_TABLE.format(why=MSG_DATA_DRIVEN_SHAPE))
+    features, labels, tables, min_count = data["features"], data["labels"], data["tables"], data["min_count"]
+    shaped = isinstance(features, list) and isinstance(labels, list) and isinstance(tables, list)
+    if not shaped or not all(
+        isinstance(table, dict) and all(isinstance(row, list) for row in table.values()) for table in tables
+    ):
+        raise ReleaseError(MSG_DATA_DRIVEN_TABLE.format(why=MSG_DATA_DRIVEN_SHAPE))
     rows = [row for table in tables for row in table.values()]
     checks = (
         (type(min_count) is not int or min_count <= 0, MSG_DATA_DRIVEN_MIN_COUNT),

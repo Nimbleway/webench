@@ -154,12 +154,14 @@ def test_a_lock_with_no_entry_for_the_package_changes_nothing(release: Release, 
 def test_a_candidate_json_whose_files_is_not_an_object_is_refused(release: Release, tmp_path: Path) -> None:
     folder = write_candidate(tmp_path / "candidate", {"tool_table.json": retrained_table()})
     (folder / "candidate.json").write_text(json.dumps({"files": ["tool_table.json"]}))
+    before = release.snapshot()
     with pytest.raises(ValueError, match="has no candidate.json"):
         candidate_import.import_candidate(folder)
+    assert release.snapshot() == before
 
 
 @pytest.mark.parametrize("broken", ["no trained_at", "a table that is a list"])
-def test_a_malformed_tool_table_is_refused_naming_the_file(release: Release, tmp_path: Path, broken: str) -> None:
+def test_a_malformed_tool_table_is_refused_saying_why(release: Release, tmp_path: Path, broken: str) -> None:
     table = json.loads(retrained_table())
     if broken == "no trained_at":
         del table["trained_at"]
@@ -167,7 +169,7 @@ def test_a_malformed_tool_table_is_refused_naming_the_file(release: Release, tmp
         table["tables"][-1] = list(table["tables"][-1])
     folder = write_candidate(tmp_path / "candidate", {"tool_table.json": json.dumps(table).encode()})
     before = release.snapshot()
-    with pytest.raises(ValueError, match="tool_table.json"):
+    with pytest.raises(ValueError, match="tool table"):
         candidate_import.import_candidate(folder)
     assert release.snapshot() == before
 

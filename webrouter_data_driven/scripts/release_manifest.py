@@ -25,6 +25,7 @@ CARRIED_ENTRIES = ("method_table", "stage2")
 """Release files an import may not bring: one that does not keeps the shipped ones, checked against their checksums."""
 
 MSG_SOURCE_COUNTS = "source examples must be non-negative integers summing to the table's request count"
+MSG_TOOL_PROVENANCE = "the tool table needs its version, trained_at and a list of sources with their examples"
 MSG_VERSION = (
     "the requested release version must match the delivered table version; another is taken only while the tool "
     "table is unchanged from the shipped one: the shipped release's own, or a higher one with a lookup table"
@@ -69,8 +70,11 @@ def tool_entry(table: bytes) -> dict[str, Any]:
     """The manifest's entry for a delivered tool table: its checksum, request count and training sources."""
     data = json.loads(table)
     requests = data["tables"][0][""][-1]
-    provenance = {name: data[name] for name in ("version", "trained_at", "sources")}
-    counts = [entry["examples"] for entry in provenance["sources"]]
+    provenance = {name: data.get(name) for name in ("version", "trained_at", "sources")}
+    sources = provenance["sources"]
+    if None in provenance.values() or not isinstance(sources, list) or not all(isinstance(s, dict) for s in sources):
+        raise ValueError(MSG_TOOL_PROVENANCE)
+    counts = [entry.get("examples") for entry in sources]
     if any(type(count) is not int or count < 0 for count in counts) or sum(counts) != requests:
         raise ValueError(MSG_SOURCE_COUNTS)
     return {"file": TABLE_FILE, "sha256": sha256(table), "requests": requests, **provenance}

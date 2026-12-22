@@ -70,7 +70,6 @@ MSG_NOT_HIGHER = "the release version must be higher than the shipped {shipped!r
 MSG_NO_RELEASE = "there is no shipped release to import over"
 MSG_NO_LOCK_ENTRY = "{path} has no webrouter-data-driven entry to set the version of"
 MSG_STAGED = "the staged release does not read back as written: {first}"
-MSG_BAD_FILE = "the candidate's {name} is not a router file this package can read ({error})"
 MSG_UNCOVERED = (
     "the fixed requests do not cover the release, so its golden tests would fail ({first}); "
     "add requests to scripts/release_prompts.py"
@@ -125,17 +124,14 @@ def entry(name: str, content: bytes) -> dict[str, Any]:
     """The manifest's entry for a candidate file, checked as the router checks it.
 
     Raises:
-        ValueError: for a file the router refuses, or one whose shape its readers can't walk, naming it.
+        ValueError: for a file the router or the manifest refuses; ``ReleaseError`` is one.
     """
-    try:
-        if name == TABLE_FILE:
-            checked_table("", json.loads(content))
-            return tool_entry(content)
-        if name == STAGE2_FILE:
-            return stage2_entry(content)
-        return method_entry(content)
-    except (AttributeError, IndexError, KeyError, TypeError) as exc:
-        raise ValueError(MSG_BAD_FILE.format(name=name, error=f"{type(exc).__name__}: {exc}")) from exc
+    if name == TABLE_FILE:
+        checked_table("", json.loads(content))
+        return tool_entry(content)
+    if name == STAGE2_FILE:
+        return stage2_entry(content)
+    return method_entry(content)
 
 
 def golden_rows(table: ToolTable, stage2: Stage2 | None) -> list[list[Any]]:
@@ -198,10 +194,10 @@ def staged_rows(folder: Path) -> list[list[Any]]:
     return rows
 
 
-def with_lock_version(text: str, version: str, lock: Path) -> str:
-    """``text``, ``lock``'s, with ``version`` as this package's own version, as ``uv lock`` would write it, so
-    ``--locked`` holds."""
-    updated, count = _LOCK_VERSION.subn(rf'\g<1>"{version}"', text, count=1)
+def with_lock_version(lock: Path, version: str) -> str:
+    """``lock``'s text with ``version`` as this package's own version, as ``uv lock`` would write it, so ``--locked``
+    holds."""
+    updated, count = _LOCK_VERSION.subn(rf'\g<1>"{version}"', lock.read_text(encoding="utf-8"), count=1)
     if not count:
         raise ValueError(MSG_NO_LOCK_ENTRY.format(path=lock))
     return updated
@@ -219,8 +215,8 @@ def import_candidate(candidate: Path, asked: str | None = None, today: str | Non
         raise ValueError(MSG_NOTHING_NEW)
     built = today or datetime.now(UTC).date().isoformat()
     versioned = {
-        PYPROJECT: with_version(PYPROJECT.read_text(encoding="utf-8"), version, PYPROJECT),
-        LOCK: with_lock_version(LOCK.read_text(encoding="utf-8"), version, LOCK),
+        PYPROJECT: with_version(PYPROJECT, version),
+        LOCK: with_lock_version(LOCK, version),
         CHANGELOG: with_changelog(CHANGELOG.read_text(encoding="utf-8"), version, new, built),
     }
     with TemporaryDirectory(dir=DATA.parent) as temporary:
