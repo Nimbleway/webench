@@ -1,8 +1,7 @@
 # The vendor configs behind webench.net today: 18 search tiers and 15 research tiers, with the
-# params the site's runs sent, plus Parallel ultra2x for the public use-case benchmark; then Exa's deep search (read by
+# params the site's runs sent, plus Parallel ultra2x; then Exa's deep search (read by
 # the answer writer) for research. A vendor config's identity is its hash: changing params gives it new responses. New
-# vendors and tiers go here. Exa Agent isn't listed: it comes through WebRouter once WebRouter serves it. The research
-# configs that benchmark runs (data_sets/suites/public-use-cases.toml) wait 3600s, its limit; the timeout isn't hashed.
+# vendors and tiers go here. Exa Agent isn't listed: it comes through WebRouter once WebRouter serves it.
 # `site` names a config's row for `webench site export` (docs/site-export.md); it isn't hashed, and a config with none
 # stays off the site's data.
 [answer_writer]
@@ -191,8 +190,8 @@ params = { effort = "high" }
 site = { label = "Parallel · processor=pro", params = "processor=pro" }
 timeout_s = 3600
 
-# Parallel's ultra2x processor, which no effort level reaches (WebRouter maps max to ultra): the public use-case
-# benchmark's price-matched high tier, against Nimble high. WebRouter's price table doesn't list it, so its list price
+# Parallel's ultra2x processor, which no effort level reaches (WebRouter maps max to ultra), price-matched
+# against Nimble high. WebRouter's price table doesn't list it, so its list price
 # is here. Opt-in: it runs only when named in --vendor-configs or asked by a --tier-hint table, never by default.
 [[vendor_config]]
 vendor = "parallel"

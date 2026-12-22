@@ -28,11 +28,12 @@ folder or an `s3://` location, so you can run them, or your own, when you have a
 
 You need Python 3.12, [uv](https://docs.astral.sh/uv/), and an API key for each provider you compare. Copy
 [`.env.example`](.env.example) to `.env`. Start with `--dry-run`: it makes no billed call and shows each setting's
-calls, estimated cost and missing keys.
+calls, estimated cost and missing keys. The repo ships no questions: point `--suite` at a dataset folder or an
+`s3://` location of your own (see [`data_sets/`](data_sets/README.md)).
 
 ```sh
-uv run webench run research --suite public-use-cases --limit 5 --dry-run
-uv run webench run research --suite public-use-cases --limit 5 --name try1   # spends money; prints its folder
+uv run webench run research --suite <dataset folder> --limit 5 --dry-run
+uv run webench run research --suite <dataset folder> --limit 5 --name try1   # spends money; prints its folder
 uv run webench judge --run runs/v3/<folder>
 uv run webench board --run runs/v3/<folder>                                  # board.json and summary.md
 ```
