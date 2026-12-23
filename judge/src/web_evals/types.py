@@ -96,7 +96,7 @@ class Settings(CallSettings):
     )
     dependencies: dict[str, str] = Field(
         default_factory=dict,
-        description="Versions of the libraries that build every request (litellm, webrouter, boto3 when installed).",
+        description="Versions of the libraries that build every request (webrouter, and litellm and boto3 when installed).",
     )
     web_evals: str = Field(
         description="The web-evals release that produced the result. Scores are comparable within one judge version "

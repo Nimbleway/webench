@@ -148,7 +148,8 @@ def token_cost_usd(
     prices: Prices | None = None,
 ) -> float | None:
     """What ``model``'s tokens cost at ``prices`` (by default the list prices: see the module docstring), cached prompt
-    tokens at their own rates; None when the model's price isn't known, never 0."""
+    tokens at their own rates; None when the model's price isn't known, never 0. Without the ``litellm`` extra, only Valar's
+    models and those in ``prices`` have one."""
     price = (prices or Prices()).model(model)
     if price is None:
         return None

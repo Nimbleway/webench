@@ -481,7 +481,7 @@ Every `Evidence` and `Judgement` records what its run was asked with, in `settin
 | `evidence` | `version` (the version's providers, one per question), the provider pinned with `--evidence`, or `custom` for tools that don't name one. |
 | `excluded_evidence` | The evidence providers the judge never picked (`--exclude-evidence`); empty for none. |
 | `version_sha256` | SHA-256 of the judge version file as it ran. The same digest means the same prompts and budgets; a test pins it for every shipped version. The models used are in `models`. |
-| `dependencies` | Versions of the libraries that build every request: `litellm`, `webrouter`, and `boto3` when installed. |
+| `dependencies` | Versions of the libraries that build every request: `webrouter`, and `litellm` and `boto3` when installed. |
 | `web_evals` | The `web-evals` release that produced the result. Compare scores within one judge version and one release (see [Versions](#versions)). |
 | `runtime` | The Python (`CPython 3.12.4`) and the operating system and machine that produced the result. Recorded only: Python and the OS don't change what a call sends, so a resume doesn't compare it. |
 
@@ -520,7 +520,7 @@ recording; one that disagrees is an error.
   provider's base URL, the AWS endpoint) say where calls go, not what they send.
 - Scores can move between `web-evals` releases with the same version file (see [Versions](#versions)), so the replay
   is refused when the installed release, or the version file's digest, differs from the recording. Install the
-  recorded release (`pip install web-evals==<settings.web_evals>`), or pass `--allow-release-change` to run on yours
+  recorded release (`pip install "web-evals[litellm]==<settings.web_evals>"`), or pass `--allow-release-change` to run on yours
   anyway: it warns on stderr, and the new run directory's manifest records the change (`like.changed`).
 - Evidence gathered with tools of the caller's own (`settings.evidence` is `custom`) can't be replayed.
 - `--dry-run` works with `--like`, so you can see what would be applied before any call.
