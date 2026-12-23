@@ -10,6 +10,10 @@ from webrouter_data_driven.stage2 import Stage2
 from webrouter_data_driven.stage2_features import featurize_stage2
 from webrouter_data_driven.table import ToolTable
 
+MSG_UNCOVERED = (
+    "the fixed requests do not cover the release, so its golden tests would fail ({first}); "
+    "add requests to scripts/release_prompts.py"
+)
 UNREACHABLE = frozenset({"answer_type=none"})
 """Model weights for a value web-router's features never compute: training rows with no answer type."""
 

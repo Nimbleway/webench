@@ -138,7 +138,8 @@ def test_a_release_the_fixed_requests_do_not_cover_changes_nothing(release: Rele
     deepest = table["tables"][-1]
     reached = {"|".join(featurize(prompt, table["features"])) for prompt in candidate_import.prompts()}
     values = [sorted({key.split("|")[index] for key in deepest}) for index in range(len(table["features"]))]
-    unreached = next("|".join(key) for key in product(*values) if "|".join(key) not in reached | set(deepest))
+    unreached = next(("|".join(key) for key in product(*values) if "|".join(key) not in reached | set(deepest)), None)
+    assert unreached is not None, "the fixed requests reach every combination of feature values"
     deepest[unreached] = [1] * len(table["labels"]) + [len(table["labels"])]
     folder = write_candidate(tmp_path / "candidate", {"tool_table.json": json.dumps(table).encode()})
     before = release.snapshot()

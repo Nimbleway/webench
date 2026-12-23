@@ -31,7 +31,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from scripts.import_release import DATA, GOLDEN, ROOT, backup, publish, staged_check
-from scripts.release_coverage import uncovered
+from scripts.release_coverage import MSG_UNCOVERED, uncovered
 from scripts.release_files import METHOD_FILE, STAGE2_FILE, method_entry, sha256, stage2_entry
 from scripts.release_manifest import (
     CARRIED_ENTRIES,
@@ -70,10 +70,6 @@ MSG_NOT_HIGHER = "the release version must be higher than the shipped {shipped!r
 MSG_NO_RELEASE = "there is no shipped release to import over"
 MSG_NO_LOCK_ENTRY = "{path} has no webrouter-data-driven entry to set the version of"
 MSG_STAGED = "the staged release does not read back as written: {first}"
-MSG_UNCOVERED = (
-    "the fixed requests do not cover the release, so its golden tests would fail ({first}); "
-    "add requests to scripts/release_prompts.py"
-)
 
 
 def candidate_files(folder: Path) -> dict[str, bytes]:
