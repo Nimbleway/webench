@@ -90,16 +90,15 @@ def checked_table(version: str, data: object) -> ToolTable:
     features, labels, tables, min_count = data["features"], data["labels"], data["tables"], data["min_count"]
     lists = isinstance(features, list) and isinstance(labels, list) and isinstance(tables, list)
     names_are_text = lists and all(isinstance(name, str) for name in [*features, *labels])
-    rows_are_counts = lists and all(
-        isinstance(table, Mapping)
-        and all(isinstance(row, list) and all(type(cell) is int for cell in row) for row in table.values())
-        for table in tables
-    )
-    if not names_are_text or not rows_are_counts:
+    if not names_are_text or not all(isinstance(table, Mapping) for table in tables):
         raise ReleaseError(MSG_DATA_DRIVEN_TABLE.format(why=MSG_DATA_DRIVEN_SHAPE))
-    if any(len(key.split("|")) != max(depth, 1) for depth, table in enumerate(tables) for key in table):
-        raise ReleaseError(MSG_DATA_DRIVEN_TABLE.format(why=MSG_DATA_DRIVEN_KEY_PARTS))
     rows = [row for table in tables for row in table.values()]
+    if not all(isinstance(row, list) and all(type(cell) is int for cell in row) for row in rows):
+        raise ReleaseError(MSG_DATA_DRIVEN_TABLE.format(why=MSG_DATA_DRIVEN_SHAPE))
+    if (tables and set(tables[0]) - {""}) or any(
+        len(key.split("|")) != depth for depth, table in enumerate(tables[1:], start=1) for key in table
+    ):
+        raise ReleaseError(MSG_DATA_DRIVEN_TABLE.format(why=MSG_DATA_DRIVEN_KEY_PARTS))
     checks = (
         (type(min_count) is not int or min_count <= 0, MSG_DATA_DRIVEN_MIN_COUNT),
         (set(features) - set(FEATURES), MSG_DATA_DRIVEN_FEATURES),
