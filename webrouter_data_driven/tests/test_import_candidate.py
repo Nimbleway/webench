@@ -181,6 +181,14 @@ def _a_text_count(table: dict[str, Any]) -> None:
     table["tables"][0][""][0] = "1"
 
 
+def _a_number_for_trained_at(table: dict[str, Any]) -> None:
+    table["trained_at"] = 5
+
+
+def _a_second_key_for_every_request(table: dict[str, Any]) -> None:
+    table["tables"][0]["x"] = table["tables"][0][""]
+
+
 def _a_short_key(table: dict[str, Any]) -> None:
     deepest = table["tables"][-1]
     key = next(iter(deepest))
@@ -190,7 +198,9 @@ def _a_short_key(table: dict[str, Any]) -> None:
 @pytest.mark.parametrize(
     ("breaks", "why"),
     [
-        (_without_trained_at, "tool table"),
+        (_without_trained_at, "needs its version, trained_at"),
+        (_a_number_for_trained_at, "needs its version, trained_at"),
+        (_a_second_key_for_every_request, "holds only the empty key"),
         (_a_table_as_a_list, "not an object of features"),
         (_a_label_as_a_list, "not an object of features"),
         (_a_text_count, "not an object of features"),

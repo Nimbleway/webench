@@ -73,7 +73,8 @@ def tool_entry(table: bytes) -> dict[str, Any]:
     requests = checked_table("", data).tables[0][""][-1]
     provenance = {name: data.get(name) for name in ("version", "trained_at", "sources")}
     sources = provenance["sources"]
-    if None in provenance.values() or not isinstance(sources, list) or not all(isinstance(s, dict) for s in sources):
+    named = all(isinstance(provenance[name], str) and provenance[name] for name in ("version", "trained_at"))
+    if not named or not isinstance(sources, list) or not all(isinstance(s, dict) for s in sources):
         raise ValueError(MSG_TOOL_PROVENANCE)
     counts = [entry.get("examples") for entry in sources]
     if any(type(count) is not int or count < 0 for count in counts) or sum(counts) != requests:
