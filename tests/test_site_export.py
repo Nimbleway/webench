@@ -191,7 +191,7 @@ def test_a_row_another_judge_scored_never_shares_a_tool_with_the_boards(tmp_path
     assert shown["judge"] == "0.9.0"
     assert [row["name"] for row in shown["providers"]] == ["parallel.low", "nimble.medium"]
     judge = "an unnamed judge" if named == "nowhere" else "older-judge"
-    reasons = {row.vendor_config: row.reason for row in done.left_off}
+    reasons = {row.name: row.reason for row in done.left_off}
     assert reasons["exa.low · agent"] == f"judged by {judge}, not the board's 0.9.0"
     assert done.kept == ()
 

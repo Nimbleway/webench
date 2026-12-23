@@ -41,7 +41,9 @@ A row's fields, from the board's `VendorConfigResult`:
 The tool's `n` is the board's prompt count for it. Rows already in `--base` keep their order; new ones follow in
 the board's order.
 
-The top-level `judge` is the judge of the page's other results and of each tool that names none.
+The top-level `judge` is the judge of the page's other results and of each tool that names none. An export made before
+tools named their judge has a `release` and no tool `judge`: give a `--board` for every tool that export wrote, or its
+scores are credited to the top-level judge.
 
 ## What it never writes
 
@@ -50,12 +52,13 @@ question, answer or per-prompt value stay out.
 
 ## Rows left off
 
-The command prints each board row it leaves off, with the reason:
+The command prints each row it leaves off, with the reason:
 
 - the config has no `site` entry in `vendor_configs.toml`;
 - its hash isn't in `vendor_configs.toml`: its params changed since the run;
 - it has no judged answers, success rate, latency or tier;
-- its median latency rounds to 0, or its cost is 0: the site shows only positive values.
+- its median latency rounds to 0, or its cost is 0: the site shows only positive values;
+- it is a row of the base file that webench can't write, and another judge scored it (see below).
 
 A row left off a board.json must be untiered: a tiered one set the shown rows' tiers, so the command refuses it.
 Give the run folder instead, which boards only the configs the site shows.
@@ -65,7 +68,9 @@ Give the run folder instead, which boards only the configs the site shows.
 A row of the base file that no config with a `site` entry names, such as a vendor's own agent API that webench
 doesn't run, is copied unchanged, tier included, and printed as `kept <tool> <name>`. That holds only when the
 board's judge scored it too, by the base tool's `judge`. Scores from different judges don't compare, so a row another
-judge scored is left off and printed with both judges' names. To keep it, score its answers with the new judge.
+judge scored is left off and printed with both judges' names. To show it again, score
+its answers with the new judge, compute its row and tier with the board's others, and put the row in the base file
+under a tool whose `judge` is that judge.
 
 ## When it refuses
 

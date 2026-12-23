@@ -38,7 +38,7 @@ class LeftOff(Record):
     """A board row, or a base row another judge scored, that the site file doesn't show, and why."""
 
     tool: Vertical
-    vendor_config: str
+    name: str
     reason: str
 
 
@@ -173,17 +173,18 @@ def _tool_rows(
                     f"{tool}: {result.vendor_config} is tiered on the board but the site can't show it ({row}); its "
                     "rows set the other rows' tiers, so board only the configs the site shows"
                 )
-            left_off.append(LeftOff(tool=tool, vendor_config=result.vendor_config, reason=row))
+            left_off.append(LeftOff(tool=tool, name=result.vendor_config, reason=row))
         else:
             shown.append(row)
     tiers = sorted({row.board_tier for row in shown})
     rows = [_row(row, tiers.index(row.board_tier) + 1) for row in shown]
     written = {f"{config.vendor}.{config.tier}" for config in configs.values() if config.tool == tool and config.site}
     unwritten = [row for row in base_rows if row.get("name") not in written]
-    kept = unwritten if base_judge == board.scorer_version else []
-    if not kept:
+    kept = unwritten
+    if base_judge != board.scorer_version:
+        kept = []
         reason = f"judged by {base_judge or 'an unnamed judge'}, not the board's {board.scorer_version}"
-        left_off += [LeftOff(tool=tool, vendor_config=row["name"], reason=reason) for row in unwritten]
+        left_off += [LeftOff(tool=tool, name=row["name"], reason=reason) for row in unwritten]
     rows += kept
     position = {row.get("name"): index for index, row in enumerate(base_rows)}
     rows.sort(key=lambda row: position.get(row["name"], len(position)))
