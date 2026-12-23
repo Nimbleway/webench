@@ -64,7 +64,7 @@ def test_friedman_averages_tied_ranks_and_drops_incomplete_rows() -> None:
     assert result.mean_rank == {"a": 2.5, "b": 2.5, "c": 1.0}
 
 
-def test_friedman_needs_two_providers_and_a_full_row() -> None:
+def test_friedman_needs_two_vendors_and_a_full_row() -> None:
     with pytest.raises(ValueError, match="two vendors"):
         friedman({"q1": {"a": 1.0}})
     with pytest.raises(ValueError, match="every vendor"):

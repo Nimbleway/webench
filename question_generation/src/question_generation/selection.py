@@ -81,7 +81,7 @@ TARGETS: dict[str, Callable[[], dict[Cell, int]]] = {
     "smoke": lambda: grid(TOOLS, CATEGORIES, 1),
     "pilot": pilot_targets,
     "round1": lambda: grid(TOOLS, ROUND1_CATS, 2),
-    # effort design on every category, enough rows for ~50 paired questions per provider
+    # effort design on every category, enough rows for ~50 paired questions per vendor
     "round2": lambda: grid(TOOLS, CATEGORIES, 4),
     # dress rehearsal: every category, the long-run mix, ~180 kept
     "round3": lambda: grid(("search",), CATEGORIES, 7) | grid(("research",), CATEGORIES, 5),

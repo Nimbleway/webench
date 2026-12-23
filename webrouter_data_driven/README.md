@@ -9,6 +9,8 @@ and it never imports webrouter.
 pip install webrouter webrouter-data-driven
 ```
 
+`optimize_for` needs a release after 0.2.0. On 0.2.0, use `prefer` (`{"prefer": "cheap"}`).
+
 ```python
 from web_router import WebRouter
 
@@ -19,8 +21,7 @@ with WebRouter(router="data-driven", router_config={"optimize_for": "cost"}) as 
 webrouter finds the router through the `webrouter.routers` entry point `data-driven` and builds it as
 `DataDrivenRouter(**router_config)`. The config takes `optimize_for` (`"balanced"`, `"cost"`,
 `"speed"` or `"quality"`) and `browse` (whether a request that needs a browser goes to `browse`). The older
-`prefer` (`"cheap"`, `"fast"`, `"accurate"` or none) still works; given both, `optimize_for` wins. Release 0.2.0 takes
-only `prefer`: `optimize_for` needs a later one. A request that carries its own `optimize_for` is ordered by that
+`prefer` (`"cheap"`, `"fast"`, `"accurate"` or none) still works; given both, `optimize_for` wins. A request that carries its own `optimize_for` is ordered by that
 instead of the router's.
 
 ## What it answers
