@@ -83,7 +83,7 @@ ROUND1_CATS = [
 ]
 ROUND1_STYLES = {"search": ["freshqa", "browsecomp"], "research": ["deepresearch_bench", "widesearch"]}
 # Round 3 (dress rehearsal): the long-run freshness and difficulty mix, with controlled comparisons. Search splits
-# 50/50 between the effort recipe and a long-tail recipe (rounds 1-2: effort design didn't move Search; providers
+# 50/50 between the effort recipe and a long-tail recipe (rounds 1-2: effort design didn't move Search; vendors
 # differed most on long-tail categories). webwalkerqa is out (86% saturated on the pilot).
 ROUND3_STYLES = {
     "search": ["simpleqa_verified", "browsecomp", "freshqa", "hle"],
@@ -92,7 +92,7 @@ ROUND3_STYLES = {
 # Research v2.1 (separation loop, 2026-11-19): the first judged research_e2e answers showed effort pays on hard
 # questions built on complete lists or linked pages, in the WideSearch / DeepSearchQA styles; newest-vs-stale and
 # primary-exact questions, easy and medium ones, and the gov/legal, news and finance categories were aced by every
-# provider's low tier.
+# vendor's low tier.
 V21_CATS = ["academic/research", "location/geo", "companies", "coding/developer", "people", "shopping", "weather"]
 V21_STYLES: list[str | None] = ["widesearch", "deepsearchqa"]
 # Search v2.1: the same breadth / linked-pages recipe on the Search categories, BrowseComp-style or free.

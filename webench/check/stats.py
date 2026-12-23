@@ -41,8 +41,8 @@ def chi2_sf(x: float, df: int) -> float:
 
 
 class FriedmanResult(Record):
-    """Do providers differ question by question? Ranks within each question (ties averaged; 1 is the lowest score),
-    over the questions every provider has."""
+    """Do vendors differ question by question? Ranks within each question (ties averaged; 1 is the lowest score),
+    over the questions every vendor has."""
 
     n: int
     providers: list[str]
@@ -63,14 +63,14 @@ def _ranks(row: Mapping[str, float], providers: list[str]) -> dict[str, float]:
 
 def friedman(table: Mapping[str, Mapping[str, float]]) -> FriedmanResult:
     """The Friedman statistic, corrected for ties (scores tie often: a vendor_error is 0), and its chi-square p with
-    k - 1 df over ``table`` (question -> provider -> score). Rows missing a provider are left out; 0 (p 1) when every
-    row is one tie. ValueError under two providers or with no full row."""
+    k - 1 df over ``table`` (question -> vendor -> score). Rows missing a vendor are left out; 0 (p 1) when every
+    row is one tie. ValueError under two vendors or with no full row."""
     providers = sorted({provider for row in table.values() for provider in row})
     if len(providers) < 2:
-        raise ValueError(f"friedman needs at least two providers, got {providers}")
+        raise ValueError(f"friedman needs at least two vendors, got {providers}")
     rows = [row for row in table.values() if all(provider in row for provider in providers)]
     if not rows:
-        raise ValueError("friedman needs at least one question that every provider has")
+        raise ValueError("friedman needs at least one question that every vendor has")
     totals = dict.fromkeys(providers, 0.0)
     for row in rows:
         for provider, rank in _ranks(row, providers).items():

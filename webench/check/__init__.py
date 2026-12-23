@@ -1,4 +1,4 @@
-"""`webench check`: is a run healthy, does effort pay, and do its questions separate providers. Reads only.
+"""`webench check`: is a run healthy, does effort pay, and do its questions separate vendors. Reads only.
 
 The gates are a table (``gates.GATES``) over per-config health (``health.config_health``), so other commands can
 gate their own configs the same way.

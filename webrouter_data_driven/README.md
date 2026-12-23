@@ -9,23 +9,27 @@ and it never imports webrouter.
 pip install webrouter webrouter-data-driven
 ```
 
+`optimize_for` needs a release after 0.2.0. On 0.2.0, use `prefer` (`{"prefer": "cheap"}`).
+
 ```python
 from web_router import WebRouter
 
-with WebRouter(router="data-driven", router_config={"prefer": "cheap"}) as router:
+with WebRouter(router="data-driven", router_config={"optimize_for": "cost"}) as router:
     print(router.plan("compare EV battery chemistries in depth"))
 ```
 
 webrouter finds the router through the `webrouter.routers` entry point `data-driven` and builds it as
-`DataDrivenRouter(**router_config)`. The config takes `prefer` (`"cheap"`, `"fast"`, `"accurate"` or none) and
-`browse` (whether a request that needs a browser goes to `browse`).
+`DataDrivenRouter(**router_config)`. The config takes `optimize_for` (`"balanced"`, `"cost"`,
+`"speed"` or `"quality"`) and `browse` (whether a request that needs a browser goes to `browse`). The older
+`prefer` (`"cheap"`, `"fast"`, `"accurate"` or none) still works; given both, `optimize_for` wins. A request that carries its own `optimize_for` is ordered by that
+instead of the router's.
 
 ## What it answers
 
 The plugin speaks webrouter's router wire format (schema 1):
 
 - `route(request: dict) -> dict` takes the request webrouter sends (prompt, candidates, URLs, budget, pinned
-  method, preference) and returns the decision: the methods to run, the backends to try in order, and why.
+  method, preference, the call's own `optimize_for`) and returns the decision: the methods to run, the backends to try in order, and why.
 - `describe() -> dict` names the release version, the backend modes it wants to be shown (`extra_modes`) and the
   measured cost of each method, backend and mode (`measured_costs`), which webrouter prices with under a budget.
   It routes every method (`route_tools=[]`) and does not take over mode choice (`route_modes=false`).
@@ -44,8 +48,10 @@ and a test keeps the two equal. A new release is cut in three steps:
    A candidate that `webench release run` built and validated is imported instead with
    `make import-candidate CANDIDATE=<run folder>/candidate [VERSION=0.3.0]`. webench trained it with this
    package's features, so there is no training code to replay: the golden file is rebuilt from the new files. The
-   version defaults to the next patch above the shipped release, and the `CHANGELOG.md` section is written too.
-2. Add a `CHANGELOG.md` section for the version, open a pull request and merge it.
+   version defaults to the next patch above the shipped release, and the `CHANGELOG.md` section is written too, with
+   what was under `[Unreleased]`.
+2. After `make release`, turn `[Unreleased]` in `CHANGELOG.md` into the version's section and add the data release to
+   it; `make import-candidate` has done this. Open a pull request and merge it.
 3. Tag the merge commit `ddrm-v0.3.0` and push the tag. The release workflow
    (`.github/workflows/ddrm-release.yml`) checks the package and publishes it to PyPI. webrouter then moves
    its `webrouter-data-driven==` pin to the new version in a pull request of its own.

@@ -107,34 +107,34 @@ def _quality(q: ToolQuality, labels: dict[str, str]) -> list[str]:
         "",
         f"Saturated: {s.saturated} of {s.checked} questions"
         + (f" ({_pct(s.share, 0)}; lower is better)" if s.share is not None else " (lower is better)")
-        + ": fully correct at each scored provider's lowest eligible tier, or of all but one of four or more.",
+        + ": fully correct at each scored vendor's lowest eligible tier, or of all but one of four or more.",
     ]
     out.append(
-        "Provider spread: none (needs two providers on a question)."
+        "Vendor spread: none (needs two vendors on a question)."
         if q.spread is None
-        else f"Provider spread: {_pts(q.spread.mean)} pts on average over {q.spread.n} questions (best minus worst "
-        "provider, each at its best tier)."
+        else f"Vendor spread: {_pts(q.spread.mean)} pts on average over {q.spread.n} questions (best minus worst "
+        "vendor, each at its best tier)."
     )
     if q.spread and q.spread.best_config_hashes:
         best = {v: [labels[h] for h in hashes] for v, hashes in q.spread.best_config_hashes.items()}
-        out.append(f"Best configs used in provider spread (ties included): {_providers(best)}.")
+        out.append(f"Best configs used in vendor spread (ties included): {_providers(best)}.")
     if q.providers:
         providers = {v: [labels[h] for h in hashes] for v, hashes in q.provider_hashes.items()} or q.providers
         out.append(f"Lowest-tier representatives: {_providers(providers)}.")
     f = q.friedman
     out.append(
-        f"Friedman test: not run (needs {FRIEDMAN_MIN_PROVIDERS} providers on {FRIEDMAN_MIN_QUESTIONS} questions)."
+        f"Friedman test: not run (needs {FRIEDMAN_MIN_PROVIDERS} vendors on {FRIEDMAN_MIN_QUESTIONS} questions)."
         if f is None
-        else f"Friedman test over {f.n} questions and {len(f.providers)} providers gives χ² = {f.statistic:.2f}. "
+        else f"Friedman test over {f.n} questions and {len(f.providers)} vendors gives χ² = {f.statistic:.2f}. "
         f"The chi-square approximation gives p ≈ {f.p:.4g} and can be inaccurate for small samples. "
         "Mean rank " + ", ".join(f"{_text(p)} {r:.2f}" for p, r in f.mean_rank.items()) + "."
     )
     n = q.noise
     out.append(
-        f"Judge noise: no baseline (needs {NOISE_MIN_PAIRS} repeat pairs on this tool's questions and two providers)."
+        f"Judge noise: no baseline (needs {NOISE_MIN_PAIRS} repeat pairs on this tool's questions and two vendors)."
         if n is None
         else f"Judge noise: {n.repeat_pairs} repeat pairs, one judging's SD {_pts(n.per_answer_sd)} pts; noise alone "
-        f"spreads {n.providers} providers by {_pts(n.noise_only_spread)} pts, observed {_pts(n.observed_spread)}."
+        f"spreads {n.providers} vendors by {_pts(n.noise_only_spread)} pts, observed {_pts(n.observed_spread)}."
     )
     return [*out, ""]
 

@@ -61,6 +61,7 @@ LOCK = ROOT / "uv.lock"
 _LOCK_VERSION = re.compile(r'(\[\[package\]\]\nname = "webrouter-data-driven"\nversion = )"[^"]*"')
 ENTRIES = {TABLE_FILE: "tool_table", STAGE2_FILE: STAGE2_ENTRY, METHOD_FILE: METHOD_ENTRY}
 CHANGELOG_HEAD = "Each version is the data release the package ships.\n"
+UNRELEASED = "## [Unreleased]\n"
 
 MSG_NO_CANDIDATE = "{path} has no candidate.json naming the files it built"
 MSG_UNKNOWN_FILE = "the candidate names {name!r}, which is not a router file this package ships"
@@ -145,13 +146,20 @@ def golden_rows(table: ToolTable, stage2: Stage2 | None) -> list[list[Any]]:
 
 
 def with_changelog(text: str, version: str, files: list[str], built: str) -> str:
-    """``text`` with a section for ``version`` on top, naming the files it replaces."""
-    section = (
-        f"## [{version}]\n\n### Changed\n\n"
+    """``text`` with a section for ``version`` on top: what was unreleased, which ships in it, and the files it
+    replaces."""
+    changed = (
+        "### Data\n\n"
         f"- Data release {version}, built by webench on {built}: new {', '.join(f'`{name}`' for name in files)}.\n\n"
     )
     head, found, rest = text.partition(CHANGELOG_HEAD)
-    return f"{head}{found}\n{section}{rest.lstrip()}" if found else f"{section}{text}"
+    if not found:
+        return f"## [{version}]\n\n{changed}{text}"
+    unreleased, older = "", rest.lstrip()
+    if older.startswith(UNRELEASED):
+        unreleased, mark, released = older.removeprefix(UNRELEASED).lstrip().partition("## [")
+        older = mark + released
+    return f"{head}{found}\n## [{version}]\n\n{unreleased}{changed}{older}"
 
 
 def stage(folder: Path, version: str, files: dict[str, bytes], before: dict[str, Any], built: str) -> None:

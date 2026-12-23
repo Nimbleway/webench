@@ -23,7 +23,9 @@ ROOT = Path(__file__).resolve().parent.parent
 LATENCY_S = 0.05
 
 
-@pytest.mark.parametrize("config", [{}, {"browse": True}, {"prefer": "cheap"}, {"prefer": "accurate"}])
+@pytest.mark.parametrize(
+    "config", [{}, {"browse": True}, {"prefer": "cheap"}, {"prefer": "accurate"}, {"optimize_for": "speed"}]
+)
 def test_it_meets_the_router_plugin_contract(config: dict[str, Any]) -> None:
     check_router_plugin(DataDrivenRouter, config)
 
