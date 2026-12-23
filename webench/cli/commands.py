@@ -590,7 +590,7 @@ class Commands:
             )
         )
         for row in out.left_off:
-            print(f"left off {row.tool} {row.vendor_config}: {row.reason}")
+            print(f"left off {row.tool} {row.name}: {row.reason}")
         for kept in out.kept:
             print(
                 f"kept {kept.tool} {kept.name}: no config in vendor_configs.toml writes it, copied from the base file"

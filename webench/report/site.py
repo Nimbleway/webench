@@ -1,7 +1,8 @@
 """A site's ``webbench.json`` from a run's judged boards: values only.
 
 The site file (schema_version 3) is the base. Each tool a board is given for has its rows replaced with that board's
-config-level numbers; every other tool and all the page's text are copied from the base as they are. Only aggregates
+config-level numbers and names the judge that scored them; every other tool and all the page's text are copied from
+the base as they are. Rows scored by different judges never share a tool. Only aggregates
 over a config are written: no prompt id, question, answer or per-prompt value reaches the file. The same boards,
 base and stamp give the same bytes.
 """
@@ -34,15 +35,16 @@ class ReleaseStamp(Record):
 
 
 class LeftOff(Record):
-    """A board row the site file doesn't show, and why."""
+    """A board row, or a base row another judge scored, that the site file doesn't show, and why."""
 
     tool: Vertical
-    vendor_config: str
+    name: str
     reason: str
 
 
 class KeptRow(Record):
-    """A row of the base file no config in vendor_configs.toml can write, copied as it is."""
+    """A row of the base file no config in vendor_configs.toml can write and the board's judge scored, copied as it
+    is."""
 
     tool: Vertical
     name: str
@@ -151,11 +153,16 @@ def _row(shown: _Shown, site_tier: int) -> dict[str, Any]:
 
 
 def _tool_rows(
-    tool: Vertical, board: Board, configs: Mapping[str, VendorConfig], base_rows: list[dict[str, Any]]
+    tool: Vertical,
+    board: Board,
+    configs: Mapping[str, VendorConfig],
+    base_rows: list[dict[str, Any]],
+    base_judge: str | None,
 ) -> tuple[list[dict[str, Any]], list[LeftOff], list[KeptRow]]:
     """The tool's rows: names already on the site in their order there, new ones after in the board's order. Tiers
     are the board's (paired over prompts both answered), renumbered from 1 over the board's rows shown. A base row
-    no config with a site entry names (one webench doesn't run) is kept as it is, its tier included."""
+    no config with a site entry names (one webench doesn't run) is kept as it is, its tier included, when the board's
+    judge scored it too, and left off when another did: their scores don't compare."""
     shown: list[_Shown] = []
     left_off: list[LeftOff] = []
     for result in board.tools[tool]:
@@ -166,13 +173,17 @@ def _tool_rows(
                     f"{tool}: {result.vendor_config} is tiered on the board but the site can't show it ({row}); its "
                     "rows set the other rows' tiers, so board only the configs the site shows"
                 )
-            left_off.append(LeftOff(tool=tool, vendor_config=result.vendor_config, reason=row))
+            left_off.append(LeftOff(tool=tool, name=result.vendor_config, reason=row))
         else:
             shown.append(row)
     tiers = sorted({row.board_tier for row in shown})
     rows = [_row(row, tiers.index(row.board_tier) + 1) for row in shown]
     written = {f"{config.vendor}.{config.tier}" for config in configs.values() if config.tool == tool and config.site}
-    kept = [row for row in base_rows if row.get("name") not in written]
+    unwritten = [row for row in base_rows if row.get("name") not in written]
+    same_judge = base_judge == board.scorer_version
+    kept, dropped = (unwritten, []) if same_judge else ([], unwritten)
+    reason = f"judged by {base_judge or 'an unnamed judge'}, not the board's {board.scorer_version}"
+    left_off += [LeftOff(tool=tool, name=row["name"], reason=reason) for row in dropped]
     rows += kept
     position = {row.get("name"): index for index, row in enumerate(base_rows)}
     rows.sort(key=lambda row: position.get(row["name"], len(position)))
@@ -195,7 +206,8 @@ def _checked_base(base: Any) -> dict[str, Any]:
 def site_export(
     base: Any, boards: Mapping[Vertical, Board], configs: Mapping[str, VendorConfig], stamp: ReleaseStamp
 ) -> SiteExport:
-    """``base`` (the parsed site file) with the boards' tools replaced and the stamp written. SiteExportRefused for a
+    """``base`` (the parsed site file) with the boards' tools replaced, each naming its judge, and the stamp written.
+    A base tool that names no judge was scored by the file's top-level ``judge``. SiteExportRefused for a
     base of another schema, a tool the base doesn't show, a board without that tool, or boards of different judges."""
     base = _checked_base(base)
     if len({board.scorer_version for board in boards.values()}) > 1:
@@ -212,7 +224,8 @@ def site_export(
             continue
         if tool["id"] not in board.tools:
             raise SiteExportRefused(f"the {tool['id']} board has no {tool['id']} results")
-        rows, dropped, copied = _tool_rows(tool["id"], board, configs, tool.get("providers", []))
+        judge = tool.get("judge", base.get("judge"))
+        rows, dropped, copied = _tool_rows(tool["id"], board, configs, tool.get("providers", []), judge)
         left_off += dropped
         kept += copied
         if len(rows) == len(copied):
@@ -223,7 +236,8 @@ def site_export(
                 f"the {tool['id']} board has {n} prompts and the site shows {tool['n']}: board only the site's ids"
             )
         asked = max(row["n_requests"] for row in rows)
-        tools.append({**tool, "n": n, "requests_left_out": max(0, n - asked), "providers": rows})
+        scored = {"judge": board.scorer_version, "n": n, "requests_left_out": max(0, n - asked), "providers": rows}
+        tools.append({**tool, **scored})
     scorer = next(iter(boards.values())).scorer_version if boards else None
     out = {
         **base,

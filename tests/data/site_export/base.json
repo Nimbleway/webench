@@ -91,6 +91,7 @@
     },
     {
       "id": "research",
+      "judge": "0.9.0",
       "label": "Research",
       "n": 10,
       "requests_left_out": 0,
