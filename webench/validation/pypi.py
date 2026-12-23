@@ -1,8 +1,9 @@
 """The baseline WebRouter's source from PyPI: the release's sdist, checked against the sha256 PyPI publishes.
 
 A release up to 0.19 ships its data-driven tables inside ``web_router``, so its own sdist is the baseline. A later
-release moved them into the ``webrouter-data-driven`` package and requires one exact version of it (``PKG-INFO``'s
-``Requires-Dist``): the baseline is then that package's sdist, at that version.
+release moved them into the ``webrouter-data-driven`` package and requires it (``PKG-INFO``'s ``Requires-Dist``): the
+baseline is then that package's sdist, at the version the requirement pins, or for a range the newest final,
+non-yanked release on PyPI it allows (the one a fresh install of that WebRouter resolves to today).
 
 Each verified sdist is unpacked privately. Its completed source tree is published once at the sdist's digest,
 so a concurrent fetch never changes the files another build is reading.
@@ -20,6 +21,9 @@ from email.parser import BytesHeaderParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
+
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
+from packaging.version import InvalidVersion, Version
 
 from webench.errors import BaselineUnavailable
 from webench.hashing import sha256_hex
@@ -58,10 +62,9 @@ class UnpackedSdist(Record):
     tree: Path
 
 
-def tables_pin(tree: Path, version: str) -> str | None:
-    """The ``webrouter-data-driven`` version a WebRouter sdist requires, read from its ``PKG-INFO`` (the metadata an
-    install resolves); None when it requires no such package. BaselineUnavailable when it requires it without one
-    exact version."""
+def tables_requirement(tree: Path, version: str) -> SpecifierSet | None:
+    """The ``webrouter-data-driven`` versions a WebRouter sdist allows, read from its ``PKG-INFO`` (the metadata an
+    install resolves); None when it requires no such package. BaselineUnavailable when the specifier can't be read."""
     try:
         with (tree / "PKG-INFO").open("rb") as metadata:
             requirements = BytesHeaderParser().parse(metadata).get_all("Requires-Dist") or []
@@ -70,12 +73,21 @@ def tables_pin(tree: Path, version: str) -> str | None:
     for requirement in requirements:
         if (match := _PIN.fullmatch(str(requirement))) is None:
             continue
-        spec = match["spec"].strip()
-        if not spec.startswith("==") or not RELEASE_VERSION.fullmatch(pinned := spec[2:].strip()):
+        spec = match["spec"].strip().strip("()")
+        try:
+            return SpecifierSet(spec)
+        except InvalidSpecifier as error:
             raise BaselineUnavailable(
-                f"{WEBROUTER_PACKAGE} {version} doesn't pin {TABLES_PACKAGE} to one version: {spec!r}"
-            )
-        return pinned
+                f"{WEBROUTER_PACKAGE} {version} requires {TABLES_PACKAGE} with an unreadable version: {spec!r}"
+            ) from error
+    return None
+
+
+def _exact(spec: SpecifierSet) -> str | None:
+    """The one version an ``==X`` specifier pins, else None."""
+    [*specifiers] = spec
+    if len(specifiers) == 1 and specifiers[0].operator == "==" and RELEASE_VERSION.fullmatch(specifiers[0].version):
+        return specifiers[0].version
     return None
 
 
@@ -95,6 +107,26 @@ class PyPI:
 
     def latest(self) -> str:
         return str(self._json(f"{self.index}/{WEBROUTER_PACKAGE}/json")["info"]["version"])
+
+    def tables_version(self, spec: SpecifierSet, version: str) -> str:
+        """The ``webrouter-data-driven`` version WebRouter ``version``'s ``spec`` resolves to: the version an ``==``
+        pin names, else the newest final, non-yanked release on PyPI the range allows."""
+        if (pinned := _exact(spec)) is not None:
+            return pinned
+        published: dict[Version, str] = {}
+        for name, files in self._json(f"{self.index}/{TABLES_PACKAGE}/json").get("releases", {}).items():
+            try:
+                parsed = Version(name)
+            except InvalidVersion:
+                continue
+            if files and not all(file.get("yanked") for file in files):
+                published[parsed] = name
+        if not (allowed := sorted(spec.filter(published))):
+            raise BaselineUnavailable(
+                f"{WEBROUTER_PACKAGE} {version} requires {TABLES_PACKAGE}{spec}, "
+                "which allows no published final release"
+            )
+        return published[allowed[-1]]
 
     def _sdist(self, package: str, version: str) -> dict[str, Any]:
         files = self._json(f"{self.index}/{package}/{version}/json")["urls"]
@@ -144,11 +176,12 @@ class PyPI:
                 package=WEBROUTER_PACKAGE,
                 sdist_version=version,
             )
-        if (pinned := tables_pin(own.tree, version)) is None:
+        if (spec := tables_requirement(own.tree, version)) is None:
             raise BaselineUnavailable(
                 f"{WEBROUTER_PACKAGE} {version} ships no {(DATA_DIR / MANIFEST).as_posix()} and pins no "
                 f"{TABLES_PACKAGE}: no data-driven tables to build from"
             )
+        pinned = self.tables_version(spec, version)
         tables = self._source(TABLES_PACKAGE, pinned, cache / TABLES_PACKAGE / pinned)
         return Baseline(
             version=version, sdist_sha256=tables.sha256, tree=tables.tree, package=TABLES_PACKAGE, sdist_version=pinned
