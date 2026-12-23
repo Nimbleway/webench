@@ -221,6 +221,23 @@ def test_provider_fatal_still_aborts_the_call(prompts: list[str]) -> None:
     assert exc.value.error_type == "provider_fatal"
 
 
+def test_a_fatal_error_does_not_wait_for_slower_dimensions() -> None:
+    release = threading.Event()
+
+    def grade(dimension: str, _prompt: str) -> DimensionGrade:
+        if dimension == "fatal":
+            raise JudgeError("access denied", error_type="provider_fatal")
+        assert release.wait(30)
+        return DimensionGrade(score=6, text="ok")
+
+    try:
+        with pytest.raises(JudgeError):
+            scorer._grade_concurrently(grade, [("slow", ""), ("fatal", "")], 2)
+        assert not release.is_set()
+    finally:
+        release.set()
+
+
 def test_unexpected_judge_exception_propagates() -> None:
     def judge(_dimension: str, _prompt: str) -> DimensionGrade:
         raise RuntimeError("bug in the judge")

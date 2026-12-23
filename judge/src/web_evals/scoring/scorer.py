@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import contextvars
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -226,10 +226,12 @@ def _grade_concurrently(
     workers = min(workers, len(prompts_))
     if workers <= 1:
         return [_grade_one(grade, d, p) for d, p in prompts_]
-    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="web-evals-dimension") as pool:
+    pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="web-evals-dimension")
+    try:
         futures = [pool.submit(contextvars.copy_context().run, _grade_one, grade, d, p) for d, p in prompts_]
-        try:
-            return [f.result() for f in futures]
-        except BaseException:
-            pool.shutdown(cancel_futures=True)
-            raise
+        done, _ = wait(futures, return_when=FIRST_EXCEPTION)
+        for future in done:
+            future.result()  # a fatal error is raised now, not after the slower dimensions
+        return [f.result() for f in futures]
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
