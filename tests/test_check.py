@@ -404,12 +404,12 @@ Thresholds: answered ≥ 90.0%, judged ≥ 95.0%; the effort verdict needs ≥ 1
 
 ## Question quality: research
 
-Saturated: 0 of 0 questions (lower is better): fully correct at each scored provider's lowest eligible tier, \
+Saturated: 0 of 0 questions (lower is better): fully correct at each scored vendor's lowest eligible tier, \
 or of all but one of four or more.
-Provider spread: none (needs two providers on a question).
+Vendor spread: none (needs two vendors on a question).
 Lowest-tier representatives: exa (exa.research@low).
-Friedman test: not run (needs 3 providers on 5 questions).
-Judge noise: no baseline (needs 10 repeat pairs on this tool's questions and two providers).
+Friedman test: not run (needs 3 vendors on 5 questions).
+Judge noise: no baseline (needs 10 repeat pairs on this tool's questions and two vendors).
 """
 
 

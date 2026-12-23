@@ -1,7 +1,7 @@
 """Research fit: keep a Research question only if it needs several pages, by two model families.
 
 Each family estimates the distinct pages a complete, correct answer needs. A question is research-fit only when both
-say 3 or more; one page that already holds the answer makes it a Search question. No provider or model answer is used.
+say 3 or more; one page that already holds the answer makes it a Search question. No vendor or model answer is used.
 """
 
 import asyncio

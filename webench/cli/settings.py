@@ -130,7 +130,7 @@ class Summary(BaseModel):
 
 class Check(BaseModel):
     """Check a run: health gates (exit 1 when one fails), whether effort pays, and whether its questions separate
-    providers. Writes check.json and CHECK.md; reads only, so a run in progress can be checked. With --rules, checks
+    vendors. Writes check.json and CHECK.md; reads only, so a run in progress can be checked. With --rules, checks
     harness runs against a rule set in harness_rules.toml instead, and prints the paired report."""
 
     run: list[Path] = Field(

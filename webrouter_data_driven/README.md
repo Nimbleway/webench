@@ -49,7 +49,8 @@ and a test keeps the two equal. A new release is cut in three steps:
    package's features, so there is no training code to replay: the golden file is rebuilt from the new files. The
    version defaults to the next patch above the shipped release, and the `CHANGELOG.md` section is written too, with
    what was under `[Unreleased]`.
-2. Add a `CHANGELOG.md` section for the version, open a pull request and merge it.
+2. After `make release`, turn `[Unreleased]` in `CHANGELOG.md` into the version's section and add the data release to
+   it; `make import-candidate` has done this. Open a pull request and merge it.
 3. Tag the merge commit `ddrm-v0.3.0` and push the tag. The release workflow
    (`.github/workflows/ddrm-release.yml`) checks the package and publishes it to PyPI. webrouter then moves
    its `webrouter-data-driven==` pin to the new version in a pull request of its own.
