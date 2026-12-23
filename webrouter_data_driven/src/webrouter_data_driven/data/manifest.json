@@ -1,15 +1,15 @@
 {
-  "_about": "The data-driven router's release: one version for its data files and the features they were trained with. Written by `make data-driven-router`; do not edit by hand.",
+  "_about": "The data-driven router's release: one version for its data files and the features they were trained with. Written by `make import-candidate`; do not edit by hand.",
   "router": "data-driven",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "schema": 1,
-  "built": "2026-12-10",
+  "built": "2026-12-23",
   "tool_table": {
     "file": "tool_table.json",
-    "sha256": "6e993a376dd4269068b3e36dcdced9474f702453238d4145b73ec2e3bb7c8170",
+    "sha256": "bdfe72dd73200de696074f09a963a5e18c70351818b364ca56bf5b9a9d5b54c3",
     "requests": 2678,
     "version": "0.1.1",
-    "trained_at": "2026-11-24",
+    "trained_at": "2026-12-22",
     "sources": [
       {
         "name": "synthetic",
@@ -144,8 +144,8 @@
   },
   "stage2": {
     "file": "stage2.json",
-    "sha256": "5068a158d3c9cd5a23b6525c5047e448548a1aa2a8a60b47839474613afd23c3",
+    "sha256": "765d965eecebcd9f2fa5e18732471dc56edaf70deef5388e636337aa8fd79931",
     "features": 39,
-    "terms": 22829
+    "terms": 11567
   }
 }

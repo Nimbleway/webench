@@ -1,6 +1,6 @@
 [project]
 name = "webrouter-data-driven"
-version = "0.2.0"  # the data release's version too: make release sets it, tests/test_plugin.py checks it
+version = "0.2.1"  # the data release's version too: make release sets it, tests/test_plugin.py checks it
 description = "web-router's data-driven router as a router plugin: web methods and backends ranked from measured tables, with no model call"
 readme = "README.md"
 license = "Apache-2.0"

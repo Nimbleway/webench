@@ -2,6 +2,12 @@
 
 Each version is the data release the package ships.
 
+## [0.2.1]
+
+### Changed
+
+- Data release 0.2.1, built by webench on 2026-12-23: new `stage2.json`, `tool_table.json`.
+
 ## [0.2.0]
 
 ### Added
