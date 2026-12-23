@@ -10,10 +10,10 @@ _VERSION_LINE = re.compile(r'^version = "[^"]*"', re.MULTILINE)
 MSG_NO_VERSION = "{path} has no top-level version line to set"
 
 
-def set_version(version: str, pyproject: Path = PYPROJECT) -> None:
-    """Write ``version`` as the project's version, the first ``version = "..."`` line being [project]'s."""
-    text = pyproject.read_text(encoding="utf-8")
-    updated, count = _VERSION_LINE.subn(f'version = "{version}"', text, count=1)
+def with_version(pyproject: Path, version: str) -> str:
+    """``pyproject``'s text with ``version`` as the project's version: the first ``version = "..."`` line,
+    [project]'s."""
+    updated, count = _VERSION_LINE.subn(f'version = "{version}"', pyproject.read_text(encoding="utf-8"), count=1)
     if not count:
         raise ValueError(MSG_NO_VERSION.format(path=pyproject))
-    pyproject.write_text(updated, encoding="utf-8")
+    return updated

@@ -15,8 +15,9 @@ from typing import Any
 
 from scripts.release_files import matches, sha256
 from scripts.release_providers import provider_table
-from webrouter_data_driven.constants import DATA_DRIVEN_MANIFEST_FILE
+from webrouter_data_driven.constants import DATA_DRIVEN_MANIFEST_FILE, DATA_DRIVEN_ROUTER_NAME, DATA_DRIVEN_SCHEMA
 from webrouter_data_driven.providers import checked_points
+from webrouter_data_driven.table import checked_table
 
 TABLE_FILE = "tool_table.json"
 PROVIDER_FILE = "provider_table.json"
@@ -25,6 +26,7 @@ CARRIED_ENTRIES = ("method_table", "stage2")
 """Release files an import may not bring: one that does not keeps the shipped ones, checked against their checksums."""
 
 MSG_SOURCE_COUNTS = "source examples must be non-negative integers summing to the table's request count"
+MSG_TOOL_PROVENANCE = "the tool table needs its version, trained_at and a list of sources with their examples"
 MSG_VERSION = (
     "the requested release version must match the delivered table version; another is taken only while the tool "
     "table is unchanged from the shipped one: the shipped release's own, or a higher one with a lookup table"
@@ -68,15 +70,38 @@ def shipped(folder: Path) -> dict[str, Any]:
 def tool_entry(table: bytes) -> dict[str, Any]:
     """The manifest's entry for a delivered tool table: its checksum, request count and training sources."""
     data = json.loads(table)
-    requests = data["tables"][0][""][-1]
-    provenance = {name: data[name] for name in ("version", "trained_at", "sources")}
-    counts = [entry["examples"] for entry in provenance["sources"]]
+    requests = checked_table("", data).tables[0][""][-1]
+    provenance = {name: data.get(name) for name in ("version", "trained_at", "sources")}
+    sources = provenance["sources"]
+    provenance_is_text = all(
+        isinstance(provenance[name], str) and provenance[name] for name in ("version", "trained_at")
+    )
+    if (
+        not provenance_is_text
+        or not isinstance(sources, list)
+        or not all(isinstance(source, dict) for source in sources)
+    ):
+        raise ValueError(MSG_TOOL_PROVENANCE)
+    counts = [entry.get("examples") for entry in sources]
     if any(type(count) is not int or count < 0 for count in counts) or sum(counts) != requests:
         raise ValueError(MSG_SOURCE_COUNTS)
     return {"file": TABLE_FILE, "sha256": sha256(table), "requests": requests, **provenance}
 
 
-def _numbers(version: object) -> tuple[int, int, int] | None:
+def manifest_head(version: str, built: str, tool: dict[str, Any], written_by: str) -> dict[str, Any]:
+    """The fields every release's manifest starts with; ``written_by`` is the make target that writes it."""
+    return {
+        "_about": "The data-driven router's release: one version for its data files and the features they were "
+        f"trained with. Written by `make {written_by}`; do not edit by hand.",
+        "router": DATA_DRIVEN_ROUTER_NAME,
+        "version": version,
+        "schema": DATA_DRIVEN_SCHEMA,
+        "built": built,
+        "tool_table": tool,
+    }
+
+
+def numbers(version: object) -> tuple[int, int, int] | None:
     """``version`` as its three numbers, ``x.y.z``; ``None`` for anything else."""
     found = VERSION_FORM.fullmatch(version) if isinstance(version, str) else None
     return None if found is None else (int(found[1]), int(found[2]), int(found[3]))
@@ -90,7 +115,7 @@ def check_version(entry: dict[str, Any], version: str, before: dict[str, Any], l
     higher one than the shipped release's (the provider table alone is refreshed). A lookup table never takes
     a release back: not even to the table's own version, once a higher one shipped.
     """
-    asked, released = _numbers(version), _numbers(before.get("version"))
+    asked, released = numbers(version), numbers(before.get("version"))
     if asked is None:
         raise ValueError(MSG_VERSION_FORM.format(got=version))
     if released is not None and asked < released:

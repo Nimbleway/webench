@@ -8,6 +8,8 @@ import json
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
+from itertools import product
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +18,7 @@ import pytest
 from scripts import import_candidate as candidate_import
 from scripts import import_release as importer
 from scripts.release_replay import differences
+from webrouter_data_driven.features import featurize
 from webrouter_data_driven.stage2 import checked_stage2
 from webrouter_data_driven.table import checked_table
 
@@ -111,14 +114,109 @@ def test_the_version_asked_is_taken_when_it_is_higher(release: Release, tmp_path
     assert release.manifest()["version"] == NEXT_MINOR
 
 
-@pytest.mark.parametrize("asked", [SHIPPED, "0.0.0", f"{MAJOR}.{MINOR + 1}", f"v{NEXT_MINOR}"])
-def test_a_version_not_higher_than_the_shipped_one_changes_nothing(
-    release: Release, tmp_path: Path, asked: str
+@pytest.mark.parametrize(
+    ("asked", "reason"),
+    [
+        (SHIPPED, "higher than the shipped"),
+        ("0.0.0", "higher than the shipped"),
+        (f"{MAJOR}.{MINOR + 1}", "three numbers"),
+        (f"v{NEXT_MINOR}", "three numbers"),
+    ],
+)
+def test_a_version_not_higher_than_the_shipped_one_or_not_three_numbers_changes_nothing(
+    release: Release, tmp_path: Path, asked: str, reason: str
 ) -> None:
     folder = write_candidate(tmp_path / "candidate", {"tool_table.json": retrained_table()})
     before = release.snapshot()
-    with pytest.raises(ValueError, match="higher than the shipped"):
+    with pytest.raises(ValueError, match=reason):
         candidate_import.import_candidate(folder, asked)
+    assert release.snapshot() == before
+
+
+def test_a_release_the_fixed_requests_do_not_cover_changes_nothing(release: Release, tmp_path: Path) -> None:
+    table = json.loads(retrained_table())
+    deepest = table["tables"][-1]
+    reached = {"|".join(featurize(prompt, table["features"])) for prompt in candidate_import.prompts()}
+    values = [sorted({key.split("|")[index] for key in deepest}) for index in range(len(table["features"]))]
+    unreached = next(("|".join(key) for key in product(*values) if "|".join(key) not in reached | set(deepest)), None)
+    assert unreached is not None, "the fixed requests reach every combination of feature values"
+    deepest[unreached] = [1] * len(table["labels"]) + [len(table["labels"])]
+    folder = write_candidate(tmp_path / "candidate", {"tool_table.json": json.dumps(table).encode()})
+    before = release.snapshot()
+    with pytest.raises(ValueError, match="the fixed requests do not cover"):
+        candidate_import.import_candidate(folder)
+    assert release.snapshot() == before
+
+
+def test_a_lock_with_no_entry_for_the_package_changes_nothing(release: Release, tmp_path: Path) -> None:
+    release.lock.write_text(release.lock.read_text().replace('name = "webrouter-data-driven"', 'name = "other"'))
+    folder = write_candidate(tmp_path / "candidate", {"tool_table.json": retrained_table()})
+    before = release.snapshot()
+    with pytest.raises(ValueError, match="no webrouter-data-driven entry"):
+        candidate_import.import_candidate(folder)
+    assert release.snapshot() == before
+
+
+def test_a_candidate_json_whose_files_is_not_an_object_is_refused(release: Release, tmp_path: Path) -> None:
+    folder = write_candidate(tmp_path / "candidate", {"tool_table.json": retrained_table()})
+    (folder / "candidate.json").write_text(json.dumps({"files": ["tool_table.json"]}))
+    before = release.snapshot()
+    with pytest.raises(ValueError, match="has no candidate.json"):
+        candidate_import.import_candidate(folder)
+    assert release.snapshot() == before
+
+
+def _without_trained_at(table: dict[str, Any]) -> None:
+    del table["trained_at"]
+
+
+def _a_table_as_a_list(table: dict[str, Any]) -> None:
+    table["tables"][-1] = list(table["tables"][-1])
+
+
+def _a_label_as_a_list(table: dict[str, Any]) -> None:
+    table["labels"][0] = [table["labels"][0]]
+
+
+def _a_text_count(table: dict[str, Any]) -> None:
+    table["tables"][0][""][0] = "1"
+
+
+def _a_number_for_trained_at(table: dict[str, Any]) -> None:
+    table["trained_at"] = 5
+
+
+def _a_second_key_for_every_request(table: dict[str, Any]) -> None:
+    table["tables"][0]["x"] = table["tables"][0][""]
+
+
+def _a_short_key(table: dict[str, Any]) -> None:
+    deepest = table["tables"][-1]
+    key = next(iter(deepest))
+    deepest[key.rsplit("|", 1)[0]] = deepest.pop(key)
+
+
+@pytest.mark.parametrize(
+    ("breaks", "why"),
+    [
+        (_without_trained_at, "needs its version, trained_at"),
+        (_a_number_for_trained_at, "needs its version, trained_at"),
+        (_a_second_key_for_every_request, "holds only the empty key"),
+        (_a_table_as_a_list, "not an object of features"),
+        (_a_label_as_a_list, "not an object of features"),
+        (_a_text_count, "not an object of features"),
+        (_a_short_key, "feature values"),
+    ],
+)
+def test_a_malformed_tool_table_is_refused_saying_why(
+    release: Release, tmp_path: Path, breaks: Callable[[dict[str, Any]], None], why: str
+) -> None:
+    table = json.loads(retrained_table())
+    breaks(table)
+    folder = write_candidate(tmp_path / "candidate", {"tool_table.json": json.dumps(table).encode()})
+    before = release.snapshot()
+    with pytest.raises(ValueError, match=why):
+        candidate_import.import_candidate(folder)
     assert release.snapshot() == before
 
 
