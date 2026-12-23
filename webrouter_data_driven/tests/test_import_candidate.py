@@ -163,10 +163,11 @@ def test_a_folder_with_no_candidate_json_exits_non_zero_as_its_own_process(tmp_p
 def test_what_was_unreleased_ships_in_the_new_version() -> None:
     before = (
         f"# Changelog\n\n{candidate_import.CHANGELOG_HEAD}\n"
-        "## [Unreleased]\n\n### Added\n\n- A code change.\n\n## [0.2.0]\n\n- First.\n"
+        "## [Unreleased]\n\n### Changed\n\n- A code change.\n\n## [0.2.0]\n\n- First.\n"
     )
     after = candidate_import.with_changelog(before, "0.2.1", ["tool_table.json"], "2026-12-21")
     assert "Unreleased" not in after
+    assert after.count("### Changed") == 1
     new, old = after.index("## [0.2.1]"), after.index("## [0.2.0]")
     assert new < after.index("- A code change.") < after.index("- Data release 0.2.1") < old
 
@@ -174,5 +175,5 @@ def test_what_was_unreleased_ships_in_the_new_version() -> None:
 def test_a_changelog_with_nothing_unreleased_gets_the_data_release_alone() -> None:
     before = f"{candidate_import.CHANGELOG_HEAD}\n## [0.2.0]\n\n- First.\n"
     after = candidate_import.with_changelog(before, "0.2.1", ["tool_table.json"], "2026-12-21")
-    assert after.startswith(f"{candidate_import.CHANGELOG_HEAD}\n## [0.2.1]\n\n### Changed\n\n- Data release 0.2.1")
+    assert after.startswith(f"{candidate_import.CHANGELOG_HEAD}\n## [0.2.1]\n\n### Data\n\n- Data release 0.2.1")
     assert after.endswith("\n\n## [0.2.0]\n\n- First.\n")

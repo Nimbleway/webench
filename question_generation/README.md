@@ -4,7 +4,7 @@ Writes fresh WebBench Search and Research questions from things that changed on 
 It is the generator behind the V2 question sets, ported from a script to a package. The prompts, categories, quotas, model
 choices and output records are unchanged.
 
-No gold answers are stored. No benchmarked provider's search is called. No human review.
+No gold answers are stored. No benchmarked vendor's search is called. No human review.
 
 ## The five steps
 
@@ -58,7 +58,7 @@ comparable with the source's when it is given.
 
 ## From builds to a question set
 
-Three steps run after the builds, with no provider or model answer involved:
+Three steps run after the builds, with no vendor or model answer involved:
 
 1. **Research fit** (`fit`): Claude (`claude-sonnet-5-5`) and GPT (`gpt-6.1-sol`) each estimate how many distinct pages
    a complete answer needs. A Research question is kept only if both say 3 or more; a family that fails three times

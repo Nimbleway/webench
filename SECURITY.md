@@ -39,6 +39,6 @@ These are all the places the code here sends data:
   each question to its model (`--model`, Anthropic by default). `planted-errors` and `closed-book` also judge
   answers, so they send what the judge sends.
 - **Question generation** (`question_generation/`): fetches public feeds and the pages they link to, and sends those
-  pages and the draft questions to its model providers, Anthropic and OpenAI.
+  pages and the draft questions to its model vendors, Anthropic and OpenAI.
 
 Each vendor's own terms and privacy policy apply to what it receives.

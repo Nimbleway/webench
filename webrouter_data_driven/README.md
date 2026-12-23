@@ -28,7 +28,7 @@ instead of the router's.
 The plugin speaks webrouter's router wire format (schema 1):
 
 - `route(request: dict) -> dict` takes the request webrouter sends (prompt, candidates, URLs, budget, pinned
-  method, preference) and returns the decision: the methods to run, the backends to try in order, and why.
+  method, preference, the call's own `optimize_for`) and returns the decision: the methods to run, the backends to try in order, and why.
 - `describe() -> dict` names the release version, the backend modes it wants to be shown (`extra_modes`) and the
   measured cost of each method, backend and mode (`measured_costs`), which webrouter prices with under a budget.
   It routes every method (`route_tools=[]`) and does not take over mode choice (`route_modes=false`).

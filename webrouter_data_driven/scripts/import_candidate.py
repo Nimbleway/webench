@@ -146,7 +146,7 @@ def with_changelog(text: str, version: str, files: list[str], built: str) -> str
     """``text`` with a section for ``version`` on top: what was unreleased, which ships in it, and the files it
     replaces."""
     changed = (
-        "### Changed\n\n"
+        "### Data\n\n"
         f"- Data release {version}, built by webench on {built}: new {', '.join(f'`{name}`' for name in files)}.\n\n"
     )
     head, found, rest = text.partition(CHANGELOG_HEAD)

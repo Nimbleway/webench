@@ -24,7 +24,7 @@ Prefer = Literal["cheap", "fast", "accurate"]
 """What a call may prefer: the cheapest, the fastest or the most accurate backend first."""
 
 OptimizeFor = Literal["balanced", "cost", "speed", "quality"]
-"""What the router is built to put first: the name and values to use in new code, each a :data:`Prefer` or none."""
+"""What a router, or one call, puts first: the name and values to use in new code, each a :data:`Prefer` or none."""
 
 PREFER_OF: Final[Mapping[OptimizeFor, Prefer | None]] = MappingProxyType(
     {"balanced": None, "cost": "cheap", "speed": "fast", "quality": "accurate"}
