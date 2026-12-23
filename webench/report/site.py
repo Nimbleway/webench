@@ -180,11 +180,10 @@ def _tool_rows(
     rows = [_row(row, tiers.index(row.board_tier) + 1) for row in shown]
     written = {f"{config.vendor}.{config.tier}" for config in configs.values() if config.tool == tool and config.site}
     unwritten = [row for row in base_rows if row.get("name") not in written]
-    kept = unwritten
-    if base_judge != board.scorer_version:
-        kept = []
-        reason = f"judged by {base_judge or 'an unnamed judge'}, not the board's {board.scorer_version}"
-        left_off += [LeftOff(tool=tool, name=row["name"], reason=reason) for row in unwritten]
+    same_judge = base_judge == board.scorer_version
+    kept, dropped = (unwritten, []) if same_judge else ([], unwritten)
+    reason = f"judged by {base_judge or 'an unnamed judge'}, not the board's {board.scorer_version}"
+    left_off += [LeftOff(tool=tool, name=row["name"], reason=reason) for row in dropped]
     rows += kept
     position = {row.get("name"): index for index, row in enumerate(base_rows)}
     rows.sort(key=lambda row: position.get(row["name"], len(position)))

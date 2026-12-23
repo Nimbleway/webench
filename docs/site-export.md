@@ -67,10 +67,11 @@ Give the run folder instead, which boards only the configs the site shows.
 
 A row of the base file that no config with a `site` entry names, such as a vendor's own agent API that webench
 doesn't run, is copied unchanged, tier included, and printed as `kept <tool> <name>`. That holds only when the
-board's judge scored it too, by the base tool's `judge`. Scores from different judges don't compare, so a row another
-judge scored is left off and printed with both judges' names. To show it again, score
-its answers with the new judge, compute its row and tier with the board's others, and put the row in the base file
-under a tool whose `judge` is that judge.
+board's judge scored it too: the base tool's `judge` (else the top-level one) must be the board's scorer version,
+character for character. If the top-level `judge` is a display name for that same judge, set the tool's `judge` to the
+scorer version before the first export. Scores from different judges don't compare, so a row another judge scored is
+left off and printed with both judges' names. To show it again, score its answers with the new judge, compute its row
+and tier with the board's others, and put the row in the base file under a tool whose `judge` is that judge.
 
 ## When it refuses
 
