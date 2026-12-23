@@ -259,12 +259,18 @@ def webrouter_sdist(version: str) -> bytes:
 
 class FakePyPI:
     """PyPI's JSON API and files for ``sdists`` (by package and version), from memory. ``published`` replaces the
-    sha256 the API gives for every sdist; ``latest`` is WebRouter's newest version. ``urls`` lists each URL asked."""
+    sha256 the API gives for every sdist; ``latest`` is WebRouter's newest version; ``yanked`` names sdists PyPI marks
+    yanked. ``urls`` lists each URL asked."""
 
     def __init__(
-        self, sdists: Mapping[tuple[str, str], bytes], *, published: str | None = None, latest: str = "0.18.0"
+        self,
+        sdists: Mapping[tuple[str, str], bytes],
+        *,
+        published: str | None = None,
+        latest: str = "0.18.0",
+        yanked: frozenset[tuple[str, str]] = frozenset(),
     ) -> None:
-        self.sdists, self.published, self.newest = dict(sdists), published, latest
+        self.sdists, self.published, self.newest, self.yanked = dict(sdists), published, latest, yanked
         self.urls: list[str] = []
 
     def sha256(self, package: str, version: str) -> str:
@@ -274,6 +280,13 @@ class FakePyPI:
         self.urls.append(url)
         if url.endswith("/webrouter/json"):
             return json.dumps({"info": {"version": self.newest}}).encode()
+        releases = {
+            version: [{"packagetype": "sdist", "yanked": (package, version) in self.yanked}]
+            for package, version in self.sdists
+            if url.endswith(f"/{package}/json")
+        }
+        if releases:
+            return json.dumps({"releases": releases}).encode()
         for (package, version), body in self.sdists.items():
             if url.endswith(f"/{package}/{version}/json"):
                 file = {

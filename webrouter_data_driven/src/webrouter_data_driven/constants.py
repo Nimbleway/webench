@@ -129,4 +129,5 @@ MSG_DATA_DRIVEN_ROOT = "it has no row for every request"
 MSG_DATA_DRIVEN_SHAPE = "it is not an object of features, labels, min_count and a list of row tables"
 MSG_DATA_DRIVEN_KEY_PARTS = "table 0 holds only the empty key; a key in table N joins N feature values with |"
 
+MSG_OPTIMIZE_FOR = "optimize_for takes {known} or None; got {got!r}."
 MSG_PREFER = "prefer takes {known} or None; got {got!r}."

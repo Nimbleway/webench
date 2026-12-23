@@ -26,7 +26,7 @@ def extract_json_object(text: str) -> dict[str, Any]:
     """
     # The object starts at the first "{" (after any leading prose). A reply whose object doesn't decode is an error:
     # an inner object of it (one claim of a broken report) must not pass for the whole reply.
-    decoder = json.JSONDecoder()
+    decoder = json.JSONDecoder(strict=False)  # models leave raw newlines and tabs inside strings
     start = text.find("{")
     if start < 0:
         raise json.JSONDecodeError("no JSON object found", text, 0)

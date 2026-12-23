@@ -1,7 +1,7 @@
 """Merge finished builds into one question set: a seeded random N per tool, chosen before any answer exists.
 
 Each tool's kept rows (Research rows only if research-fit) are sorted by id, shuffled by one random stream seeded once
-and walked in BUILD_TOOLS order, and the first N taken. Nothing about any provider's or model's results is used. The
+and walked in BUILD_TOOLS order, and the first N taken. Nothing about any vendor's or model's results is used. The
 set must share nothing with earlier sets (`overlap`): any overlap stops the merge and lists the ids, unless
 `drop_overlap` leaves those rows out before the draw.
 """

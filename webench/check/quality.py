@@ -1,7 +1,7 @@
-"""Do the questions separate providers: saturated questions, the spread between providers, a Friedman test, and the
+"""Do the questions separate vendors: saturated questions, the spread between vendors, a Friedman test, and the
 spread judge noise alone would give.
 
-A provider is a vendor; on one question it is scored at its lowest tier (a vendor with no tier ladder, at ``base``),
+On one question a vendor is scored at its lowest tier (a vendor with no tier ladder, at ``base``),
 where a vendor_error counts 0 as on the board's headline. Spread uses each vendor's best available score instead.
 """
 
@@ -23,17 +23,17 @@ NOISE_DRAWS = 4000
 
 
 class Saturation(Record):
-    """Questions the providers' lowest tiers got fully correct (``is_saturated``: every one that answered, or all but
-    one of four or more): they can't show what effort or a provider buys."""
+    """Questions the vendors' lowest tiers got fully correct (``is_saturated``: every one that answered, or all but
+    one of four or more): they can't show what effort or a vendor buys."""
 
-    checked: int  # questions with at least two providers' lowest tier scored or failed at the vendor
+    checked: int  # questions with at least two vendors' lowest tier scored or failed at the vendor
     saturated: int
     share: float | None
     prompt_ids: list[str]
 
 
 class Spread(Record):
-    """Best minus worst provider per question, each at its best tier, averaged (0-1)."""
+    """Best minus worst vendor per question, each at its best tier, averaged (0-1)."""
 
     n: int
     mean: float
@@ -42,7 +42,7 @@ class Spread(Record):
 
 class NoiseBaseline(Record):
     """How much spread judge noise alone gives: one judging's noise from a repeat pass, drawn for ``providers``
-    providers on a question, against the spread seen at the lowest tiers."""
+    vendors on a question, against the spread seen at the lowest tiers."""
 
     repeat_pairs: int
     per_answer_sd: float
@@ -64,8 +64,8 @@ class ToolQuality(Record):
 
 
 def is_saturated(marks: Sequence[bool]) -> bool | None:
-    """Saturated when every provider is fully correct (``marks``), or all but one from four providers up (so one
-    noisy verdict doesn't keep an easy question); None (not checked) under two providers."""
+    """Saturated when every vendor is fully correct (``marks``), or all but one from four vendors up (so one
+    noisy verdict doesn't keep an easy question); None (not checked) under two vendors."""
     if len(marks) < 2:
         return None
     misses = sum(not ok for ok in marks)
@@ -182,8 +182,8 @@ def noise_baseline(
     data: CheckData, table: Mapping[str, Mapping[str, float]], prompt_ids: Collection[str], *, seed: int = 0
 ) -> NoiseBaseline | None:
     """From a repeat judging pass of the questions ``prompt_ids``: the SD of one judging (a repeat difference holds
-    two), the mean max-min of that noise drawn for k providers, and the observed mean spread over ``table``'s
-    questions with all k. None under NOISE_MIN_PAIRS repeat pairs or two providers."""
+    two), the mean max-min of that noise drawn for k vendors, and the observed mean spread over ``table``'s
+    questions with all k. None under NOISE_MIN_PAIRS repeat pairs or two vendors."""
     diffs = _repeat_diffs(data, prompt_ids)
     k = max((len(row) for row in table.values()), default=0)
     if len(diffs) < NOISE_MIN_PAIRS or k < 2:

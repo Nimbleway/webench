@@ -14,7 +14,7 @@ type Exemplars = dict[str, list[tuple[str, str]]]
 """Public-benchmark (id, query) pairs per style source, shown to the writer as style examples."""
 
 # Augmentation: new questions in the style of well-known benchmarks, built on fresh pages. Styles favour the V1 sources
-# that separated providers most (WebWalkerQA, DeepSearchQA, WideSearch); WebCode is Exa's own set, so it is out.
+# that separated vendors most (WebWalkerQA, DeepSearchQA, WideSearch); WebCode is Exa's own set, so it is out.
 STYLES = {
     "search": {
         "simpleqa_verified": "SimpleQA: a short, single, unambiguous factual question with one indisputable answer",
