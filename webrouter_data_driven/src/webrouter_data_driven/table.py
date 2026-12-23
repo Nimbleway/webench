@@ -21,6 +21,7 @@ from webrouter_data_driven.constants import (
     DATA_DRIVEN_SCHEMA,
     MSG_DATA_DRIVEN_CHECKSUM,
     MSG_DATA_DRIVEN_FEATURES,
+    MSG_DATA_DRIVEN_KEY_PARTS,
     MSG_DATA_DRIVEN_METHODS,
     MSG_DATA_DRIVEN_MIN_COUNT,
     MSG_DATA_DRIVEN_ROOT,
@@ -78,23 +79,26 @@ def read_release(name: str, *, sha256: str | None = None, message: str = MSG_DAT
     return json.loads(content)
 
 
-def checked_table(version: str, data: Mapping[str, Any]) -> ToolTable:
-    """Validate a table before using it, including an importer checking a staged release."""
+def checked_table(version: str, data: object) -> ToolTable:
+    """Validate a table read from JSON before using it, including an importer checking a staged release.
+
+    Raises:
+        ReleaseError: naming what makes ``data`` unusable as a tool table.
+    """
     if not isinstance(data, Mapping) or any(key not in data for key in ("features", "labels", "min_count", "tables")):
         raise ReleaseError(MSG_DATA_DRIVEN_TABLE.format(why=MSG_DATA_DRIVEN_SHAPE))
     features, labels, tables, min_count = data["features"], data["labels"], data["tables"], data["min_count"]
     lists = isinstance(features, list) and isinstance(labels, list) and isinstance(tables, list)
-    if (
-        not lists
-        or not all(isinstance(name, str) for name in [*features, *labels])
-        or not all(
-            isinstance(table, Mapping)
-            and all(isinstance(row, list) and all(type(cell) is int for cell in row) for row in table.values())
-            for table in tables
-        )
-        or any(len(key.split("|")) != max(depth, 1) for depth, table in enumerate(tables) for key in table)
-    ):
+    names_are_text = lists and all(isinstance(name, str) for name in [*features, *labels])
+    rows_are_counts = lists and all(
+        isinstance(table, Mapping)
+        and all(isinstance(row, list) and all(type(cell) is int for cell in row) for row in table.values())
+        for table in tables
+    )
+    if not names_are_text or not rows_are_counts:
         raise ReleaseError(MSG_DATA_DRIVEN_TABLE.format(why=MSG_DATA_DRIVEN_SHAPE))
+    if any(len(key.split("|")) != max(depth, 1) for depth, table in enumerate(tables) for key in table):
+        raise ReleaseError(MSG_DATA_DRIVEN_TABLE.format(why=MSG_DATA_DRIVEN_KEY_PARTS))
     rows = [row for table in tables for row in table.values()]
     checks = (
         (type(min_count) is not int or min_count <= 0, MSG_DATA_DRIVEN_MIN_COUNT),
