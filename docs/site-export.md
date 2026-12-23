@@ -20,7 +20,8 @@ uv run webench site export --board search=runs/v3/example-search --board researc
 | Part of the file | Where it comes from |
 |---|---|
 | a tool given a `--board` | that board's rows, one per vendor config with a `site` entry in `vendor_configs.toml` |
-| every other tool | copied from `--base` as it is |
+| that tool's `judge` | the board's scorer version |
+| every other tool | copied from `--base` as it is, its `judge` included |
 | `dataset`, `judge`, `effort`, `metrics` and every other top-level field | copied from `--base` |
 | `frozen_at` | `--run-date`, at 00:00 UTC |
 | `release` | the three router versions, the run date and the boards' scorer version |
@@ -39,6 +40,8 @@ A row's fields, from the board's `VendorConfigResult`:
 
 The tool's `n` is the board's prompt count for it. Rows already in `--base` keep their order; new ones follow in
 the board's order.
+
+The top-level `judge` is the judge of the page's other results and of each tool that names none.
 
 ## What it never writes
 
@@ -60,7 +63,9 @@ Give the run folder instead, which boards only the configs the site shows.
 ## Rows kept as they are
 
 A row of the base file that no config with a `site` entry names, such as a vendor's own agent API that webench
-doesn't run, is copied unchanged, tier included, and printed as `kept <tool> <name>`.
+doesn't run, is copied unchanged, tier included, and printed as `kept <tool> <name>`. That holds only when the
+board's judge scored it too, by the base tool's `judge`. Scores from different judges don't compare, so a row another
+judge scored is left off and printed with both judges' names. To keep it, score its answers with the new judge.
 
 ## When it refuses
 

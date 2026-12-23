@@ -88,10 +88,12 @@
           "tier": 1,
           "params": "mode=advanced"
         }
-      ]
+      ],
+      "judge": "0.9.0"
     },
     {
       "id": "research",
+      "judge": "0.9.0",
       "label": "Research",
       "n": 3,
       "requests_left_out": 0,

@@ -166,6 +166,44 @@ def test_a_site_row_webench_cant_write_is_kept_as_it_is(tmp_path: Path) -> None:
     assert [row for row in site["tools"][1]["providers"] if row["name"] == "exa.low · agent"] == kept
 
 
+@pytest.mark.parametrize("named", ["tool", "file", "nowhere"])
+def test_a_row_another_judge_scored_never_shares_a_tool_with_the_boards(tmp_path: Path, named: str) -> None:
+    base = json.loads((DATA / "base.json").read_text())
+    research = base["tools"][1]
+    base["judge"] = "older-judge" if named == "file" else "0.9.0"
+    research["judge"] = "older-judge"
+    if named != "tool":
+        del research["judge"]
+    if named == "nowhere":
+        del base["judge"]
+    (tmp_path / "base.json").write_text(json.dumps(base))
+    out = tmp_path / "webbench.json"
+    done = export_site(
+        SiteExportRequest(
+            boards={"research": DATA / "research_board.json"},
+            base=tmp_path / "base.json",
+            out=out,
+            stamp=STAMP,
+            vendor_configs=DATA / "vendor_configs.toml",
+        )
+    )
+    shown = json.loads(out.read_text())["tools"][1]
+    assert shown["judge"] == "0.9.0"
+    assert [row["name"] for row in shown["providers"]] == ["parallel.low", "nimble.medium"]
+    judge = "an unnamed judge" if named == "nowhere" else "older-judge"
+    reasons = {row.vendor_config: row.reason for row in done.left_off}
+    assert reasons["exa.low · agent"] == f"judged by {judge}, not the board's 0.9.0"
+    assert done.kept == ()
+
+
+def test_each_tool_names_the_judge_that_scored_it(tmp_path: Path) -> None:
+    base = json.loads((DATA / "base.json").read_text())
+    site = json.loads(_export(tmp_path, boards={"search": DATA / "search_board.json"}).read_text())
+    assert site["tools"][0]["judge"] == "0.9.0"
+    assert site["judge"] == base["judge"] == "example-judge (test)"
+    assert [tool.get("judge") for tool in site["tools"][1:]] == [tool.get("judge") for tool in base["tools"][1:]]
+
+
 def test_rows_keep_the_sites_order_and_tiers_count_from_one_over_the_rows_shown(tmp_path: Path) -> None:
     site = json.loads(_export(tmp_path).read_text())
     search, research = site["tools"][0], site["tools"][1]
