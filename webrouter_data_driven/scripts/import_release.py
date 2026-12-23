@@ -192,9 +192,9 @@ def backup(outputs: list[tuple[Path, Path]], staged: Path) -> dict[Path, Path]:
     backups = {}
     for index, (_, destination) in enumerate(outputs):
         if destination.exists():
-            backup = staged / f"previous-{index}"
-            backup.write_bytes(destination.read_bytes())
-            backups[destination] = backup
+            saved = staged / f"previous-{index}"
+            saved.write_bytes(destination.read_bytes())
+            backups[destination] = saved
     return backups
 
 
@@ -206,8 +206,8 @@ def publish(outputs: list[tuple[Path, Path]], backups: dict[Path, Path]) -> None
             published.append(destination)
     except OSError:
         for destination in reversed(published):
-            if backup := backups.get(destination):
-                backup.replace(destination)
+            if previous := backups.get(destination):
+                previous.replace(destination)
             else:
                 destination.unlink()
         raise

@@ -12,7 +12,6 @@ from webrouter_data_driven.table import ToolTable
 
 UNREACHABLE = frozenset({"answer_type=none"})
 """Model weights for a value web-router's features never compute: training rows with no answer type."""
-METHODS = frozenset(DATA_DRIVEN_TIERED)
 
 
 def uncovered(rows: list[list[Any]], table: ToolTable, stage2: Stage2 | None) -> list[str]:
@@ -33,8 +32,8 @@ def uncovered(rows: list[list[Any]], table: ToolTable, stage2: Stage2 | None) ->
         if values := set(stage2.onehot) - seen - UNREACHABLE:
             gaps.append(f"model values {sorted(values)}")
         routed = {row[5] for row in rows}
-        if methods := METHODS - routed:
+        if methods := set(DATA_DRIVEN_TIERED) - routed:
             gaps.append(f"methods {sorted(methods)}")
-        if extra := routed - METHODS:
-            gaps.append(f"methods outside {sorted(METHODS)}: {sorted(extra)}")
+        if extra := routed - set(DATA_DRIVEN_TIERED):
+            gaps.append(f"methods outside {sorted(DATA_DRIVEN_TIERED)}: {sorted(extra)}")
     return gaps
