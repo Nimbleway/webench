@@ -17,8 +17,3 @@ def with_version(pyproject: Path, version: str) -> str:
     if not count:
         raise ValueError(MSG_NO_VERSION.format(path=pyproject))
     return updated
-
-
-def set_version(version: str, pyproject: Path = PYPROJECT) -> None:
-    """Write ``version`` as the project's version."""
-    pyproject.write_text(with_version(pyproject, version), encoding="utf-8")

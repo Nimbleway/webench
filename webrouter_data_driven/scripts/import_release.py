@@ -65,7 +65,7 @@ from scripts.release_replay import (
     differences,
     with_kept_model,
 )
-from scripts.release_version import PYPROJECT, set_version
+from scripts.release_version import PYPROJECT, with_version
 from webrouter_data_driven.constants import DATA_DRIVEN_DATA_DIR, DATA_DRIVEN_MANIFEST_FILE
 from webrouter_data_driven.methods import METHOD_ENTRY, checked_rows
 from webrouter_data_driven.providers import checked_points
@@ -254,7 +254,7 @@ def main() -> int:
     for line in wrong[:SHOWN]:
         print(line, file=sys.stderr)
     if not wrong:
-        set_version(args.version, PYPROJECT)
+        PYPROJECT.write_text(with_version(PYPROJECT, args.version), encoding="utf-8")
     for row in left_out(DATA) if args.lookup is not None and not wrong else ():
         print(f"left out {row['arm']}: {row['why']}", file=sys.stderr)
     print(f"data-driven router {args.version}: {len(rows)} golden requests, {len(wrong)} differences")
