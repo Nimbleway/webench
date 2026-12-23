@@ -74,26 +74,17 @@ from webrouter_data_driven.wire import (
 )
 
 
-def checked_prefer(prefer: object) -> Prefer | None:
-    """The router's ``prefer``: ``None`` or one of :data:`~.wire.Prefer`'s values.
-
-    Raises:
-        RouterConfigError: for anything else, such as ``"cheapest"``.
-    """
-    known = get_args(Prefer)
-    if prefer is None or (isinstance(prefer, str) and prefer in known):
-        return cast("Prefer | None", prefer)
-    raise RouterConfigError(MSG_PREFER.format(known=", ".join(map(repr, known)), got=prefer))
-
-
-def preference(prefer: object, optimize_for: object) -> Prefer | None:
+def checked_prefer(prefer: object, optimize_for: object) -> Prefer | None:
     """The preference to rank by, from either name: ``optimize_for`` wins, and ``balanced`` is none.
 
     Raises:
-        RouterConfigError: for an unknown value of the one that counts.
+        RouterConfigError: for an unknown value of either, such as ``prefer="cheapest"``.
     """
+    known = get_args(Prefer)
+    if not (prefer is None or (isinstance(prefer, str) and prefer in known)):
+        raise RouterConfigError(MSG_PREFER.format(known=", ".join(map(repr, known)), got=prefer))
     if optimize_for is None:
-        return checked_prefer(prefer)
+        return cast("Prefer | None", prefer)
     if isinstance(optimize_for, str) and optimize_for in PREFER_OF:
         return PREFER_OF[cast("OptimizeFor", optimize_for)]
     raise RouterConfigError(MSG_OPTIMIZE_FOR.format(known=", ".join(map(repr, PREFER_OF)), got=optimize_for))
@@ -126,7 +117,7 @@ class DataDrivenRouter:
         """
         if not isinstance(browse, bool):
             raise RouterConfigError(MSG_DATA_DRIVEN_BROWSE.format(got=browse))
-        self.browse, self.prefer = browse, preference(prefer, optimize_for)
+        self.browse, self.prefer = browse, checked_prefer(prefer, optimize_for)
         self.table: ToolTable = shipped_table()
         self.providers: ProviderTable = shipped_providers()
         self.methods: MethodTable = shipped_methods()

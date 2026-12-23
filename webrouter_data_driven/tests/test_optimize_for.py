@@ -21,6 +21,11 @@ def test_the_goal_wins_over_the_older_name() -> None:
     assert DataDrivenRouter(prefer="cheap", optimize_for="speed").prefer == "fast"
 
 
+def test_an_unknown_older_value_is_refused_even_when_the_goal_wins() -> None:
+    with pytest.raises(RouterConfigError, match="prefer takes 'cheap', 'fast', 'accurate' or None; got 'typo'"):
+        DataDrivenRouter(prefer="typo", optimize_for="speed")  # type: ignore[arg-type]
+
+
 @pytest.mark.parametrize("goal", ["cheap", "", 1])
 def test_an_unknown_goal_names_the_four(goal: Any) -> None:
     with pytest.raises(RouterConfigError, match="'balanced', 'cost', 'speed', 'quality'"):
