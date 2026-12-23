@@ -12,7 +12,7 @@ dependencies = [
     "mcp==2.3.0",  # the harness proxy, an MCP server in front of one upstream; = harness.environment.MCP_REQUIREMENT
     "pydantic>=2.9",
     "pydantic-settings>=2.7",
-    "web-evals",
+    "web-evals[litellm]",
     "webrouter==0.19.0",
 ]
 

@@ -79,17 +79,18 @@ but `schema_compliance` and `hallucination` is judged as of the day the evidence
 ### Install
 
 ```bash
-pip install web-evals
+pip install "web-evals[litellm]"
 ```
 
 With [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv add web-evals            # as a project dependency
-uv tool install web-evals   # just the `web-evals` command
+uv add "web-evals[litellm]"            # as a project dependency
+uv tool install "web-evals[litellm]"   # just the `web-evals` command
 ```
 
-Requires Python 3.12 or later. `bedrock:` models use boto3, which is installed with LiteLLM. `python -m web_evals`
+Requires Python 3.12 or later. The `litellm` extra serves every model but Valar's;
+with only `valar:` models, install plain `web-evals`. `bedrock:` models use boto3, which is installed with LiteLLM. `python -m web_evals`
 runs the same command as `web-evals`.
 
 ### Score an answer

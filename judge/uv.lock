@@ -2684,10 +2684,14 @@ wheels = [
 name = "web-evals"
 source = { editable = "." }
 dependencies = [
-    { name = "litellm", extra = ["mcp"] },
     { name = "pydantic" },
     { name = "requests" },
     { name = "webrouter", extra = ["search"] },
+]
+
+[package.optional-dependencies]
+litellm = [
+    { name = "litellm", extra = ["mcp"] },
 ]
 
 [package.dev-dependencies]
@@ -2697,15 +2701,17 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
     { name = "types-requests" },
+    { name = "web-evals", extra = ["litellm"] },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "litellm", extras = ["mcp"], specifier = ">=1.108.0,<1.111" },
+    { name = "litellm", extras = ["mcp"], marker = "extra == 'litellm'", specifier = ">=1.108.0,<1.111" },
     { name = "pydantic", specifier = ">=2.11,<3" },
     { name = "requests", specifier = ">=2.31" },
     { name = "webrouter", extras = ["search"], specifier = ">=0.14.0,<1" },
 ]
+provides-extras = ["litellm"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -2714,6 +2720,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=5.0" },
     { name = "ruff", specifier = ">=0.6" },
     { name = "types-requests" },
+    { name = "web-evals", extras = ["litellm"] },
 ]
 
 [[package]]

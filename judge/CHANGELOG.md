@@ -6,4 +6,5 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- LiteLLM is an optional extra, `web-evals[litellm]`: `valar:` models no longer install it.
 - Initial version.
