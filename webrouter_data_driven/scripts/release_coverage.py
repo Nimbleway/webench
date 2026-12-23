@@ -15,8 +15,8 @@ UNREACHABLE = frozenset({"answer_type=none"})
 
 
 def uncovered(rows: list[list[Any]], table: ToolTable, stage2: Stage2 | None) -> list[str]:
-    """What of ``table`` and ``stage2`` the golden ``rows`` never reach, or a method they route to that no release
-    has; empty when they reach exactly all of it."""
+    """What of ``table`` and ``stage2`` the golden ``rows`` never reach, or a method they route to outside
+    ``DATA_DRIVEN_TIERED``; empty when they reach exactly all of it."""
     full = table.tables[-1]
     gaps = [
         f"tool table feature {name!r}: {sorted(missing)}"
