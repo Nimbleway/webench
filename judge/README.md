@@ -89,9 +89,9 @@ uv add "web-evals[litellm]"            # as a project dependency
 uv tool install "web-evals[litellm]"   # just the `web-evals` command
 ```
 
-Requires Python 3.12 or later. The `litellm` extra serves every model but Valar's;
-with only `valar:` models, install plain `web-evals`. `bedrock:` models use boto3, which is installed with LiteLLM. `python -m web_evals`
-runs the same command as `web-evals`.
+Requires Python 3.12 or later. The `litellm` extra serves every model but Valar's; with only `valar:` models, install
+plain `web-evals`. `bedrock:` models use boto3, which is installed with LiteLLM. `python -m web_evals` runs the same
+command as `web-evals`.
 
 ### Score an answer
 

@@ -6,5 +6,6 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-- LiteLLM is an optional extra, `web-evals[litellm]`: `valar:` models no longer install it.
+- **Breaking:** LiteLLM is an optional extra. `bedrock:` and LiteLLM models need `web-evals[litellm]`; `valar:` models
+  need only `web-evals`.
 - Initial version.

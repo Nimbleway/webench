@@ -3,9 +3,7 @@
 import pytest
 
 from web_evals.clients.models import refs
-from web_evals.clients.models.base import ModelUnavailableError
 from web_evals.clients.models.litellm_client import LiteLLMClient
-from web_evals.clients.models.valar_client import ValarClient
 
 GLM = "valar:zai-org/GLM-5.2"
 
@@ -42,12 +40,3 @@ def test_model_refs_keep_their_provider() -> None:
         None,
     ]
     assert refs.model_ref("valar:") == "litellm:valar:"  # no model named: not a Valar ref
-
-
-@pytest.mark.parametrize("model", ["litellm:gpt-5", "bedrock:zai.glm-5"])
-def test_without_litellm_only_valar_models_run(model: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(refs, "find_spec", lambda _name: None)
-    monkeypatch.setenv("VALAR_API_KEY", "k")
-    with pytest.raises(ModelUnavailableError, match=r"pip install 'web-evals\[litellm\]'"):
-        refs.client_for_model(model)
-    assert isinstance(refs.client_for_model("valar:zai-org/GLM-5.3"), ValarClient)

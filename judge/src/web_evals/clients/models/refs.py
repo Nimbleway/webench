@@ -8,9 +8,7 @@ record keeps the prefix, so it says which provider served it.
 
 from __future__ import annotations
 
-from importlib.util import find_spec
-
-from web_evals.clients.models.base import CallSettings, ModelClient, ModelUnavailableError
+from web_evals.clients.models.base import CallSettings, ModelClient
 from web_evals.clients.models.bedrock_client import BedrockClient
 from web_evals.clients.models.litellm_client import LiteLLMClient
 from web_evals.clients.models.valar_client import ValarClient
@@ -50,9 +48,6 @@ def client_for_model(
     sending ``call_settings`` (the environment's by default), without a call.
 
     Raises:
-        ModelUnavailableError: the provider isn't set up here (a key, the Valar settings, AWS region or credentials,
-            or LiteLLM for any model but Valar's).
+        ModelUnavailableError: the provider isn't set up here (a key, the Valar settings, AWS region or credentials).
     """
-    if provider_of(model_id) != ValarClient.provider and find_spec("litellm") is None:
-        raise ModelUnavailableError(f"{model_id} needs LiteLLM: pip install 'web-evals[litellm]'")
     return client_class(model_id).create(model_id, api_key=api_key, call_settings=call_settings)
