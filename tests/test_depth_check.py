@@ -1,0 +1,261 @@
+"""``router compare-depth``, and ``release run --depth-model``: the rule, the record, and the exact file shipped."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tests.release_run_fakes import NEXT_DAY, attempt, written
+from tests.release_run_targets_fakes import STAGE2, TOOL_TABLE, FullBaseline, StoredOutside, make_full_root
+from tests.router_fakes import write_jsonl, write_manifest
+from tests.storage_fakes import MemoryStore
+from webench.api.depth_check import CompareDepthRequest, DepthCheck, compare_depth
+from webench.api.router_build import BuildToolTableRequest, build_stage2
+from webench.cli.commands import depth_check_lines
+from webench.errors import (
+    BaselineCannotRead,
+    CandidateFolderUnusable,
+    DepthAndDepthModel,
+    DepthModelOutdated,
+    NoRowsToScore,
+    ReleaseInputsChanged,
+    ReleaseTargetMissing,
+    UnreadableRelease,
+    UnreadableTrainingRow,
+)
+from webench.hashing import file_sha256
+from webench.release import parse_release
+
+PAIRS = "v2/pairs/pairs.jsonl"
+RULE = f"""
+[depth_check]
+pairs = ["{PAIRS}"]
+max_quality_drop = 0.02
+max_cost_rise = 0.1
+max_latency_rise = 0.1
+set = "held"
+"""
+SAME = {"quality": 0.8, "cost_usd": 0.01, "latency_s": 10.0}
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    make_full_root(tmp_path)
+    release = (tmp_path / "release.toml").read_text()
+    sets = '[router_eval.sets]\nheld = ["v2/held/kept.jsonl"]\n'
+    assert "[router_eval.sets]" not in release
+    (tmp_path / "release.toml").write_text(release + "\n" + sets + RULE)
+    save_pairs(tmp_path, [pair(i) for i in range(40)])
+    trained(tmp_path)
+    return tmp_path
+
+
+def trained(root: Path) -> None:
+    build_stage2(
+        root,
+        BuildToolTableRequest(
+            datasets=str(root / "data"), cache=root / ".cache", out=root / "depth", release=root / "release.toml"
+        ),
+    )
+
+
+def pair(number: int, search: dict[str, float] = SAME, research: dict[str, float] = SAME) -> dict[str, Any]:
+    sides = {"search": {**search, "fully_correct": True}, "research": {**research, "fully_correct": True}}
+    return {"prompt_id": f"q{number}", "query": f"How tall is mountain {number}?", **sides}
+
+
+def save_pairs(root: Path, rows: list[dict[str, Any]]) -> None:
+    (root / "data" / PAIRS).parent.mkdir(exist_ok=True)
+    write_jsonl(root / "data" / PAIRS, rows)
+    names = [str(path.relative_to(root / "data")) for path in sorted((root / "data").rglob("*.jsonl"))]
+    write_manifest(root / "data", names)
+
+
+def model_that_always_says(tool: str, root: Path) -> bytes:
+    model: dict[str, Any] = json.loads((root / "depth" / STAGE2).read_bytes())
+    fixed = {"intercept": 50.0 if tool == "research" else -50.0, "onehot": {}, "terms": {}}
+    return (json.dumps({**model, **fixed}) + "\n").encode()
+
+
+def compared(root: Path, baseline: FullBaseline, **over: Any) -> DepthCheck:
+    store = over.pop("store", None)
+    fields: dict[str, Any] = {"candidate": root / "depth", "datasets": str(root / "data"), "cache": root / ".cache"}
+    request = CompareDepthRequest.model_validate({**fields, "release": root / "release.toml", **over})
+    return compare_depth(request, baseline, store).check
+
+
+def shipping(stage2: bytes) -> FullBaseline:
+    baseline = FullBaseline()
+    baseline.served[STAGE2] = stage2
+    return baseline
+
+
+def replace_model(root: Path, data: bytes) -> None:
+    (root / "depth" / STAGE2).write_bytes(data)
+    index = root / "depth" / "candidate.json"
+    record = json.loads(index.read_bytes())
+    record["files"][STAGE2] = file_sha256(root / "depth" / STAGE2)
+    index.write_text(json.dumps(record))
+
+
+def test_the_released_model_compared_with_itself_passes_with_no_difference(root: Path) -> None:
+    check = compared(root, shipping((root / "depth" / STAGE2).read_bytes()))
+    changes = (check.quality, check.cost_usd, check.latency_s)
+    assert [(change.diff.mean_diff, change.diff.ci95, change.passed) for change in changes] == [
+        (0.0, (0.0, 0.0), True)
+    ] * 3
+    assert (check.passed, check.n, check.rerouted, check.labels.diff.mean_diff) == (True, 40, 0, 0.0)
+    assert check.sha256 == check.baseline_sha256 == file_sha256(root / "depth" / STAGE2)
+    assert json.loads((root / "depth" / "depth_check.json").read_bytes()) == check.model_dump(mode="json")
+
+
+def all_to_research(root: Path, search: dict[str, float], research: dict[str, float]) -> DepthCheck:
+    save_pairs(root, [pair(i, search, research) for i in range(40)])
+    trained(root)
+    replace_model(root, model_that_always_says("research", root))
+    return compared(root, shipping(model_that_always_says("search", root)))
+
+
+@pytest.mark.parametrize(
+    ("research", "failing"),
+    [
+        ({"quality": 0.79, "cost_usd": 0.0109, "latency_s": 10.9}, []),
+        ({"quality": 0.77}, ["quality"]),
+        ({"quality": 0.9, "cost_usd": 0.0111}, ["cost_usd"]),
+        ({"quality": 0.9, "latency_s": 11.1}, ["latency_s"]),
+        ({"quality": 0.95, "cost_usd": 0.001, "latency_s": 1.0}, []),
+    ],
+    ids=["all-within", "worse-answers", "better-but-dearer", "better-but-slower", "better-cheaper-faster"],
+)
+def test_every_limit_must_hold(root: Path, research: dict[str, float], failing: list[str]) -> None:
+    check = all_to_research(root, SAME, {**SAME, **research})
+    assert [name for name in ("quality", "cost_usd", "latency_s") if not getattr(check, name).passed] == failing
+    assert check.passed == (not failing)
+    assert check.rerouted == 40
+
+
+def test_a_drop_the_interval_cannot_rule_out_fails_though_its_mean_is_within(root: Path) -> None:
+    rows = [pair(i, SAME, {**SAME, "quality": 0.99 if i % 2 else 0.6}) for i in range(40)]
+    save_pairs(root, rows)
+    trained(root)
+    replace_model(root, model_that_always_says("research", root))
+    quality = compared(root, shipping(model_that_always_says("search", root))).quality
+    assert quality.diff.mean_diff == pytest.approx(-0.005)
+    assert quality.diff.ci95[0] < -0.02 and not quality.passed
+
+
+def test_label_accuracy_is_reported_and_decides_nothing(root: Path) -> None:
+    rows = [{"query": f"How tall is mountain {i}?", "tool": "search"} for i in range(40)]
+    rows += [{"query": f"Compare every study on topic {i}", "tool": "research"} for i in range(10)]
+    write_jsonl(root / "data" / "v2" / "held" / "kept.jsonl", rows)
+    check = all_to_research(root, SAME, SAME)
+    assert (check.labels.new, check.labels.released, check.labels.diff.n) == (0.2, 0.8, 50)
+    assert check.labels.diff.ci95[1] < 0 and check.passed
+
+
+@pytest.mark.parametrize(
+    ("rows", "field"),
+    [
+        ([pair(1), pair(1)], "prompt_id"),
+        ([pair(1, {**SAME, "quality": 80.0})], "search.quality"),
+        ([pair(1, SAME, {"quality": 0.8, "latency_s": 1.0})], "research.cost_usd"),
+    ],
+    ids=["a-question-twice", "quality-on-0-100", "no-cost"],
+)
+def test_an_answer_the_rule_cannot_use_is_refused(root: Path, rows: list[dict[str, Any]], field: str) -> None:
+    save_pairs(root, rows)
+    trained(root)
+    with pytest.raises(UnreadableTrainingRow, match=field):
+        compared(root, FullBaseline())
+
+
+def test_a_dataset_with_no_answers_is_refused(root: Path) -> None:
+    save_pairs(root, [])
+    trained(root)
+    with pytest.raises(NoRowsToScore, match="depth_check.pairs"):
+        compared(root, FullBaseline())
+
+
+def test_the_command_prints_each_limit_and_the_verdict(root: Path) -> None:
+    lines = depth_check_lines(all_to_research(root, SAME, {**SAME, "cost_usd": 0.02}))
+    assert [line.rsplit(": ", 1)[-1] for line in lines[1:4]] == ["passes", "fails", "passes"]
+    assert "not part of the rule" in lines[4]
+    assert lines[-1] == "the model fails"
+
+
+def test_results_get_the_model_under_its_own_sha256(root: Path) -> None:
+    store = MemoryStore()
+    check = compared(root, shipping((root / "depth" / STAGE2).read_bytes()), store=store, results="s3://bucket/models")
+    folder = f"models/{check.sha256}"
+    names = {key for _, key in store.objects}
+    assert names == {f"{folder}/{name}" for name in (STAGE2, "candidate.json", "depth_check.json", "index.json")}
+
+
+def test_a_changed_model_file_is_refused(root: Path) -> None:
+    (root / "depth" / STAGE2).write_bytes(b"{}")
+    with pytest.raises(CandidateFolderUnusable, match="not the file"):
+        compared(root, FullBaseline())
+
+
+def test_a_baseline_without_a_depth_model_is_refused(root: Path) -> None:
+    with pytest.raises(BaselineCannotRead):
+        compared(root, FullBaseline(ships=(TOOL_TABLE,)))
+
+
+def test_a_release_without_the_rule_is_refused(root: Path) -> None:
+    release = root / "release.toml"
+    release.write_text(release.read_text().replace(RULE, ""))
+    with pytest.raises(ReleaseTargetMissing, match="depth_check"):
+        compared(root, FullBaseline())
+
+
+def test_the_rule_must_name_a_scored_set() -> None:
+    with pytest.raises(UnreadableRelease, match="depth_check"):
+        parse_release(RULE.encode(), Path("release.toml"))
+
+
+def test_a_given_model_goes_into_the_candidate_byte_for_byte_with_its_own_date(root: Path) -> None:
+    outside = StoredOutside(baseline=FullBaseline())
+    outcome = attempt(root, outside, depth_model=root / "depth")
+    record, given = written(root, "candidate/candidate.json"), written_model(root)
+    assert outcome.result.result == "passed" and STAGE2 in outcome.result.replaced
+    assert (root / "out" / "candidate" / STAGE2).read_bytes() == (root / "depth" / STAGE2).read_bytes()
+    assert record["artifacts"]["stage2"] == given["artifacts"]["stage2"]
+    assert written(root, "release_run.json")["inputs"]["depth_model"] == file_sha256(root / "depth" / STAGE2)
+
+
+def written_model(root: Path) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads((root / "depth" / "candidate.json").read_bytes())
+    return data
+
+
+def test_a_resumed_run_keeps_the_given_model_and_refuses_another(root: Path) -> None:
+    outside = StoredOutside(baseline=FullBaseline())
+    stopped = attempt(root, outside, depth_model=root / "depth", max_usd=0.10)
+    assert stopped.result.result == "incomplete"
+    again = StoredOutside(day=NEXT_DAY, baseline=FullBaseline())
+    assert attempt(root, again, depth_model=root / "depth").result.result == "passed"
+    assert not set(outside.asked()) & set(again.asked())
+
+    replace_model(root, model_that_always_says("research", root))
+    with pytest.raises(ReleaseInputsChanged, match="depth_model"):
+        attempt(root, StoredOutside(baseline=FullBaseline()), depth_model=root / "depth")
+
+
+def test_a_model_trained_under_another_release_file_is_refused_before_the_folder_is_touched(root: Path) -> None:
+    release = root / "release.toml"
+    release.write_text(release.read_text() + "\n# another\n")
+    with pytest.raises(DepthModelOutdated, match="release_file"):
+        attempt(root, StoredOutside(baseline=FullBaseline()), depth_model=root / "depth")
+    assert not (root / "out").exists()
+
+
+def test_training_a_model_and_giving_one_is_refused(root: Path) -> None:
+    with pytest.raises(DepthAndDepthModel):
+        attempt(root, StoredOutside(baseline=FullBaseline()), depth=True, depth_model=root / "depth")
+
+
+def test_a_run_without_a_given_model_records_none(root: Path) -> None:
+    attempt(root, StoredOutside(baseline=FullBaseline()))
+    assert "depth_model" not in written(root, "release_run.json")["inputs"]

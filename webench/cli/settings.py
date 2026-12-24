@@ -287,6 +287,28 @@ class RouterEval(BaseModel):
     cache: Path = Field(default=Path(".cache/datasets"), description="Where an s3:// dataset is downloaded to.")
 
 
+class CompareDepth(BaseModel):
+    """Compare a depth model with the released one on the judged answers each leads to, and say whether it passes
+    release.toml's [depth_check] rule; writes depth_check.json into its folder. No keys."""
+
+    candidate: Path = Field(description="A folder `webench router build plan-depth` wrote.")
+    datasets: str = Field(
+        description="A dataset folder or s3://<bucket>/<prefix>; its manifest.toml pins every file read."
+    )
+    datasets_manifest_sha256: str | None = Field(
+        default=None, description="The sha256 the dataset's manifest.toml must have; unchecked if unset."
+    )
+    baseline: str | None = Field(
+        default=None, description="The released WebRouter compared against, e.g. 0.18.0; the latest on PyPI if unset."
+    )
+    release: Path = Field(default=Path("release.toml"), description="The release settings.")
+    results: str | None = Field(
+        default=None,
+        description="A folder or s3:// location: the model's folder is uploaded to <results>/<its sha256>.",
+    )
+    cache: Path = Field(default=Path(".cache"), description="Where the dataset and the baseline are downloaded to.")
+
+
 class RouterE2E(BaseModel):
     """Score routing policies on a run's judged Search and Research answers: always-search, the candidate's routers,
     always-research, best per question, and a random split at each router's research share. No call is made."""
@@ -307,6 +329,7 @@ class Router(BaseModel):
 
     build: CliSubCommand[RouterBuild] = Field(description=RouterBuild.__doc__)
     eval: CliSubCommand[RouterEval] = Field(description=RouterEval.__doc__)
+    compare_depth: CliSubCommand[CompareDepth] = Field(description=CompareDepth.__doc__)
     e2e: CliSubCommand[RouterE2E] = Field(description=RouterE2E.__doc__)
 
 
@@ -396,6 +419,11 @@ class ReleaseRun(BaseModel):
     )
     out: str = Field(description="The run's local folder; the same --out again resumes it.")
     depth: bool = Field(default=False, description="Build the depth model too (requires the train extra).")
+    depth_model: Path | None = Field(
+        default=None,
+        description="A folder `webench router build plan-depth` wrote: put its stage2.json in the candidate as it is "
+        "(not with --depth; requires the train extra, to score it).",
+    )
     boards: list[str] | None = Field(
         default=None,
         description="Judged board JSON files or run folders, local or s3://: build the provider table too.",

@@ -175,6 +175,21 @@ class RouterEvalRelease(Record):
         return sets
 
 
+class DepthCheckRelease(Record):
+    """When a new depth model may replace the released one (``webench router compare-depth``)."""
+
+    pairs: tuple[str, ...] = Field(min_length=1)
+    """The dataset's files of judged Search and Research answers to the same questions, none a training row."""
+    max_quality_drop: float = Field(ge=0, lt=1)
+    """The 95% interval of new minus released quality must stay above minus this (0.02 is 2 points of 100)."""
+    max_cost_rise: float = Field(ge=0, allow_inf_nan=False)
+    """The interval of new minus released cost must stay below this share of the released model's mean (0.1 is 10%)."""
+    max_latency_rise: float = Field(ge=0, allow_inf_nan=False)
+    """The same, for the answers' time."""
+    set: str
+    """The ``[router_eval.sets]`` set both models' label accuracy is reported on; it decides nothing."""
+
+
 class RouterE2ERelease(Record):
     """How ``webench router e2e`` draws its intervals: the paired bootstrap against always-search and the random
     split at a router's own research share both use ``seed`` and ``resamples``."""
@@ -254,11 +269,19 @@ class Release(Record):
     tool_table: ToolTableRelease | None = None
     stage2: Stage2Release | None = None
     router_eval: RouterEvalRelease | None = None
+    depth_check: DepthCheckRelease | None = None
     router_e2e: RouterE2ERelease = Field(default_factory=RouterE2ERelease)
     validation: ValidationRelease | None = None
     method_table: MethodTableRelease | None = None
     check: CheckRelease | None = None
     benchmark: BenchmarkRelease | None = None
+
+    @model_validator(mode="after")
+    def _depth_check_names_a_set(self) -> "Release":
+        sets = self.router_eval.sets if self.router_eval else {}
+        if self.depth_check is not None and self.depth_check.set not in sets:
+            raise ValueError(f"depth_check.set {self.depth_check.set!r} isn't one of router_eval.sets {sorted(sets)}")
+        return self
 
 
 CHECK_RELEASE_PATH = f"check the path given as --release ({RELEASE_FILE} when none is)"

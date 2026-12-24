@@ -24,6 +24,9 @@ class ReleaseRunRequest(Record):
     out: Path
     depth: bool = False
     """Build the depth model (stage2.json) too."""
+    depth_model: Path | None = None
+    """A folder ``webench router build plan-depth`` wrote: its stage2.json goes into the candidate as it is, and
+    nothing is trained. Not with ``depth``."""
     boards: tuple[str, ...] = ()
     """Judged boards; when given, the provider table (method_table.json) is built from them."""
     benchmark: Path | None = None
@@ -40,7 +43,7 @@ class ReleaseRunRequest(Record):
 
     @property
     def targets(self) -> tuple[ReleaseTarget, ...]:
-        depth: tuple[ReleaseTarget, ...] = ("stage2",) if self.depth else ()
+        depth: tuple[ReleaseTarget, ...] = ("stage2",) if self.depth or self.depth_model else ()
         providers: tuple[ReleaseTarget, ...] = ("method_table",) if self.boards or self.benchmark else ()
         return ("tool_table", *depth, *providers)
 

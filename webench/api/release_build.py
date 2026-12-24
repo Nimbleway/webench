@@ -10,14 +10,15 @@ from types import MappingProxyType
 
 from pydantic import ValidationError
 
+from webench.api.depth_check import DepthModel
 from webench.api.layout import VENDOR_CONFIGS_FILE
-from webench.api.release_record import RECORD_FILE, ReleaseRecord, ReleaseTarget
+from webench.api.release_record import RECORD_FILE, ReleaseInputs, ReleaseRecord, ReleaseTarget
 from webench.api.router_build import BuildToolTableRequest, build_stage2, build_tool_table
 from webench.api.router_build_providers import BuildMethodTableRequest, board_inputs, build_method_table, is_board_input
 from webench.errors import ReleaseInputsChanged, UnreadableCandidate
 from webench.hashing import canonical_json, file_sha256
 from webench.release import BENCHMARK_SETS, read_release
-from webench.router.candidate import CANDIDATE_FILE, Artifact, Candidate, read_candidate
+from webench.router.candidate import CANDIDATE_FILE, Artifact, Candidate, read_candidate, write_candidate
 from webench.router.eval import ROUTER_EVAL_FILE, RouterEval, RouterEvalRequest, evaluate_router
 from webench.router.method_table import METHOD_TABLE_FILE
 from webench.router.stage2 import STAGE2_FILE
@@ -41,6 +42,8 @@ class CandidateSpec:
     boards: tuple[str, ...]
     baseline: Baseline
     cache: Path
+    depth_model: DepthModel | None = None
+    """The depth model to take as it is instead of training one."""
 
 
 def _recorded(folder: Path, record: ReleaseRecord) -> Candidate | None:
@@ -60,14 +63,18 @@ def _is_recorded(candidate: Candidate, folder: Path, name: str) -> bool:
     return (folder / name).is_file() and recorded == file_sha256(folder / name)
 
 
+def _other_settings(artifact: Artifact, inputs: ReleaseInputs) -> dict[str, bool]:
+    return {
+        "release_file": artifact.release_sha256 != inputs.release_file,
+        "libraries": not artifact.libraries.items() <= inputs.libraries.items(),
+    }
+
+
 def _other_inputs(target: ReleaseTarget, artifact: Artifact, record: ReleaseRecord, baseline: Baseline) -> list[str]:
     """What ``artifact`` was built from that isn't as recorded: an input that changed between the check and the build,
     or any of them when it was built outside this run."""
     inputs = record.inputs
-    differ = {
-        "release_file": artifact.release_sha256 != inputs.release_file,
-        "libraries": not artifact.libraries.items() <= inputs.libraries.items(),
-    }
+    differ = _other_settings(artifact, inputs)
     if target == "method_table":
         boards = board_inputs(inputs.boards)
         differ["boards"] = boards != {name: sha for name, sha in artifact.inputs.items() if is_board_input(name)}
@@ -75,7 +82,16 @@ def _other_inputs(target: ReleaseTarget, artifact: Artifact, record: ReleaseReco
         differ["baseline"] = artifact.carried_from_sha256 != file_sha256(baseline.data / METHOD_TABLE_FILE)
     else:
         differ["datasets_manifest"] = artifact.datasets_manifest_sha256 != inputs.datasets_manifest
-        differ["trained_at"] = artifact.trained_at != record.trained_at
+        given = target == "stage2" and inputs.depth_model is not None  # it keeps the date it was trained on
+        differ["trained_at"] = not given and artifact.trained_at != record.trained_at
+    return [name for name, differs in differ.items() if differs]
+
+
+def depth_model_differences(model: DepthModel, inputs: ReleaseInputs) -> list[str]:
+    """What a given depth model was trained under that isn't the run's: its score refits it from the run's."""
+    artifact = model.artifact
+    differ = _other_settings(artifact, inputs)
+    differ["datasets_manifest"] = artifact.datasets_manifest_sha256 != inputs.datasets_manifest
     return [name for name, differs in differ.items() if differs]
 
 
@@ -87,6 +103,7 @@ def _to_build(spec: CandidateSpec, record: ReleaseRecord) -> list[ReleaseTarget]
         target
         for target in record.inputs.targets
         if not _is_recorded(candidate, spec.folder, TARGET_FILES[target])
+        or (target == "stage2" and record.inputs.depth_model not in (None, candidate.files[STAGE2_FILE]))
         or _other_inputs(target, candidate.artifacts[target], record, spec.baseline)
     ]
 
@@ -135,7 +152,16 @@ def _build(root: Path, spec: CandidateSpec, target: ReleaseTarget, trained_at: d
         cache=spec.cache,
         trained_at=trained_at,
     )
-    if target == "stage2":
+    if target == "stage2" and spec.depth_model is not None:
+        write_candidate(
+            folder=spec.folder,
+            previous=read_candidate(spec.folder),
+            name=target,
+            artifact=spec.depth_model.artifact,
+            sha256=spec.depth_model.sha256,
+            data=spec.depth_model.data,
+        )
+    elif target == "stage2":
         build_stage2(root, request, store)
     else:
         build_tool_table(root, request, store)
