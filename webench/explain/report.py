@@ -12,6 +12,7 @@ from webench.explain.comparisons import Comparison, comparisons
 from webench.explain.gaps import Gap, gaps, not_recorded
 from webench.explain.models import Contrast, ExplainAnswer, ExplainInput, ExplainManifest
 from webench.explain.pairs import RESOURCES, Measure, Pair, conditions, metric_measures, paired
+from webench.explain.repeats import RerunNoise, rerun_noise
 from webench.explain.robustness import Finished, WithoutSetup, finished, without_each_setup
 from webench.explain.shifts import ShiftReport, shift_report
 from webench.explain.usage import ArmSummary, Choice, choice, summaries
@@ -49,6 +50,7 @@ class ContrastReport(Record):
     comparisons: list[Comparison]
     without_setup: list[WithoutSetup]  # empty with fewer than two setups
     finished: Finished
+    rerun_noise: RerunNoise | None  # None when no question was asked twice
     cost: CostAccount | None
     by_route: list[GapPart]
     by_question_type: list[GapPart]
@@ -141,6 +143,7 @@ def _contrast(contrast: Contrast, condition: str, given: ExplainInput) -> Contra
         comparisons=measured,
         without_setup=without_each_setup(pairs, measured, manifest),
         finished=finished(pairs, manifest),
+        rerun_noise=rerun_noise(pairs, quality, method),
         cost=cost_account(pairs),
         by_route=split_gap(judged, quality, method, lambda pair: route(pair.later)),
         by_question_type=split_gap(judged, quality, method, lambda pair: pair.later.question_type or "not recorded"),

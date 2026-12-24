@@ -7,6 +7,7 @@ from webench.explain.accounting import CostAccount, VolumeAndPrice
 from webench.explain.associations import GapPart
 from webench.explain.comparisons import Comparison
 from webench.explain.record_text import record_text
+from webench.explain.repeats_text import rerun_text
 from webench.explain.report import ContrastReport, Example, ExampleSide, ExplainReport
 from webench.explain.robustness_text import finished_text, without_setup_text
 from webench.explain.shifts import ShiftReport
@@ -261,6 +262,7 @@ def _in_short(report: ContrastReport) -> str:
 def render(report: ExplainReport) -> str:
     units = Units(report)
     contrasts = report.contrasts
+    checks = [text(contrasts, units) for text in (without_setup_text, finished_text, rerun_text)]
     sections = [
         f"# Why the arms differ: {report.manifest.benchmark}, {report.manifest.dataset}",
         "Sections 1 and 2 are measured differences between arms that answered the same questions. Section 3 counts "
@@ -269,7 +271,7 @@ def render(report: ExplainReport) -> str:
         f"## In short\n\n{bullets(_in_short(contrast) for contrast in contrasts)}",
         f"## 1. Results\n\n{_arms(report, units)}",
         *(_result(contrast, units) for contrast in contrasts),
-        *(text for text in (without_setup_text(contrasts, units), finished_text(contrasts, units)) if text is not None),
+        *(text for text in checks if text is not None),
     ]
     if report.shifts:
         sections += ["## 2. What a changed condition did", *(_shift(shift, units) for shift in report.shifts)]
