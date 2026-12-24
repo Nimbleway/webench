@@ -817,3 +817,19 @@ class OldRunFolder(WebenchError):
 class StagesOutOfOrder(WebenchError):
     """A validation folder whose stages didn't run in order from the pilot, such as full without half. Run the
     missing stage first."""
+
+
+# --- explain ---------------------------------------------------------------------------------------------------------
+
+
+class ExplainInputMissing(WebenchError):
+    """``webench explain`` was given a folder without the manifest, answers or reference totals it reads."""
+
+
+class InvalidExplainInput(WebenchError):
+    """The answers given to ``webench explain`` don't fit together: an unlisted arm, a repeated answer, or runs that
+    can't be told apart."""
+
+
+class NothingToCompare(WebenchError):
+    """No question was answered by both arms of a contrast, so there is no difference to explain."""

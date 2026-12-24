@@ -86,6 +86,29 @@ def paired_bootstrap(
     )
 
 
+def clustered_bootstrap(groups: Mapping[str, Sequence[float]], *, seed: int = 0, resamples: int = 2000) -> PairedDiff:
+    """The mean of paired differences grouped by prompt, with a seeded bootstrap interval that draws whole groups: a
+    prompt several models answered is one draw, not several. With one difference per prompt it is
+    ``paired_bootstrap``. ``n`` counts the differences. ValueError if there are none."""
+    kept = [groups[key] for key in sorted(groups) if groups[key]]
+    if not kept:
+        raise ValueError("clustered_bootstrap needs at least one difference")
+    totals = [(math.fsum(diffs), len(diffs)) for diffs in kept]
+    rng = random.Random(seed)
+    draws = (rng.choices(totals, k=len(totals)) for _ in range(resamples))
+    means = sorted(math.fsum(total for total, _ in draw) / sum(size for _, size in draw) for draw in draws)
+    ci95 = (means[int(0.025 * resamples)], means[max(0, int(0.975 * resamples) - 1)])
+    n = sum(size for _, size in totals)
+    return PairedDiff(
+        n=n,
+        mean_diff=math.fsum(total for total, _ in totals) / n,
+        ci95=ci95,
+        significant=len(kept) > 1 and (ci95[0] > 0 or ci95[1] < 0),
+        seed=seed,
+        resamples=resamples,
+    )
+
+
 class JudgeNoise(Record):
     """How much one answer's score moves between two independent judge passes, over the answers both scored.
     ``sd`` is one pass's per-answer SD: the SD of the differences (n - 1) over sqrt(2), since a difference of two

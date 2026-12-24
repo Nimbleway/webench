@@ -16,6 +16,7 @@ from webench.api.exit_codes import (
     exit_code_for_judge,
     exit_code_for_run,
 )
+from webench.api.explain import ExplainOutcome, explain_input, explain_runs
 from webench.api.harness_dry_run import BUDGET_ERRORS, harness_bound, harness_checks
 from webench.api.harness_run import HARNESS_EVIDENCE, ask_harness, plan_harness
 from webench.api.judge_checks import (
@@ -106,6 +107,7 @@ __all__ = [
     "ReleaseStamp",
     "ReplayOutcome",
     "ReplayRequest",
+    "ExplainOutcome",
     "RunHealthOutcome",
     "RunOutcome",
     "RunRequest",
@@ -137,6 +139,8 @@ __all__ = [
     "check_harness",
     "checks",
     "data_sets_dir",
+    "explain_input",
+    "explain_runs",
     "exit_code_for_check",
     "exit_code_for_dry_run",
     "exit_code_for_judge",

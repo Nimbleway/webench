@@ -5,7 +5,7 @@ import statistics
 
 import pytest
 
-from webench.stats import estimate, nearest_rank, paired_bootstrap, wilson
+from webench.stats import clustered_bootstrap, estimate, nearest_rank, paired_bootstrap, wilson
 
 
 def reference_estimate(values: list[float]) -> tuple[float, float, float]:
@@ -49,6 +49,20 @@ def test_paired_bootstrap_seeded_and_paired() -> None:
     assert 0 < first.ci95[0] <= first.mean_diff <= first.ci95[1] and first.significant
     with pytest.raises(ValueError):
         paired_bootstrap({"q1": 1.0}, {"q2": 1.0})
+
+
+def test_clustered_bootstrap_is_the_paired_one_with_one_difference_per_prompt_and_draws_whole_prompts() -> None:
+    diffs = {"q1": 0.3, "q2": -0.1, "q3": 0.25, "q4": 0.05}
+    single = clustered_bootstrap({key: [diff] for key, diff in diffs.items()}, seed=7)
+    plain = paired_bootstrap(diffs, dict.fromkeys(diffs, 0.0), seed=7)
+    assert single.n == 4
+    assert single.mean_diff == pytest.approx(plain.mean_diff)
+    assert single.ci95 == pytest.approx(plain.ci95)
+    copied = clustered_bootstrap({key: [diff] * 5 for key, diff in diffs.items()}, seed=7)
+    assert copied.n == 20 and copied.ci95 == pytest.approx(plain.ci95), "copies of a prompt's answers add no evidence"
+    assert not clustered_bootstrap({"q1": [0.2, 0.3]}).significant
+    with pytest.raises(ValueError):
+        clustered_bootstrap({"q1": []})
 
 
 def test_one_shared_prompt_is_never_significant() -> None:

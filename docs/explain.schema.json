@@ -1,0 +1,693 @@
+{
+  "ExplainManifest": {
+    "$defs": {
+      "Contrast": {
+        "additionalProperties": false,
+        "description": "Two arms compared on the questions both answered: ``later`` less ``reference``.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "later": {
+            "title": "Later",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "varies": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Varies"
+          },
+          "also_differs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Also Differs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "later",
+          "reference"
+        ],
+        "title": "Contrast",
+        "type": "object"
+      },
+      "Exclusion": {
+        "additionalProperties": false,
+        "properties": {
+          "what": {
+            "title": "What",
+            "type": "string"
+          },
+          "count": {
+            "minimum": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "what",
+          "count",
+          "reason"
+        ],
+        "title": "Exclusion",
+        "type": "object"
+      },
+      "Methodology": {
+        "additionalProperties": false,
+        "description": "How the benchmark pairs and aggregates, so this report counts as its own report does. Answers pair by setup,\ncondition, question and repeat, every pair counts once, and a resample draws questions, keeping one question's\npairs together.",
+        "properties": {
+          "seed": {
+            "default": 0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "resamples": {
+            "default": 2000,
+            "minimum": 100,
+            "title": "Resamples",
+            "type": "integer"
+          },
+          "percentiles": {
+            "default": "nearest_rank",
+            "enum": [
+              "nearest_rank",
+              "floor_rank",
+              "count_rank"
+            ],
+            "title": "Percentiles",
+            "type": "string"
+          },
+          "min_pairs": {
+            "default": 5,
+            "minimum": 2,
+            "title": "Min Pairs",
+            "type": "integer"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          }
+        },
+        "title": "Methodology",
+        "type": "object"
+      },
+      "Metric": {
+        "additionalProperties": false,
+        "description": "One quality score. The manifest's first metric is the headline.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "decimals": {
+            "default": 1,
+            "maximum": 6,
+            "minimum": 0,
+            "title": "Decimals",
+            "type": "integer"
+          },
+          "failed_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0.0,
+            "title": "Failed Score"
+          },
+          "unscored": {
+            "default": "leave_out",
+            "enum": [
+              "leave_out",
+              "zero"
+            ],
+            "title": "Unscored",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label"
+        ],
+        "title": "Metric",
+        "type": "object"
+      },
+      "PriceBasis": {
+        "additionalProperties": false,
+        "properties": {
+          "what": {
+            "title": "What",
+            "type": "string"
+          },
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "As Of"
+          }
+        },
+        "required": [
+          "what",
+          "basis"
+        ],
+        "title": "PriceBasis",
+        "type": "object"
+      },
+      "Shift": {
+        "additionalProperties": false,
+        "description": "How a contrast changes from one condition to another, over the questions asked in both.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "contrast": {
+            "title": "Contrast",
+            "type": "string"
+          },
+          "from_condition": {
+            "title": "From Condition",
+            "type": "string"
+          },
+          "to_condition": {
+            "title": "To Condition",
+            "type": "string"
+          },
+          "varies": {
+            "title": "Varies",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "contrast",
+          "from_condition",
+          "to_condition",
+          "varies"
+        ],
+        "title": "Shift",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "schema_version": {
+        "const": 1,
+        "default": 1,
+        "title": "Schema Version",
+        "type": "integer"
+      },
+      "benchmark": {
+        "title": "Benchmark",
+        "type": "string"
+      },
+      "dataset": {
+        "title": "Dataset",
+        "type": "string"
+      },
+      "arms": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "title": "Arms",
+        "type": "object"
+      },
+      "metrics": {
+        "items": {
+          "$ref": "#/$defs/Metric"
+        },
+        "minItems": 1,
+        "title": "Metrics",
+        "type": "array"
+      },
+      "contrasts": {
+        "items": {
+          "$ref": "#/$defs/Contrast"
+        },
+        "minItems": 1,
+        "title": "Contrasts",
+        "type": "array"
+      },
+      "shifts": {
+        "items": {
+          "$ref": "#/$defs/Shift"
+        },
+        "title": "Shifts",
+        "type": "array"
+      },
+      "methodology": {
+        "$ref": "#/$defs/Methodology",
+        "default": {
+          "seed": 0,
+          "resamples": 2000,
+          "percentiles": "nearest_rank",
+          "min_pairs": 5,
+          "notes": []
+        }
+      },
+      "versions": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "title": "Versions",
+        "type": "object"
+      },
+      "pricing": {
+        "items": {
+          "$ref": "#/$defs/PriceBasis"
+        },
+        "title": "Pricing",
+        "type": "array"
+      },
+      "exclusions": {
+        "items": {
+          "$ref": "#/$defs/Exclusion"
+        },
+        "title": "Exclusions",
+        "type": "array"
+      },
+      "limits": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Limits",
+        "type": "array"
+      }
+    },
+    "required": [
+      "benchmark",
+      "dataset",
+      "arms",
+      "metrics",
+      "contrasts"
+    ],
+    "title": "ExplainManifest",
+    "type": "object"
+  },
+  "ExplainAnswer": {
+    "$defs": {
+      "ExplainCall": {
+        "additionalProperties": false,
+        "description": "One web call an arm's agent made.",
+        "properties": {
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Method"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Provider"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Effort"
+          },
+          "role": {
+            "default": "work",
+            "enum": [
+              "work",
+              "poll",
+              "page"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "default": "ok",
+            "enum": [
+              "ok",
+              "error",
+              "refused"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cost Usd"
+          },
+          "latency_s": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Latency S"
+          },
+          "provider_retries": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Provider Retries"
+          },
+          "stand_in_price": {
+            "default": false,
+            "title": "Stand In Price",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "tool"
+        ],
+        "title": "ExplainCall",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "One arm's answer to one question.",
+    "properties": {
+      "question_id": {
+        "title": "Question Id",
+        "type": "string"
+      },
+      "question_type": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Question Type"
+      },
+      "arm": {
+        "title": "Arm",
+        "type": "string"
+      },
+      "setup": {
+        "default": "default",
+        "title": "Setup",
+        "type": "string"
+      },
+      "condition": {
+        "default": "default",
+        "title": "Condition",
+        "type": "string"
+      },
+      "repeat": {
+        "default": 0,
+        "minimum": 0,
+        "title": "Repeat",
+        "type": "integer"
+      },
+      "status": {
+        "default": "ok",
+        "enum": [
+          "ok",
+          "failed",
+          "timeout"
+        ],
+        "title": "Status",
+        "type": "string"
+      },
+      "error": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Error"
+      },
+      "scores": {
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": "Scores",
+        "type": "object"
+      },
+      "web_cost_usd": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Web Cost Usd"
+      },
+      "model_cost_usd": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Model Cost Usd"
+      },
+      "latency_s": {
+        "anyOf": [
+          {
+            "minimum": 0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Latency S"
+      },
+      "model_turns": {
+        "anyOf": [
+          {
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Model Turns"
+      },
+      "tokens": {
+        "anyOf": [
+          {
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Tokens"
+      },
+      "budget_usd": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Budget Usd"
+      },
+      "deadline_s": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Deadline S"
+      },
+      "calls": {
+        "items": {
+          "$ref": "#/$defs/ExplainCall"
+        },
+        "title": "Calls",
+        "type": "array"
+      },
+      "trace": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Trace"
+      }
+    },
+    "required": [
+      "question_id",
+      "arm"
+    ],
+    "title": "ExplainAnswer",
+    "type": "object"
+  },
+  "ReferenceTotal": {
+    "additionalProperties": false,
+    "description": "One number of the benchmark's own report, for ``--verify``: an arm's total, or a contrast's difference with\nits interval.",
+    "properties": {
+      "subject": {
+        "title": "Subject",
+        "type": "string"
+      },
+      "condition": {
+        "default": "default",
+        "title": "Condition",
+        "type": "string"
+      },
+      "measure": {
+        "title": "Measure",
+        "type": "string"
+      },
+      "value": {
+        "title": "Value",
+        "type": "number"
+      },
+      "low": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Low"
+      },
+      "high": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "High"
+      },
+      "tolerance": {
+        "default": 1e-06,
+        "minimum": 0,
+        "title": "Tolerance",
+        "type": "number"
+      }
+    },
+    "required": [
+      "subject",
+      "measure",
+      "value"
+    ],
+    "title": "ReferenceTotal",
+    "type": "object"
+  }
+}

@@ -13,6 +13,7 @@ from pydantic_settings import get_subcommand
 from webench import api as real_api
 from webench.api.harness_run import HarnessRunPlan
 from webench.api.one_arm import AnsweredPlan
+from webench.cli.explain_report import print_explained
 from webench.cli.harness_report import print_harness_check
 from webench.cli.settings import (
     AgentRun,
@@ -24,6 +25,7 @@ from webench.cli.settings import (
     CostsReconcile,
     DatasetBuild,
     Datasets,
+    Explain,
     Judge,
     JudgeCheck,
     Pairwise,
@@ -324,6 +326,22 @@ class Commands:
         )
         print_harness_check(out)
         return 0 if all(result.passed for result in out.results) else 1
+
+    def explain(self, cmd: Explain) -> int:
+        out = resolve(self.root, cmd.out) if cmd.out is not None else None
+        references = resolve(self.root, cmd.verify) if cmd.verify is not None else None
+        if cmd.input is not None:
+            outcome = self.api.explain_input(resolve(self.root, cmd.input), out=out, references=references)
+        else:
+            outcome = self.api.explain_runs(
+                [resolve(self.root, run) for run in cmd.run or []],
+                reference=cmd.reference,
+                scorer_version=cmd.scorer_version,
+                out=out,
+                references=references,
+            )
+        print_explained(outcome)
+        return 0 if outcome.passed else 1
 
     def costs(self, cmd: Costs) -> int:
         target = subcommand(cmd, CostsReconcile)
@@ -948,6 +966,7 @@ def dispatch(sub: object, root: Path, run_env: dict[str, str], api: Any = None) 
         Judge: commands.judge,
         Board: commands.board,
         Check: commands.check,
+        Explain: commands.explain,
         Summary: commands.summary,
         Costs: commands.costs,
         Router: commands.router,

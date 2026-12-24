@@ -131,7 +131,8 @@ class Summary(BaseModel):
 class Check(BaseModel):
     """Check a run: health gates (exit 1 when one fails), whether effort pays, and whether its questions separate
     vendors. Writes check.json and CHECK.md; reads only, so a run in progress can be checked. With --rules, checks
-    harness runs against a rule set in harness_rules.toml instead, and prints the paired report."""
+    harness runs against a rule set in harness_rules.toml instead, prints the paired report, and writes each later
+    run's explain-vs-<first> report to its folder."""
 
     run: list[Path] = Field(
         min_length=1, description="The run folder; with --rules, the first harness run, then each later one."
@@ -189,6 +190,37 @@ PLAIN_CHECK_FLAGS = frozenset(
     }
 )
 """The ``check`` flags only a plain check (no ``--rules``) reads."""
+
+
+class Explain(BaseModel):
+    """Explain why benchmark arms differ in quality, cost and time: what each ran, where its cost went, and which
+    choices go with better answers. Reads saved runs and spends nothing. Writes explain.json and explain.md; exit 1
+    when a --verify total doesn't match. docs/explain.md documents the input."""
+
+    run: list[Path] | None = Field(
+        default=None, description="webench run folders of one suite: the reference first, then each run to explain."
+    )
+    input: Path | None = Field(
+        default=None, description="Instead of --run: a folder with manifest.json and answers.jsonl, for any benchmark."
+    )
+    reference: str | None = Field(
+        default=None, description="With --run: the arm the others are compared with (default: the first run's first)."
+    )
+    scorer_version: str | None = Field(
+        default=None, description="With --run: which verdict file to use; needed only when a run has several."
+    )
+    verify: Path | None = Field(
+        default=None, description="Totals of the benchmark's own report (JSONL) that this report must match."
+    )
+    out: Path | None = Field(default=None, description="Folder to write to (default: --input, or the last --run).")
+
+    @model_validator(mode="after")
+    def one_source(self) -> "Explain":
+        if (self.run is None) == (self.input is None):
+            raise ValueError("give either --run or --input")
+        if self.input is not None and (self.reference or self.scorer_version):
+            raise ValueError("--reference and --scorer-version only work with --run: an input's manifest says both")
+        return self
 
 
 class CostsReconcile(BaseModel):
@@ -740,6 +772,7 @@ class Webench(BaseSettings):
     board: CliSubCommand[Board] = Field(description=Board.__doc__)
     summary: CliSubCommand[Summary] = Field(description=Summary.__doc__)
     check: CliSubCommand[Check] = Field(description=Check.__doc__)
+    explain: CliSubCommand[Explain] = Field(description=Explain.__doc__)
     costs: CliSubCommand[Costs] = Field(description=Costs.__doc__)
     router: CliSubCommand[Router] = Field(description=Router.__doc__)
     judge_check: CliSubCommand[JudgeCheck] = Field(description=JudgeCheck.__doc__)

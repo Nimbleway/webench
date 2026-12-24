@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "benchmark": "Example benchmark (invented data)",
+  "dataset": "10 invented questions",
+  "arms": {
+    "direct": "agent with one provider's own tools",
+    "router": "agent with a router over three providers",
+    "router-acme": "the same router, allowed only the provider acme"
+  },
+  "metrics": [
+    {
+      "name": "quality",
+      "label": "Quality (0-100)"
+    }
+  ],
+  "contrasts": [
+    {
+      "name": "router vs direct",
+      "later": "router",
+      "reference": "direct",
+      "also_differs": [
+        "which provider answers",
+        "the tools the agent sees"
+      ]
+    },
+    {
+      "name": "router vs router-acme",
+      "later": "router",
+      "reference": "router-acme",
+      "varies": "which providers the router may use"
+    }
+  ],
+  "shifts": [
+    {
+      "name": "Longer deadline",
+      "contrast": "router vs direct",
+      "from_condition": "60 s",
+      "to_condition": "300 s",
+      "varies": "the deadline, with the web budget held equal"
+    }
+  ],
+  "methodology": {
+    "seed": 11,
+    "resamples": 2000,
+    "percentiles": "nearest_rank",
+    "notes": [
+      "Quality is an invented judge score."
+    ]
+  },
+  "versions": {
+    "router": "0.0.0-example",
+    "judge": "example-judge-1"
+  },
+  "pricing": [
+    {
+      "what": "web calls",
+      "basis": "invented list prices",
+      "as_of": "2026-01-01"
+    },
+    {
+      "what": "models",
+      "basis": "invented price per turn"
+    }
+  ],
+  "exclusions": [
+    {
+      "what": "questions",
+      "count": 1,
+      "reason": "its page was gone before the first arm ran"
+    }
+  ],
+  "limits": [
+    "Every number here is made up to show the report's form."
+  ]
+}

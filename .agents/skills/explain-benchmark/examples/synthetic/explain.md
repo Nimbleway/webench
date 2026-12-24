@@ -1,0 +1,379 @@
+# Why the arms differ: Example benchmark (invented data), 10 invented questions
+
+Sections 1 and 2 are measured differences between arms that answered the same questions. Section 3 counts and section 4 adds up what the traces recorded. Section 5 only observes: it doesn't show that a tool or provider caused a better or worse answer. Higher quality, lower cost and faster answers are each a win.
+
+## In short
+
+- router vs direct, 60 s. **Worse:** total cost, model cost, response time. **No clear difference:** quality (0-100), web cost. Total cost +$0.0374 per answer: web +$0.0030, model +$0.0344.
+- router vs direct, 300 s. **Worse:** total cost, model cost, response time. **No clear difference:** quality (0-100), web cost. Total cost +$0.0430 per answer: web +$0.0024, model +$0.0407.
+- router vs router-acme, 60 s. **Worse:** model cost, response time. **No clear difference:** quality (0-100), total cost, web cost. Total cost +$0.0097 per answer: web -$0.0024, model +$0.0122.
+
+## 1. Results
+
+| Arm | Condition | Answers | Failed | Timed out | Quality (0-100) | Total cost | Web cost | Model cost | Median time | p90 time | Web calls |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| direct | 60 s | 20 | 0 | 1 | 84.4 | $0.0400 | $0.0140 | $0.0260 | 17.5 s | 24.1 s | 2.5 |
+| router | 60 s | 20 | 0 | 0 | 84.4 | $0.0773 | $0.0169 | $0.0604 | 25.5 s | 57.0 s | 5.5 |
+| router-acme | 60 s | 20 | 0 | 0 | 88.8 | $0.0676 | $0.0194 | $0.0482 | 22.4 s | 28.1 s | 4.0 |
+| direct | 300 s | 20 | 0 | 0 | 88.9 | $0.0405 | $0.0153 | $0.0252 | 17.8 s | 24.7 s | 2.7 |
+| router | 300 s | 20 | 0 | 0 | 89.6 | $0.0835 | $0.0176 | $0.0659 | 26.4 s | 82.4 s | 5.8 |
+
+### router vs direct, 60 s
+
+The arms answered the same questions but differ in more than one thing (which provider answers; the tools the agent sees). The differences below belong to the whole arm, not to any one part of it. Both sides had the same web budget and deadline.
+
+|  | router | direct | Change (95% interval) |  | Questions |
+| --- | --- | --- | --- | --- | --- |
+| Quality (0-100) | 84.4 | 84.4 | +0.0 (-5.4 to +5.7) | no clear difference | 10 |
+| Total cost | $0.0773 | $0.0400 | +$0.0374 (+$0.0200 to +$0.0575) | worse | 10 |
+| Web cost | $0.0169 | $0.0140 | +$0.0030 (-$0.0049 to +$0.0120) | no clear difference | 10 |
+| Model cost | $0.0604 | $0.0260 | +$0.0344 (+$0.0244 to +$0.0454) | worse | 10 |
+| Response time | 31.4 s | 20.8 s | +10.6 s (+5.0 s to +18.1 s) | worse | 10 |
+
+20 pairs.
+
+### router vs direct, 300 s
+
+The arms answered the same questions but differ in more than one thing (which provider answers; the tools the agent sees). The differences below belong to the whole arm, not to any one part of it. Both sides had the same web budget and deadline.
+
+|  | router | direct | Change (95% interval) |  | Questions |
+| --- | --- | --- | --- | --- | --- |
+| Quality (0-100) | 89.6 | 88.9 | +0.7 (-1.0 to +2.5) | no clear difference | 10 |
+| Total cost | $0.0835 | $0.0405 | +$0.0430 (+$0.0274 to +$0.0611) | worse | 10 |
+| Web cost | $0.0176 | $0.0153 | +$0.0024 (-$0.0052 to +$0.0106) | no clear difference | 10 |
+| Model cost | $0.0659 | $0.0252 | +$0.0407 (+$0.0305 to +$0.0517) | worse | 10 |
+| Response time | 41.6 s | 18.6 s | +23.0 s (+6.1 s to +45.6 s) | worse | 10 |
+
+20 pairs.
+
+### router vs router-acme, 60 s
+
+Controlled: only which providers the router may use differs, so the differences below are its effect here. Both sides had the same web budget and deadline.
+
+|  | router | router-acme | Change (95% interval) |  | Questions |
+| --- | --- | --- | --- | --- | --- |
+| Quality (0-100) | 84.4 | 88.8 | -4.3 (-10.2 to +1.0) | no clear difference | 10 |
+| Total cost | $0.0773 | $0.0676 | +$0.0097 (-$0.0059 to +$0.0285) | no clear difference | 10 |
+| Web cost | $0.0169 | $0.0194 | -$0.0024 (-$0.0094 to +$0.0062) | no clear difference | 10 |
+| Model cost | $0.0604 | $0.0482 | +$0.0122 (+$0.0023 to +$0.0229) | worse | 10 |
+| Response time | 31.4 s | 22.6 s | +8.8 s (+1.5 s to +17.3 s) | worse | 10 |
+
+20 pairs.
+
+## 2. What a changed condition did
+
+### Longer deadline
+
+What changing the deadline, with the web budget held equal (60 s to 300 s) did to each arm, and to the difference between them in router vs direct. An interval that spans 0 shows no clear effect.
+
+|  | Later arm | Reference arm | Difference between them | Questions |
+| --- | --- | --- | --- | --- |
+| Quality (0-100) | +5.2 (-0.4 to +12.0) | +4.5 (-1.1 to +13.9) | +0.7 (-5.1 to +6.9) | 10 |
+| Total cost | +$0.0062 (-$0.0040 to +$0.0178) | +$0.0006 (-$0.0036 to +$0.0056) | +$0.0056 (-$0.0061 to +$0.0186) | 10 |
+| Web cost | +$0.0007 (-$0.0038 to +$0.0049) | +$0.0014 (-$0.0015 to +$0.0043) | -$0.0006 (-$0.0063 to +$0.0053) | 10 |
+| Model cost | +$0.0055 (-$0.0027 to +$0.0147) | -$0.0008 (-$0.0032 to +$0.0020) | +$0.0063 (-$0.0031 to +$0.0165) | 10 |
+| Response time | +10.2 s (-0.1 s to +25.1 s) | -2.2 s (-6.9 s to +1.6 s) | +12.4 s (-0.1 s to +28.6 s) | 10 |
+
+## 3. What each arm ran
+
+### direct, 60 s
+
+| Tool · provider · effort | Calls | Per answer | Answers using it | Errors | Refused | Provider retries | Cost per answer | Median s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| search · acme | 38 | 1.90 | 100% | 0 | 0 | 0 | $0.0133 | 1.3 |
+| extract · acme | 13 | 0.65 | 65% | 0 | 0 | 0 | $0.0006 | 0.9 |
+
+### router, 60 s
+
+| Tool · provider · effort | Calls | Per answer | Answers using it | Errors | Refused | Provider retries | Cost per answer | Median s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| search · borealis · fast | 44 | 2.20 | 95% | 0 | 0 | 8 | $0.0044 | 0.8 |
+| read_more (page) | 17 | 0.85 | 60% | 0 | 0 | 0 | $0.0000 | 0.1 |
+| search · acme | 17 | 0.85 | 60% | 0 | 0 | 0 | $0.0060 | 1.5 |
+| job_status · cygnus (poll) | 12 | 0.60 | 20% | 0 | 0 | 0 | $0.0000 | 20.0 |
+| extract · cygnus | 12 | 0.60 | 60% | 0 | 0 | 0 | $0.0006 | 0.8 |
+| research · cygnus · high | 4 | 0.20 | 20% | 0 | 0 | 0 | $0.0060 | 2.0 |
+| web_run · provider not recorded | 3 | 0.15 | 15% | 3 | 0 | 0 | $0.0000 | 0.6 |
+
+### router-acme, 60 s
+
+| Tool · provider · effort | Calls | Per answer | Answers using it | Errors | Refused | Provider retries | Cost per answer | Median s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| search · acme | 54 | 2.70 | 100% | 0 | 0 | 0 | $0.0189 | 1.2 |
+| read_more (page) | 13 | 0.65 | 45% | 0 | 0 | 0 | $0.0000 | 0.1 |
+| extract · acme | 10 | 0.50 | 50% | 0 | 0 | 0 | $0.0005 | 0.9 |
+| web_run · provider not recorded | 3 | 0.15 | 15% | 3 | 0 | 0 | $0.0000 | 0.6 |
+
+### direct, 300 s
+
+| Tool · provider · effort | Calls | Per answer | Answers using it | Errors | Refused | Provider retries | Cost per answer | Median s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| search · acme | 42 | 2.10 | 100% | 0 | 0 | 0 | $0.0147 | 1.3 |
+| extract · acme | 12 | 0.60 | 60% | 0 | 0 | 0 | $0.0006 | 0.6 |
+
+### router, 300 s
+
+| Tool · provider · effort | Calls | Per answer | Answers using it | Errors | Refused | Provider retries | Cost per answer | Median s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| search · borealis · fast | 39 | 1.95 | 95% | 0 | 0 | 5 | $0.0039 | 1.0 |
+| read_more (page) | 20 | 1.00 | 65% | 0 | 0 | 0 | $0.0000 | 0.1 |
+| search · acme | 20 | 1.00 | 55% | 0 | 0 | 0 | $0.0070 | 1.3 |
+| extract · cygnus | 15 | 0.75 | 75% | 0 | 0 | 0 | $0.0008 | 0.9 |
+| job_status · cygnus (poll) | 12 | 0.60 | 20% | 0 | 0 | 0 | $0.0000 | 26.3 |
+| web_run · provider not recorded | 7 | 0.35 | 35% | 7 | 0 | 0 | $0.0000 | 0.6 |
+| research · cygnus · high | 4 | 0.20 | 20% | 0 | 0 | 0 | $0.0060 | 2.0 |
+
+### Overhead
+
+| Per answer | Condition | Polls | Paging calls | Failed calls | Calls after a failure | Poll s | Paging s | Failed s | Failed cost | Model turns | Model cost per turn |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| direct | 60 s | 0.00 | 0.00 | 0.00 | 0.00 | 0.0 | 0.0 | 0.0 | $0.0000 | 3.0 | $0.0085 |
+| router | 60 s | 0.60 | 0.85 | 0.15 | 0.15 | 12.0 | 0.1 | 0.1 | $0.0000 | 7.5 | $0.0081 |
+| router-acme | 60 s | 0.00 | 0.65 | 0.15 | 0.15 | 0.0 | 0.1 | 0.1 | $0.0000 | 6.0 | $0.0080 |
+| direct | 300 s | 0.00 | 0.00 | 0.00 | 0.00 | 0.0 | 0.0 | 0.0 | $0.0000 | 3.0 | $0.0083 |
+| router | 300 s | 0.60 | 1.00 | 0.35 | 0.35 | 15.8 | 0.1 | 0.2 | $0.0000 | 7.8 | $0.0084 |
+
+Seconds are the calls' own. Calls made at once overlap, so they can add up to more than an answer took.
+
+## 4. Where the cost difference comes from
+
+Exact: the parts add up to the change in recorded cost.
+
+### router vs direct, 60 s
+
+Total +$0.0374 per answer = web +$0.0030 + model +$0.0344, over 20 pairs.
+
+| Web cost per answer | router | direct | Change |
+| --- | --- | --- | --- |
+| search · acme | $0.0060 | $0.0133 | -$0.0073 |
+| research · cygnus · high | $0.0060 | $0.0000 | +$0.0060 |
+| search · borealis · fast | $0.0044 | $0.0000 | +$0.0044 |
+| extract · acme | $0.0000 | $0.0006 | -$0.0006 |
+| extract · cygnus | $0.0006 | $0.0000 | +$0.0006 |
+
+- Web: 2.5 to 4.0 working web calls per answer accounts for +$0.0070; $0.00547 to $0.00424 each accounts for -$0.0040.
+- Model: 3.0 to 7.5 model turns per answer accounts for +$0.0366; $0.00853 to $0.00811 each accounts for -$0.0022.
+
+### router vs direct, 300 s
+
+Total +$0.0430 per answer = web +$0.0024 + model +$0.0407, over 20 pairs.
+
+| Web cost per answer | router | direct | Change |
+| --- | --- | --- | --- |
+| search · acme | $0.0070 | $0.0147 | -$0.0077 |
+| research · cygnus · high | $0.0060 | $0.0000 | +$0.0060 |
+| search · borealis · fast | $0.0039 | $0.0000 | +$0.0039 |
+| extract · cygnus | $0.0008 | $0.0000 | +$0.0008 |
+| extract · acme | $0.0000 | $0.0006 | -$0.0006 |
+
+- Web: 2.7 to 4.2 working web calls per answer accounts for +$0.0076; $0.00567 to $0.00415 each accounts for -$0.0053.
+- Model: 3.0 to 7.8 model turns per answer accounts for +$0.0400; $0.00828 to $0.00839 each accounts for +$0.0006.
+
+### router vs router-acme, 60 s
+
+Total +$0.0097 per answer = web -$0.0024 + model +$0.0122, over 20 pairs.
+
+| Web cost per answer | router | router-acme | Change |
+| --- | --- | --- | --- |
+| search · acme | $0.0060 | $0.0189 | -$0.0129 |
+| research · cygnus · high | $0.0060 | $0.0000 | +$0.0060 |
+| search · borealis · fast | $0.0044 | $0.0000 | +$0.0044 |
+| extract · cygnus | $0.0006 | $0.0000 | +$0.0006 |
+| extract · acme | $0.0000 | $0.0005 | -$0.0005 |
+
+- Web: 3.4 to 4.0 working web calls per answer accounts for +$0.0033; $0.00579 to $0.00424 each accounts for -$0.0057.
+- Model: 6.0 to 7.5 model turns per answer accounts for +$0.0117; $0.00804 to $0.00811 each accounts for +$0.0005.
+
+## 5. What goes with better or worse answers
+
+Observed, not caused. An arm picks its tools after seeing the question, so a group can score as it does because its questions are harder: compare the reference arm's score. To show a cause, run the same questions with only that choice changed.
+
+### router vs direct, 60 s
+
+| What router ran | Questions | Reference score | Change in the group | Share of the whole gap | Cost | Time |
+| --- | --- | --- | --- | --- | --- | --- |
+| extract + research + search | 2 | 58.1 | +6.0 | +0.9 | +$0.0914 | +26.5 s |
+| research + search | 1 | 87.2 | -16.3 | -0.8 | +$0.1025 | +35.8 s |
+| extract + search | 5 | 88.3 | -1.2 (-2.8 to +0.3) | -0.5 | +$0.0233 | +6.3 s |
+| search | 4 | 90.3 | +1.3 | +0.4 | +$0.0230 | +5.7 s |
+
+| Question type | Questions | Reference score | Change in the group | Share of the whole gap | Cost | Time |
+| --- | --- | --- | --- | --- | --- | --- |
+| extract | 3 | 88.8 | -2.0 | -0.6 | +$0.0264 | +5.7 s |
+| search | 5 | 89.4 | +1.0 (-0.6 to +3.2) | +0.5 | +$0.0213 | +6.3 s |
+| research | 2 | 65.4 | +0.5 | +0.1 | +$0.0941 | +28.8 s |
+
+| Setup | Questions | Reference score | Change in the group | Share of the whole gap | Cost | Time |
+| --- | --- | --- | --- | --- | --- | --- |
+| agent-b/model-large | 10 | 81.8 | +4.6 (-5.0 to +19.4) | +2.3 | +$0.0459 | +6.3 s |
+| agent-a/model-small | 10 | 87.0 | -4.6 (-10.7 to +0.9) | -2.3 | +$0.0289 | +14.9 s |
+
+| router used | Change where used | Change where not | Reference score, used / not | Questions, used / not |
+| --- | --- | --- | --- | --- |
+| extract · cygnus | +0.6 (-6.7 to +8.4) | -0.9 (-7.2 to +3.1) | 80.7 / 90.0 | 7 / 5 |
+| search · acme | -4.5 (-11.0 to +0.0) | +6.8 (-5.3 to +26.6) | 89.4 / 77.0 | 9 / 7 |
+
+### router vs direct, 300 s
+
+| What router ran | Questions | Reference score | Change in the group | Share of the whole gap | Cost | Time |
+| --- | --- | --- | --- | --- | --- | --- |
+| research + search | 2 | 85.7 | +5.4 | +0.8 | +$0.1025 | +80.4 s |
+| search | 2 | 90.2 | -2.0 | -0.2 | +$0.0415 | +8.4 s |
+| extract + research + search | 1 | 86.9 | +3.2 | +0.2 | +$0.0607 | +104.2 s |
+| extract + search | 8 | 89.6 | -0.1 (-1.9 to +1.3) | -0.1 | +$0.0292 | +7.1 s |
+
+| Question type | Questions | Reference score | Change in the group | Share of the whole gap | Cost | Time |
+| --- | --- | --- | --- | --- | --- | --- |
+| research | 2 | 86.0 | +4.9 | +1.0 | +$0.0920 | +86.3 s |
+| extract | 3 | 89.4 | -0.5 | -0.1 | +$0.0229 | +4.4 s |
+| search | 5 | 89.8 | -0.3 (-2.8 to +2.3) | -0.1 | +$0.0355 | +8.9 s |
+
+| Setup | Questions | Reference score | Change in the group | Share of the whole gap | Cost | Time |
+| --- | --- | --- | --- | --- | --- | --- |
+| agent-b/model-large | 10 | 88.2 | +1.8 (-0.8 to +4.8) | +0.9 | +$0.0627 | +24.3 s |
+| agent-a/model-small | 10 | 89.7 | -0.4 (-2.4 to +1.6) | -0.2 | +$0.0233 | +21.8 s |
+
+| router used | Change where used | Change where not | Reference score, used / not | Questions, used / not |
+| --- | --- | --- | --- | --- |
+| search · acme | +0.4 (-2.1 to +2.9) | +1.1 (-0.7 to +3.7) | 89.6 / 88.2 | 9 / 8 |
+
+### router vs router-acme, 60 s
+
+| What router ran | Questions | Reference score | Change in the group | Share of the whole gap | Cost | Time |
+| --- | --- | --- | --- | --- | --- | --- |
+| extract + research + search | 2 | 87.0 | -22.8 | -3.4 | +$0.0445 | +32.5 s |
+| research + search | 1 | 86.3 | -15.4 | -0.8 | +$0.1008 | +40.4 s |
+| search | 4 | 92.0 | -0.4 | -0.1 | +$0.0017 | +4.4 s |
+| extract + search | 5 | 87.1 | +0.0 (-4.8 to +3.3) | +0.0 | -$0.0057 | +0.8 s |
+
+| Question type | Questions | Reference score | Change in the group | Share of the whole gap | Cost | Time |
+| --- | --- | --- | --- | --- | --- | --- |
+| research | 2 | 86.8 | -21.0 | -4.2 | +$0.0585 | +34.4 s |
+| extract | 3 | 87.4 | -0.6 | -0.2 | -$0.0095 | -2.1 s |
+| search | 5 | 90.4 | +0.1 (-2.2 to +2.6) | +0.0 | +$0.0017 | +5.1 s |
+
+| Setup | Questions | Reference score | Change in the group | Share of the whole gap | Cost | Time |
+| --- | --- | --- | --- | --- | --- | --- |
+| agent-a/model-small | 10 | 88.7 | -6.2 (-13.7 to +0.7) | -3.1 | +$0.0044 | +8.4 s |
+| agent-b/model-large | 10 | 88.9 | -2.5 (-6.9 to +1.7) | -1.2 | +$0.0150 | +9.2 s |
+
+| router used | Change where used | Change where not | Reference score, used / not | Questions, used / not |
+| --- | --- | --- | --- | --- |
+| extract · cygnus | -5.7 (-13.8 to +1.2) | -2.3 (-7.7 to +2.0) | 87.1 / 91.3 | 7 / 5 |
+| search · acme | -4.5 (-12.5 to +1.9) | -4.0 (-8.8 to -0.1) | 89.4 / 87.8 | 9 / 7 |
+
+## 6. Matched examples
+
+The same question and setup in both arms: score, total cost, time and calls. They illustrate; they were picked for the size of the change.
+
+### router vs direct, 60 s
+
+Largest gains:
+
+| Question | Setup | Change | router | direct |
+| --- | --- | --- | --- | --- |
+| q10 | agent-b/model-large | +64.8 | 64.8, $0.1660, 57.0 s: 3× search · borealis · fast, 1× extract · cygnus, 1× read_more (page), 1× research · cygnus · high, 3× job_status · cygnus (poll) | timeout, 0.0, $0.0429, 60.0 s: 1× search · acme, 1× extract · acme |
+| q07 | agent-a/model-small | +5.7 | 90.0, $0.0434, 29.2 s: 4× search · borealis · fast, 2× read_more (page) | 84.3, $0.0157, 14.9 s: 1× search · acme |
+| q07 | agent-b/model-large | +4.6 | 99.5, $0.0952, 25.3 s: 1× search · acme, 3× search · borealis · fast, 1× read_more (page) | 94.9, $0.0443, 15.0 s: 1× search · acme, 1× extract · acme |
+| q09 | agent-b/model-large | +3.4 | 97.5, $0.1005, 27.0 s: 2× search · acme, 1× search · borealis · fast, 1× extract · cygnus, 1× read_more (page) | 94.1, $0.0661, 22.3 s: 3× search · acme, 1× extract · acme |
+| q08 | agent-a/model-small | +2.7 | 87.2, $0.0374, 23.8 s: 4× search · borealis · fast, 1× extract · cygnus | 84.5, $0.0273, 17.0 s: 2× search · acme |
+
+Largest losses:
+
+| Question | Setup | Change | router | direct |
+| --- | --- | --- | --- | --- |
+| q10 | agent-a/model-small | -25.4 | 62.2, $0.0968, 57.0 s: 3× search · borealis · fast, 1× search · acme, 1× extract · cygnus, 1× read_more (page), 1× research · cygnus · high, 3× job_status · cygnus (poll) | 87.6, $0.0353, 17.4 s: 3× search · acme |
+| q05 | agent-a/model-small | -21.3 | 65.5, $0.1045, 57.0 s: 3× search · acme, 1× search · borealis · fast, 1× extract · cygnus, 1× research · cygnus · high, 3× job_status · cygnus (poll) | 86.8, $0.0150, 14.2 s: 1× search · acme |
+| q05 | agent-b/model-large | -16.3 | 70.9, $0.1597, 57.0 s: 2× search · borealis · fast, 2× read_more (page), 1× research · cygnus · high, 3× job_status · cygnus (poll) | 87.2, $0.0572, 21.2 s: 3× search · acme |
+| q09 | agent-a/model-small | -6.0 | 91.1, $0.0407, 20.4 s: 2× search · borealis · fast, 1× search · acme, 1× extract · cygnus | 97.1, $0.0204, 16.9 s: 1× search · acme, 1× extract · acme |
+| q06 | agent-b/model-large | -5.7 | 84.1, $0.1089, 27.4 s: 1× web_run · provider not recorded, 3× search · acme, 1× extract · cygnus | 89.8, $0.0444, 15.6 s: 1× search · acme, 1× extract · acme |
+
+### router vs direct, 300 s
+
+Largest gains:
+
+| Question | Setup | Change | router | direct |
+| --- | --- | --- | --- | --- |
+| q05 | agent-b/model-large | +9.6 | 89.3, $0.1680, 130.1 s: 3× search · borealis · fast, 2× read_more (page), 1× research · cygnus · high, 3× job_status · cygnus (poll) | 79.7, $0.0479, 14.1 s: 2× search · acme |
+| q02 | agent-b/model-large | +8.6 | 96.6, $0.1325, 32.8 s: 3× search · borealis · fast, 1× search · acme, 1× extract · cygnus, 2× read_more (page) | 88.0, $0.0577, 20.8 s: 3× search · acme |
+| q01 | agent-b/model-large | +7.0 | 93.5, $0.1014, 24.0 s: 1× web_run · provider not recorded, 1× search · acme, 1× search · borealis · fast, 1× extract · cygnus, 1× read_more (page) | 86.5, $0.0550, 17.4 s: 3× search · acme |
+| q10 | agent-a/model-small | +4.1 | 92.7, $0.0791, 82.4 s: 3× search · borealis · fast, 1× research · cygnus · high, 3× job_status · cygnus (poll) | 88.6, $0.0282, 19.6 s: 2× search · acme, 1× extract · acme |
+| q06 | agent-a/model-small | +3.6 | 92.0, $0.0317, 21.9 s: 2× search · borealis · fast, 1× extract · cygnus, 1× read_more (page) | 88.4, $0.0213, 15.9 s: 1× search · acme, 1× extract · acme |
+
+Largest losses:
+
+| Question | Setup | Change | router | direct |
+| --- | --- | --- | --- | --- |
+| q04 | agent-a/model-small | -5.7 | 85.2, $0.0515, 24.4 s: 2× search · borealis · fast, 2× search · acme, 1× extract · cygnus | 90.9, $0.0161, 15.0 s: 1× search · acme |
+| q06 | agent-b/model-large | -4.6 | 84.3, $0.0972, 27.6 s: 1× web_run · provider not recorded, 2× search · borealis · fast, 1× extract · cygnus, 2× read_more (page) | 88.9, $0.0466, 16.0 s: 1× search · acme, 1× extract · acme |
+| q08 | agent-a/model-small | -4.3 | 87.1, $0.0506, 26.7 s: 2× search · acme, 1× search · borealis · fast, 1× extract · cygnus, 2× read_more (page) | 91.4, $0.0339, 19.9 s: 3× search · acme |
+| q08 | agent-b/model-large | -3.2 | 88.1, $0.1259, 26.2 s: 1× web_run · provider not recorded, 1× search · borealis · fast, 3× search · acme, 1× read_more (page) | 91.3, $0.0452, 14.2 s: 1× search · acme, 1× extract · acme |
+| q01 | agent-a/model-small | -2.2 | 88.5, $0.0380, 27.5 s: 2× search · borealis · fast, 1× extract · cygnus, 2× read_more (page) | 90.7, $0.0339, 19.6 s: 3× search · acme |
+
+### router vs router-acme, 60 s
+
+Largest gains:
+
+| Question | Setup | Change | router | router-acme |
+| --- | --- | --- | --- | --- |
+| q03 | agent-a/model-small | +8.4 | 84.5, $0.0347, 25.7 s: 1× search · borealis · fast, 1× search · acme, 1× extract · cygnus, 1× read_more (page) | 76.1, $0.0423, 22.2 s: 2× search · acme, 1× extract · acme, 1× read_more (page) |
+| q07 | agent-b/model-large | +6.6 | 99.5, $0.0952, 25.3 s: 1× search · acme, 3× search · borealis · fast, 1× read_more (page) | 92.9, $0.0615, 15.3 s: 2× search · acme |
+| q09 | agent-b/model-large | +4.3 | 97.5, $0.1005, 27.0 s: 2× search · acme, 1× search · borealis · fast, 1× extract · cygnus, 1× read_more (page) | 93.2, $0.1206, 30.8 s: 1× web_run · provider not recorded, 4× search · acme, 1× extract · acme |
+| q08 | agent-b/model-large | +3.5 | 86.1, $0.0988, 28.6 s: 1× search · borealis · fast, 1× search · acme, 1× extract · cygnus, 2× read_more (page) | 82.6, $0.0788, 17.8 s: 3× search · acme |
+| q07 | agent-a/model-small | +2.6 | 90.0, $0.0434, 29.2 s: 4× search · borealis · fast, 2× read_more (page) | 87.4, $0.0498, 22.0 s: 3× search · acme, 1× extract · acme |
+
+Largest losses:
+
+| Question | Setup | Change | router | router-acme |
+| --- | --- | --- | --- | --- |
+| q10 | agent-a/model-small | -28.5 | 62.2, $0.0968, 57.0 s: 3× search · borealis · fast, 1× search · acme, 1× extract · cygnus, 1× read_more (page), 1× research · cygnus · high, 3× job_status · cygnus (poll) | 90.7, $0.0495, 22.8 s: 1× web_run · provider not recorded, 3× search · acme |
+| q05 | agent-a/model-small | -27.2 | 65.5, $0.1045, 57.0 s: 3× search · acme, 1× search · borealis · fast, 1× extract · cygnus, 1× research · cygnus · high, 3× job_status · cygnus (poll) | 92.7, $0.0506, 22.7 s: 3× search · acme, 1× extract · acme |
+| q05 | agent-b/model-large | -15.4 | 70.9, $0.1597, 57.0 s: 2× search · borealis · fast, 2× read_more (page), 1× research · cygnus · high, 3× job_status · cygnus (poll) | 86.3, $0.0589, 16.6 s: 2× search · acme |
+| q10 | agent-b/model-large | -12.8 | 64.8, $0.1660, 57.0 s: 3× search · borealis · fast, 1× extract · cygnus, 1× read_more (page), 1× research · cygnus · high, 3× job_status · cygnus (poll) | 77.6, $0.1338, 28.1 s: 4× search · acme, 1× extract · acme, 1× read_more (page) |
+| q06 | agent-a/model-small | -10.1 | 81.0, $0.0461, 25.4 s: 3× search · borealis · fast, 1× search · acme, 1× extract · cygnus | 91.1, $0.0450, 26.9 s: 2× search · acme, 1× extract · acme, 2× read_more (page) |
+
+## 7. Record
+
+**How it counts**
+
+- Quality (0-100): a failed answer counts 0; an unscored one is left out.
+- Intervals: 95% bootstrap over questions, 2000 resamples, seed 11; every answer to one question is drawn together.
+- Each verdict reads its own interval; none is adjusted for how many measures there are.
+- Percentiles: nearest_rank. Fewer than 5 questions get no verdict.
+- Quality is an invented judge score.
+
+**Arms**
+
+- direct: agent with one provider's own tools
+- router: agent with a router over three providers
+- router-acme: the same router, allowed only the provider acme
+
+**Versions**
+
+- router: 0.0.0-example
+- judge: example-judge-1
+
+**Prices**
+
+- web calls: invented list prices (as of 2026-01-01)
+- models: invented price per turn
+
+**Left out**
+
+- 1 questions: its page was gone before the first arm ran
+
+**Missing from the traces**
+
+- direct, 60 s: 51 of 51 working calls with no effort level
+- router, 60 s: 29 of 77 working calls with no effort level
+- router-acme, 60 s: 64 of 64 working calls with no effort level
+- direct, 300 s: 54 of 54 working calls with no effort level
+- router, 300 s: 35 of 78 working calls with no effort level
+
+**Known limits**
+
+- Every number here is made up to show the report's form.
+
+**Arithmetic check**
+
+- 12 of 12 splits add up to what they split.

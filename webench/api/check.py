@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
+from webench.api.explain import explain_pair
 from webench.check import CheckOverrides, check_of, load_check, render_check, write_check
 from webench.check.report import CHECK_JSON, CHECK_MD
 from webench.errors import InvalidHarnessSettings, RepeatVerdictsMissing
@@ -65,13 +66,15 @@ def check(
 class HarnessCheckOutcome(Record):
     results: list[RuleResult]
     report: HarnessReport
+    explained: list[Path]  # each later run's explanation against its first, in the later run's folder
 
 
 def check_harness(
     root: Path, rule_set: str, run_dirs: Sequence[Path], *, scorer_version: str | None = None
 ) -> HarnessCheckOutcome:
     """The rule set named ``rule_set`` in ``<root>/harness_rules.toml`` over the harness runs (the first, then each
-    later one, or pairs of them), and their paired report over the same pairs. InvalidHarnessSettings when the file
+    later one, or pairs of them), their paired report over the same pairs, and each pair's explanation, written to the
+    later run's folder. InvalidHarnessSettings when the file
     has no such set."""
     path = root / HARNESS_RULES
     sets = load_rule_sets(path)
@@ -79,4 +82,10 @@ def check_harness(
         raise InvalidHarnessSettings(f"{path} has no rule set {rule_set!r}; it has {', '.join(sorted(sets))}")
     runs = [load_run(run_dir, scorer_version) for run_dir in run_dirs]
     pairs = run_pairs(sets[rule_set], runs)
-    return HarnessCheckOutcome(results=check_rules(sets[rule_set], runs, pairs), report=paired_report(runs, pairs))
+    return HarnessCheckOutcome(
+        results=check_rules(sets[rule_set], runs, pairs),
+        report=paired_report(runs, pairs),
+        explained=[
+            path for pair in pairs for path in explain_pair(pair.first.folder, pair.later.folder, scorer_version)
+        ],
+    )

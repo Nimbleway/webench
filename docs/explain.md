@@ -1,0 +1,101 @@
+# Explaining a benchmark result
+
+`webench explain` says where one arm's gains and losses against another come from: which tools, providers and effort
+levels it chose, how often, and how those choices relate to quality, total cost and response time. It reads saved
+runs. It calls no vendor, model or judge.
+
+It borrows one idea from SHAP: split a difference into parts that add up to it. It doesn't compute SHAP values, and its
+output must not be called that.
+
+## Running it
+
+- `uv run webench explain --run runs/agent/ref --run runs/agent/later` explains webench run folders of one suite. The
+  first is the reference. It also takes a vendor run folder (`runs/v3/`) or a validation stage's folder, which hold
+  several arms: pass `--reference` to name another reference arm.
+- `uv run webench explain --input results/my-benchmark` explains any benchmark written in the input format below.
+- `--verify <file>` compares the report with totals from the benchmark's own report, and exits 1 when one differs.
+- `uv run webench check --rules harness-health --run runs/agent/ref --run runs/agent/later` writes the same report for
+  each pair as `explain-vs-<first>.md` and `.json`, in the later run's folder.
+
+A worked example with invented data is in
+[the explain-benchmark skill](../.agents/skills/explain-benchmark/examples/synthetic/).
+
+## What each kind of statement means
+
+| Section | Kind | What it supports |
+|---|---|---|
+| 1. Results | measured difference on the same questions | "This arm scored higher, cost less or answered faster here." When the contrast names the one thing that varies, the difference is that thing's effect. Otherwise it belongs to the whole arm |
+| 2. What a changed condition did | measured difference of differences | "The longer deadline closed the gap." Only the condition changed |
+| 3. What each arm ran | counts | Calls, failures, retries, polling, paging and model turns, as the traces have them |
+| 4. Where the cost difference comes from | exact accounting | "Search cost fell by $0.02 and model cost rose by $0.05." The parts add up to the change |
+| 5. What goes with better or worse answers | observation | "The gap is largest where it ran research." Not that research caused it: an arm picks its tools after seeing the question |
+| 6. Matched examples | illustration | What the largest gains and losses looked like |
+| 7. Record | provenance | How it counts, versions, prices, exclusions, and what the traces don't say |
+
+Each verdict (`better`, `worse`, `no clear difference`) reads one 95% interval. None is adjusted for the number of
+measures, so a benchmark's own pre-registered test decides its claims. "No clear difference" isn't proof of no
+difference.
+
+## The arithmetic
+
+- **Total cost change** = web cost change + model cost change, over the pairs whose costs are all known.
+- **Web cost change** is split by kind of call (tool or method, provider, effort). Web cost that no call accounts for
+  has its own row.
+- **Volume and price:** a cost is units per answer times cost per unit. With units `n` and unit cost `c`, the part from
+  volume is `(n1 - n0) * (c1 + c0) / 2` and the part from price `(c1 - c0) * (n1 + n0) / 2`. They add up exactly.
+- **The quality gap** is split over groups that don't overlap (what the later arm ran, question type, setup). A
+  group's share is its summed difference over all pairs, so the shares add up to the gap.
+- The report checks these sums and prints any that fail. `webench explain` then exits 1.
+
+## The input format
+
+A folder with two files. [explain.schema.json](explain.schema.json) is their JSON Schema, generated from
+`webench/explain/models.py`; a test fails when the two differ. To regenerate it:
+
+```sh
+uv run python -m webench.explain.models > docs/explain.schema.json
+```
+
+`manifest.json` says what was compared and how the benchmark counts:
+
+| Field | What it holds |
+|---|---|
+| `benchmark`, `dataset` | names for the title |
+| `arms` | each arm's name and what it is |
+| `metrics` | the quality scores, the headline first. `failed_score` is what a failed answer counts (`null` leaves it out), and `unscored` says whether an unjudged one is left out or counts 0 |
+| `contrasts` | pairs of arms. `varies` names the one thing that differs, only when a single thing does; `also_differs` lists the rest |
+| `shifts` | optional: a contrast under two conditions, such as two deadlines |
+| `methodology` | the bootstrap's `seed` and `resamples`, the `percentiles` rule, `min_pairs`, and notes |
+| `versions`, `pricing`, `exclusions`, `limits` | what the report records: versions, how each cost was priced and when, what was left out and why, and known caveats |
+
+`answers.jsonl` holds one answer per line: `question_id`, `arm`, `setup` (the agent and model), `condition` (what the arms
+were held to), `repeat`, `status` (`ok`, `failed`, `timeout`), `scores`, `web_cost_usd`, `model_cost_usd`, `latency_s`,
+`model_turns`, `tokens`, `budget_usd`, `deadline_s` and `calls`. Each call has its `tool`, `method`, `provider`, `effort`,
+`role` (`work`, `poll` or `page`), `status` (`ok`, `error`, `refused`), `cost_usd`, `latency_s` and `provider_retries`.
+
+Leave a value out, or `null`, when the trace doesn't have it. The report lists it as missing. A guess or a 0 would be
+counted as a fact.
+
+`--verify` takes a JSONL of reference totals: `subject` (an arm, a contrast or a shift), `condition` (for a shift,
+`<from> -> <to>`), `measure`, `value`, and optionally `low`, `high` and `tolerance`. Measures are the metric names,
+`total_cost_usd`, `web_cost_usd`, `model_cost_usd`, `latency_s`, and for an arm also `latency_p50_s`, `latency_p90_s` and
+`web_calls`.
+
+## Keeping a benchmark's methodology
+
+- **Pairing:** answers pair by setup, condition, question and repeat. An answer without a partner is counted and left
+  out of the differences. An arm's own totals cover all its answers.
+- **Aggregation:** every pair counts once, across setups.
+- **Intervals:** a seeded percentile bootstrap that draws questions. All of one question's pairs are drawn together, so
+  several models answering one question don't count as independent evidence.
+- **Percentiles:** `nearest_rank` (webench's own), `floor_rank` or `count_rank`, because reports differ in this and a p90
+  can move by seconds.
+
+webench's run folders use its own rules: quality is 0-1, a failed answer counts 0 and an unjudged one is left out.
+
+## Limits
+
+- webench's folders record effort levels, provider retries and the CLI's model turns only for runs made since this
+  report was added, and only where the proxy or CLI states them. Older runs show them as missing.
+- Seconds spent polling or paging are the calls' own. Calls made at once overlap.
+- Group comparisons in section 5 are often small. A group under `min_pairs` questions gets no interval.
