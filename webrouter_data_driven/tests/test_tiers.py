@@ -1,5 +1,5 @@
 """The ``data-driven`` router's method rules and its measured tiers: the search-or-research model, the browse rule,
-the best quality for its cost with no budget, the best that fits under one, and the release files behind them."""
+the best quality for its cost, with or without a budget, and the release files behind them."""
 
 from __future__ import annotations
 
@@ -76,22 +76,26 @@ def test_with_no_budget_research_does_not_land_on_the_top_quality_tier() -> None
     assert (decision.providers["research"][0], decision.params["research"]["effort"]) != ("nimble", "high")
 
 
-@pytest.mark.parametrize(("budget", "providers"), [(0.2, ["parallel"]), (1.0, ["nimble", "parallel"])])
-def test_a_budgeted_research_call_still_runs_the_best_quality_that_fits(budget: float, providers: list[str]) -> None:
+@pytest.mark.parametrize("budget", [0.05, 0.2, 1.0, 1000.0])
+def test_a_budget_never_makes_a_research_call_dearer(budget: float) -> None:
     decision = DataDrivenRouter().route(_req(RESEARCH, budget=budget))
+    assert decision.providers and decision.providers["research"][0] == "parallel"
+    assert decision.params == {"research": {"effort": "medium"}}
+    assert "the cheapest of the best first" in (decision.reason or "")
+
+
+def test_a_budget_leaves_the_order_of_search_backends_alone() -> None:
+    req = replace(_req("who won the 2022 world cup"), candidates=_shown("search"))
+    no_budget = DataDrivenRouter().route(req)
+    budgeted = DataDrivenRouter().route(replace(req, budget=Budget(max_cost_usd=1000.0)))
+    assert no_budget.attempts and len(no_budget.attempts) > 1
+    assert budgeted.attempts == no_budget.attempts
+
+
+@pytest.mark.parametrize(("budget", "providers"), [(0.2, ["parallel"]), (1.0, ["nimble", "parallel"])])
+def test_a_budgeted_call_that_prefers_accurate_runs_the_best_that_fits(budget: float, providers: list[str]) -> None:
+    decision = DataDrivenRouter().route(_req(RESEARCH, budget=budget, prefer="accurate"))
     assert (decision.providers, decision.params) == ({"research": providers}, {"research": {"effort": "high"}})
-
-
-def test_under_a_budget_research_runs_the_best_quality_that_fits() -> None:
-    decision = DataDrivenRouter().route(_req(RESEARCH, budget=0.2))
-    assert (decision.providers, decision.params) == ({"research": ["parallel"]}, {"research": {"effort": "high"}})
-    assert "best measured quality that fits the budget left" in (decision.reason or "")
-
-
-@pytest.mark.parametrize("prefer", [None, "accurate"])
-def test_under_a_budget_the_reason_names_the_best_that_fits_with_or_without_accurate(prefer: str | None) -> None:
-    decision = DataDrivenRouter().route(_req(RESEARCH, budget=0.2, prefer=prefer))
-    assert (decision.providers, decision.params) == ({"research": ["parallel"]}, {"research": {"effort": "high"}})
     assert "best measured quality that fits the budget left" in (decision.reason or "")
     assert "the cheapest of the best first" not in (decision.reason or "")
 
@@ -214,9 +218,15 @@ BROWSE_ASK = f"log in to {SHOP} and add a PS5 to the cart"
 
 def test_a_budget_holds_a_browse_tier_to_its_90th_percentile_cost_not_its_mean() -> None:
     """$0.25 covers the top tier's mean ($0.19) but not its p90 ($0.33): the best tier that fits is the next one."""
-    decision = DataDrivenRouter(browse=True).route(_req(BROWSE_ASK, budget=0.25, urls=(SHOP,)))
+    decision = DataDrivenRouter(browse=True, prefer="accurate").route(_req(BROWSE_ASK, budget=0.25, urls=(SHOP,)))
     assert decision.tools and decision.tools[0] == "browse"
     assert decision.attempts and decision.attempts[0] == "browse:browser-use"
+
+
+@pytest.mark.parametrize("ask", [("who won the 2022 world cup", ()), (RESEARCH, ()), (BROWSE_ASK, (SHOP,))])
+def test_a_budget_that_covers_every_tier_changes_nothing(ask: tuple[str, tuple[str, ...]]) -> None:
+    router = DataDrivenRouter(browse=True)
+    assert router.route(_req(ask[0], budget=1000.0, urls=ask[1])) == router.route(_req(ask[0], urls=ask[1]))
 
 
 def test_the_half_budget_check_counts_a_browse_tiers_90th_percentile_cost() -> None:

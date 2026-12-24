@@ -78,7 +78,7 @@ DATA_DRIVEN_REASON_TIERS = "{reason}; {tool} backends {order}, by the {measured}
 """The reason's tail when the router ranks a measured method's backends and tiers from its method table."""
 
 DATA_DRIVEN_ORDER_BUDGET = "best measured quality that fits the budget left first"
-"""How backends are ranked under a budget with no preference: what the reason says."""
+"""How backends are ranked under a budget by a call that prefers ``accurate``: what the reason says."""
 
 ID_METHODS = ("search", "extract", "live_data", "answer", "research", "open_browser", "browse")
 """Every method name a candidate id may start with, as web-router names them."""

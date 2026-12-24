@@ -6,12 +6,13 @@ good and cheaper, or faster.
 
 - ``cheap`` walks the cost line from its cheapest point up.
 - ``fast`` walks the speed line from its fastest point up.
-- ``accurate``, or no preference, with no budget walks the cost line from its best point down, after the *knee*:
+- No preference, and ``accurate`` with no budget, walks the cost line from its best point down, after the *knee*:
   when cheaper points overlap the best one within their confidence intervals, the cheapest of them goes first. So
-  a call with no budget gets the best quality for its cost, not the most expensive tier. This holds for every
-  method's tiers (:func:`tier_rows`) as for search's.
-- ``accurate``, or no preference, under a budget walks the cost line from its best point that fits down, with no
-  knee: the call spends what it was given on quality. Points over the budget left are never tried.
+  a call gets the best quality for its cost, not the most expensive tier. This holds for every method's tiers
+  (:func:`tier_rows`) as for search's. A budget only limits: points over what is left are never tried, and a call
+  never runs a dearer tier for having one.
+- ``accurate`` under a budget walks the cost line from its best point that fits down, with no knee: the caller asked
+  for quality, so the call spends what it was given on it.
 
 A failed attempt moves to the next point of the same line, never to the other line. After the line, every other
 backend runs at its default mode, in ``auto``'s order; one tried in a measured mode is not tried again at its default.
@@ -67,12 +68,17 @@ def search_attempts(req: Request, points: Sequence[Point], prefer: Prefer | None
     shown = {c.id for c in req.candidates if c.measured}
     limit = req.budget.time_limit_s if req.budget is not None else None
     fits = [point for point in points if point.id in shown and (limit is None or point.p50_s <= limit)]
-    return [point.id for point in ranked(fits, prefer, best_first=budgeted(req))] if len(fits) > 1 else None
+    return [point.id for point in ranked(fits, prefer, best_first=spends_up(req, prefer))] if len(fits) > 1 else None
 
 
 def budgeted(req: Request) -> bool:
     """Whether the call has a cost budget left to spend."""
     return req.budget is not None and req.budget.max_cost_usd is not None
+
+
+def spends_up(req: Request, prefer: Prefer | None) -> bool:
+    """Whether the call takes the best tier its cost budget covers: only when it asked for quality."""
+    return prefer == "accurate" and budgeted(req)
 
 
 def runnable(req: Request, rows: Sequence[MethodRow]) -> list[MethodRow]:
@@ -88,8 +94,8 @@ def runnable(req: Request, rows: Sequence[MethodRow]) -> list[MethodRow]:
 
 
 def tier_rows(req: Request, rows: Sequence[MethodRow], prefer: Prefer | None) -> list[MethodRow]:
-    """The measured rows of one method the call can run, in ``prefer``'s order: with none or ``accurate``, from the
-    knee down with no budget (the best quality for its cost), or from the best that fits under one.
+    """The measured rows of one method the call can run, in ``prefer``'s order: from the knee down (the best quality
+    for its cost), or for ``accurate`` under a budget from the best that fits.
 
     A row runs only when the call was shown its backend, at the row's mode, as a measured candidate; it fits only
     when its :attr:`~.methods.MethodRow.budget_cost` is within the budget left and its median latency within the
@@ -98,4 +104,4 @@ def tier_rows(req: Request, rows: Sequence[MethodRow], prefer: Prefer | None) ->
     cap = req.budget.max_cost_usd if req.budget is not None else None
     fits = {row.point.id: row for row in runnable(req, rows) if cap is None or row.budget_cost <= cap}
     points = [row.point for row in fits.values()]
-    return [fits[point.id] for point in ranked(points, prefer, best_first=budgeted(req))]
+    return [fits[point.id] for point in ranked(points, prefer, best_first=spends_up(req, prefer))]
