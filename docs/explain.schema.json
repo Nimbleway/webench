@@ -400,6 +400,22 @@
             "default": null,
             "title": "Cost Usd"
           },
+          "zero_cost": {
+            "anyOf": [
+              {
+                "enum": [
+                  "free",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Zero Cost"
+          },
           "latency_s": {
             "anyOf": [
               {

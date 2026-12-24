@@ -85,6 +85,23 @@ def test_a_harness_answer_keeps_its_tools_providers_effort_retries_and_turns(run
     assert (poll.role, page.role, refused.status) == ("poll", "page", "refused")
 
 
+def test_a_flagged_0_is_an_unknown_price_only_when_the_call_was_answered(tmp_path: Path) -> None:
+    config = server_config("nimble-mcp")
+    path = folder_of(tmp_path, "flagged", config)
+    steps = [
+        model_turn(0.10),
+        *(
+            web_call(cost=cost, request=request("map"), error=error).model_copy(update={"flagged": flagged})
+            for cost, error, flagged in ((0.0, None, True), (0.0, REFUSED, True), (0.01, None, True), (0.0, None, None))
+        ),
+    ]
+    store(path, agent_response("s1", config, steps=steps))
+    other = folder_of(tmp_path, "other", server_config())
+    (flagged,) = load_runs([other, path]).answers
+    assert [made.zero_cost for made in flagged.calls] == ["unknown", None, None, None]
+    assert all((made.start_s, made.issued_s, made.result_tokens) == (None, None, None) for made in flagged.calls)
+
+
 def test_runs_that_cannot_be_compared_are_refused(tmp_path: Path, runs: list[Path]) -> None:
     other = folder_of(tmp_path, "other", server_config(), suite="another")
     with pytest.raises(InvalidExplainInput, match="different suites: another, fresh"):

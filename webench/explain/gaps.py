@@ -68,6 +68,11 @@ def _gaps_of(
         ("working calls with no effort level", sum(call.effort is None for call in work), len(work)),
         ("calls with no record of provider retries", sum(call.provider_retries is None for call in calls), len(calls)),
         ("calls of unknown cost", sum(call.cost_usd is None for call in calls), len(calls)),
+        (
+            "working calls at $0 not marked free or unknown",
+            sum(call.cost_usd == 0 and call.zero_cost is None for call in work),
+            len(work),
+        ),
         ("calls priced by a stand-in", sum(call.stand_in_price for call in calls), len(calls)),
         ("answers of unknown web cost", sum(answer.web_cost_usd is None for answer in made), len(made)),
         ("answers of unknown model cost", sum(answer.model_cost_usd is None for answer in made), len(made)),

@@ -63,6 +63,7 @@ class ArmSummary(Record):
     totals: dict[str, float]  # by measure, over every answer that has it: means, and latency_p50_s and latency_p90_s
     usage: list[UsageRow]
     overhead: Overhead
+    unknown_price_calls: int  # logged at $0 though their price isn't known, so the costs above are too low
     web_time: list[WebTime]  # by setup; empty when no call has a start time
     new_tokens: NewTokens | None  # None when no result has a token count
 
@@ -175,6 +176,7 @@ def summaries(answers: Sequence[ExplainAnswer], manifest: ExplainManifest) -> li
                         totals=_totals(made, manifest),
                         usage=_usage(made),
                         overhead=_overhead(made),
+                        unknown_price_calls=sum(c.zero_cost == "unknown" for a in made for c in a.calls),
                         web_time=web_time(made),
                         new_tokens=new_tokens(made),
                     )

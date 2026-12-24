@@ -29,6 +29,9 @@ class ExplainCall(Record):
     status: CallStatus = "ok"
     # its share of the answer's web cost, so a job priced at its start and corrected later may be below 0; None: unknown
     cost_usd: float | None = None
+    # what a cost_usd of 0 stands for: a call that was free, or one logged at $0 because its price wasn't known. None:
+    # the trace doesn't say. A new adapter leaves cost_usd out instead of writing "unknown"
+    zero_cost: Literal["free", "unknown"] | None = None
     latency_s: float | None = Field(default=None, ge=0)
     provider_retries: int | None = Field(default=None, ge=0)  # providers tried before the one that answered
     stand_in_price: bool = False  # priced by a stand-in, not a stated or listed price
@@ -39,7 +42,9 @@ class ExplainCall(Record):
     markup_tokens: int | None = Field(default=None, ge=0)  # of those, link and image markup inside the text
 
     @model_validator(mode="after")
-    def _parts_fit_the_whole(self) -> Self:
+    def _fields_agree(self) -> Self:
+        if self.zero_cost is not None and self.cost_usd != 0:
+            raise ValueError(f"zero_cost says what a cost_usd of 0 means, and cost_usd is {self.cost_usd}")
         if self.issued_s is not None and self.start_s is not None and self.issued_s > self.start_s:
             raise ValueError(f"issued_s ({self.issued_s}) is after start_s ({self.start_s})")
         if self.markup_tokens is not None and self.markup_tokens > (self.result_tokens or 0):

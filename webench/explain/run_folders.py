@@ -89,6 +89,8 @@ def _web_call(step: Step) -> ExplainCall:
         role="poll" if is_status_poll(tool) else "page" if tool in PAGING_TOOLS else "work",
         status="ok" if step.error is None else "refused" if step.error == REFUSED else "error",
         cost_usd=step.cost_usd,
+        # the proxy flags a price it stands in for. A failed or refused call may be at $0 because it wasn't billed
+        zero_cost="unknown" if step.flagged and step.cost_usd == 0 and step.error is None else None,
         latency_s=step.latency_s,
         provider_retries=None if step.tries is None else step.tries - 1,
         stand_in_price=bool(step.flagged),

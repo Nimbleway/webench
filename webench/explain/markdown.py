@@ -259,6 +259,16 @@ def _in_short(report: ContrastReport) -> str:
     return f"{heading(report.contrast.name, report.condition)}. {_trade_off(report.comparisons)}{account}"
 
 
+def _price_warnings(arms: Sequence[ArmSummary]) -> list[str]:
+    return [
+        f"**Warning: {heading(arm.arm, arm.condition)} logged {arm.unknown_price_calls} of "
+        f"{sum(row.calls for row in arm.usage)} calls at $0 though their price isn't known.** Its web and total cost "
+        "are at least what is shown, so its cost differences may be wrong too."
+        for arm in arms
+        if arm.unknown_price_calls
+    ]
+
+
 def render(report: ExplainReport) -> str:
     units = Units(report)
     contrasts = report.contrasts
@@ -268,7 +278,7 @@ def render(report: ExplainReport) -> str:
         "Sections 1 and 2 are measured differences between arms that answered the same questions. Section 3 counts "
         "and section 4 adds up what the traces recorded. Section 5 only observes: it doesn't show that a tool or "
         "provider caused a better or worse answer. Higher quality, lower cost and faster answers are each a win.",
-        f"## In short\n\n{bullets(_in_short(contrast) for contrast in contrasts)}",
+        f"## In short\n\n{bullets([*map(_in_short, contrasts), *_price_warnings(report.arms)])}",
         f"## 1. Results\n\n{_arms(report, units)}",
         *(_result(contrast, units) for contrast in contrasts),
         *(text for text in checks if text is not None),

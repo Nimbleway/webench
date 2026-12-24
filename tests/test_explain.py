@@ -321,3 +321,25 @@ def test_the_command_takes_one_source_and_run_options_only_with_runs() -> None:
         Explain(run=[Path("a")], input=Path("b"))
     with pytest.raises(ValidationError, match="only work with --run"):
         Explain(input=Path("b"), reference="old")
+
+
+def test_a_call_logged_at_0_with_an_unknown_price_is_warned_about_and_a_free_one_is_not() -> None:
+    calls = [call(), call("map", 0.0, zero_cost="unknown"), call("status", 0.0, role="poll", zero_cost="free")]
+    report = explain(given(both({"calls": calls})))
+    assert {arm.arm: arm.unknown_price_calls for arm in report.arms} == {"new": 6, "old": 0}
+    assert render(report).count("**Warning:") == 1
+    assert "**Warning: new logged 6 of 18 calls at $0 though their price isn't known.**" in render(report)
+    assert change(report, "web_cost_usd") == pytest.approx(0.0), "the warning changes no cost"
+
+
+def test_a_working_call_at_0_that_says_neither_is_listed_as_missing_without_a_warning() -> None:
+    report = explain(given(both({"calls": [call(), call("map", 0.0), call("status", 0.0, role="poll")]})))
+    missing = {gap.what: (gap.missing, gap.of) for gap in report.gaps if gap.arm == "new"}
+    assert missing["working calls at $0 not marked free or unknown"] == (6, 12)
+    assert "**Warning:" not in render(report)
+
+
+@pytest.mark.parametrize("cost", [0.01, None])
+def test_only_a_cost_of_0_can_be_marked_free_or_unknown(cost: float | None) -> None:
+    with pytest.raises(ValidationError, match="zero_cost"):
+        ExplainAnswer.model_validate(answer("q1", "new", calls=[call(cost=cost, zero_cost="free")]))

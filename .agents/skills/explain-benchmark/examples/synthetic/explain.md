@@ -8,6 +8,7 @@ Sections 1 and 2 are measured differences between arms that answered the same qu
 - router vs direct, 300 s. **Worse:** total cost, model cost, response time. **No clear difference:** quality (0-100), web cost. Total cost +$0.0430 per answer: web +$0.0024, model +$0.0407.
 - router vs direct, 300 s, asked twice. **Worse:** total cost, model cost, response time. **No clear difference:** quality (0-100), web cost. Total cost +$0.0278 per answer: web +$0.0035, model +$0.0243.
 - router vs router-acme, 60 s. **Worse:** model cost, response time. **No clear difference:** quality (0-100), total cost, web cost. Total cost +$0.0097 per answer: web -$0.0024, model +$0.0122.
+- **Warning: router, 300 s logged 7 of 117 calls at $0 though their price isn't known.** Its web and total cost are at least what is shown, so its cost differences may be wrong too.
 
 ## 1. Results
 
