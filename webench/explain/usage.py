@@ -6,7 +6,9 @@ from collections.abc import Iterable, Sequence
 from typing import NamedTuple
 
 from webench.explain.models import CallRole, ExplainAnswer, ExplainCall, ExplainManifest, Methodology
+from webench.explain.new_tokens import NewTokens, new_tokens
 from webench.explain.pairs import RESOURCES, metric_measures, percentile
+from webench.explain.web_time import WebTime, web_time
 from webench.models import Record
 
 
@@ -61,16 +63,8 @@ class ArmSummary(Record):
     totals: dict[str, float]  # by measure, over every answer that has it: means, and latency_p50_s and latency_p90_s
     usage: list[UsageRow]
     overhead: Overhead
-
-
-class Gap(Record):
-    """Something the input doesn't say, and how much of it."""
-
-    arm: str
-    condition: str
-    what: str
-    missing: int
-    of: int
+    web_time: list[WebTime]  # by setup; empty when no call has a start time
+    new_tokens: NewTokens | None  # None when no result has a token count
 
 
 def choice(call: ExplainCall) -> Choice:
@@ -181,44 +175,8 @@ def summaries(answers: Sequence[ExplainAnswer], manifest: ExplainManifest) -> li
                         totals=_totals(made, manifest),
                         usage=_usage(made),
                         overhead=_overhead(made),
+                        web_time=web_time(made),
+                        new_tokens=new_tokens(made),
                     )
                 )
     return listed
-
-
-def _gaps_of(arm: str, condition: str, made: Sequence[ExplainAnswer], manifest: ExplainManifest) -> list[Gap]:
-    work = [call for answer in made for call in answer.calls if call.role == "work" and call.status == "ok"]
-    calls = [call for answer in made for call in answer.calls]
-    answered = [answer for answer in made if answer.status == "ok"]
-    checks: list[tuple[str, int, int]] = [
-        ("working calls with no method", sum(call.method is None for call in work), len(work)),
-        ("working calls with no provider", sum(call.provider is None for call in work), len(work)),
-        ("working calls with no effort level", sum(call.effort is None for call in work), len(work)),
-        ("calls with no record of provider retries", sum(call.provider_retries is None for call in calls), len(calls)),
-        ("calls of unknown cost", sum(call.cost_usd is None for call in calls), len(calls)),
-        ("calls priced by a stand-in", sum(call.stand_in_price for call in calls), len(calls)),
-        ("answers of unknown web cost", sum(answer.web_cost_usd is None for answer in made), len(made)),
-        ("answers of unknown model cost", sum(answer.model_cost_usd is None for answer in made), len(made)),
-        ("answers with no count of model turns", sum(answer.model_turns is None for answer in made), len(made)),
-        *(
-            (
-                f"answers not scored on {metric.label}",
-                sum(answer.scores.get(metric.name, 0.0) is None for answer in answered),
-                sum(metric.name in answer.scores for answer in answered),
-            )
-            for metric in manifest.metrics
-        ),
-    ]
-    return [
-        Gap(arm=arm, condition=condition, what=what, missing=missing, of=of) for what, missing, of in checks if missing
-    ]
-
-
-def gaps(answers: Sequence[ExplainAnswer], manifest: ExplainManifest) -> list[Gap]:
-    """What the traces and scores of each arm don't say."""
-    return [
-        gap
-        for condition in dict.fromkeys(answer.condition for answer in answers)
-        for arm in manifest.arms
-        for gap in _gaps_of(arm, condition, [a for a in answers if a.arm == arm and a.condition == condition], manifest)
-    ]

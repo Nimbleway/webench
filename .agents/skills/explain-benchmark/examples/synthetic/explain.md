@@ -135,6 +135,35 @@ What changing the deadline, with the web budget held equal (60 s to 300 s) did t
 
 Seconds are the calls' own. Calls made at once overlap, so they can add up to more than an answer took.
 
+### Time on the web
+
+| Seconds per answer | Condition | Setup | Answers | Web work | On the clock | Waited to start | Most saved | Grouped by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| direct | 60 s | agent-a/model-small | 10 | 2.2 | 1.2 | 0.0 | 0.0 | issue time |
+| direct | 60 s | agent-b/model-large | 10 | 3.8 | 2.0 | 0.0 | 0.0 | issue time |
+| router | 60 s | agent-a/model-small | 10 | 16.4 | 16.4 | 3.2 | 1.9 | issue time |
+| router | 60 s | agent-b/model-large | 10 | 15.9 | 15.9 | 2.8 | 1.5 | issue time |
+| router-acme | 60 s | agent-a/model-small | 10 | 4.2 | 4.2 | – | 2.1 | start time |
+| router-acme | 60 s | agent-b/model-large | 10 | 4.2 | 4.2 | – | 2.2 | start time |
+| direct | 300 s | agent-a/model-small | 10 | 3.2 | 1.7 | 0.0 | 0.0 | issue time |
+| direct | 300 s | agent-b/model-large | 10 | 3.1 | 1.5 | 0.0 | 0.0 | issue time |
+| router | 300 s | agent-a/model-small | 10 | 20.4 | 20.4 | 3.7 | 2.2 | issue time |
+| router | 300 s | agent-b/model-large | 10 | 20.6 | 20.6 | 3.1 | 2.0 | issue time |
+
+Measured: web work adds up the calls' own seconds, on the clock counts a second once however many calls ran in it, and waited to start is from the agent issuing a call to its start, added up over calls. Not measured: most saved is an upper bound for the groups found. It assumes calls issued together had all started with the first, and that none ran slower for it. Where the traces have no issue times, calls that overlap or start within 0.25 s of the last one's end are taken as issued together: a guess that can group too many calls or too few.
+
+### New tokens
+
+| Tokens per answer | Condition | Answers | Search text | Page text | Paging | Polling | Markup | Other | Total |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| direct | 60 s | 20 | 4,506 | 3,397 | 0 | 0 | 1,194 | 0 | 9,098 |
+| router | 60 s | 20 | 7,275 | 3,068 | 1,938 | 574 | 1,688 | 26 | 14,568 |
+| router-acme | 60 s | 20 | 6,366 | 2,680 | 1,345 | 0 | 1,500 | 9 | 11,900 |
+| direct | 300 s | 20 | 5,002 | 4,031 | 0 | 0 | – | 0 | 9,033 |
+| router | 300 s | 20 | 6,931 | 3,995 | 2,207 | 572 | 1,876 | 38 | 15,619 |
+
+What web results added to the context, each counted once. Markup is the link and image markup inside those results, taken out of the other columns. Other is research and failed or refused calls. An arm with no markup figure has some uncounted: it is still in its other columns.
+
 ## 4. Where the cost difference comes from
 
 Exact: the parts add up to the change in recorded cost.
@@ -367,7 +396,9 @@ Largest losses:
 - direct, 60 s: 51 of 51 working calls with no effort level
 - router, 60 s: 29 of 77 working calls with no effort level
 - router-acme, 60 s: 64 of 64 working calls with no effort level
+- router-acme, 60 s: 80 of 80 calls with no issue time
 - direct, 300 s: 54 of 54 working calls with no effort level
+- direct, 300 s: 12 of 12 pages with no markup count
 - router, 300 s: 35 of 78 working calls with no effort level
 
 **Known limits**

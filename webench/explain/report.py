@@ -9,10 +9,11 @@ from typing import Literal
 from webench.errors import NothingToCompare
 from webench.explain.accounting import CostAccount, cost_account
 from webench.explain.associations import GapPart, UsedOrNot, adds_up, route, scored, split_gap, used_or_not
+from webench.explain.gaps import Gap, gaps, not_recorded
 from webench.explain.models import Contrast, ExplainAnswer, ExplainInput, ExplainManifest, Methodology
 from webench.explain.pairs import RESOURCES, Measure, Pair, conditions, difference, labels, metric_measures, paired
 from webench.explain.shifts import ShiftReport, shift_report
-from webench.explain.usage import ArmSummary, Choice, Gap, choice, gaps, summaries
+from webench.explain.usage import ArmSummary, Choice, choice, summaries
 from webench.models import Record
 from webench.stats import PairedDiff
 
@@ -83,6 +84,7 @@ class ExplainReport(Record):
     contrasts: list[ContrastReport]
     shifts: list[ShiftReport]
     gaps: list[Gap]
+    not_recorded: list[str]  # what no call of the input says
     checks: list[SelfCheck]
 
 
@@ -241,5 +243,6 @@ def explain(given: ExplainInput) -> ExplainReport:
         contrasts=reports,
         shifts=[shift_report(shift, given) for shift in given.manifest.shifts],
         gaps=gaps(given.answers, given.manifest),
+        not_recorded=not_recorded(given.answers),
         checks=_self_checks(reports, given.manifest.metrics[0].name),
     )

@@ -18,6 +18,7 @@ def record_text(report: ExplainReport) -> str:
         f"Percentiles: {method.percentiles}. Fewer than {method.min_pairs} questions get no verdict.",
     ]
     gaps = [f"{heading(gap.arm, gap.condition)}: {gap.missing} of {gap.of} {gap.what}" for gap in report.gaps]
+    gaps += [f"Not recorded by any call: {what}" for what in report.not_recorded]
     pricing = [f"{p.what}: {p.basis}" + (f" (as of {p.as_of})" if p.as_of else "") for p in manifest.pricing]
     failed = [check.what for check in report.checks if not check.passed]
     checks = f"{len(report.checks) - len(failed)} of {len(report.checks)} splits add up to what they split."

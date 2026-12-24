@@ -10,6 +10,7 @@ from webench.explain.report import Comparison, ContrastReport, Example, ExampleS
 from webench.explain.shifts import ShiftReport
 from webench.explain.text import Units, bullets, heading, name, number, share, table, usd
 from webench.explain.usage import ArmSummary
+from webench.explain.usage_text import new_tokens_text, web_time_text
 
 MAX_ROWS = 12  # of a cost or usage table; the JSON has them all
 
@@ -276,6 +277,7 @@ def render(report: ExplainReport) -> str:
         *(_usage(arm) for arm in report.arms),
         f"### Overhead\n\n{_overhead(report.arms)}\n\nSeconds are the calls' own. Calls made at once overlap, so they "
         "can add up to more than an answer took.",
+        *(text for text in (web_time_text(report.arms), new_tokens_text(report.arms)) if text is not None),
         "## 4. Where the cost difference comes from\n\nExact: the parts add up to the change in recorded cost.",
         *(_cost(contrast, contrast.cost) for contrast in contrasts if contrast.cost is not None),
         "## 5. What goes with better or worse answers\n\nObserved, not caused. An arm picks its tools after seeing "

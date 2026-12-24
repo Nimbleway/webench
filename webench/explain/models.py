@@ -32,6 +32,19 @@ class ExplainCall(Record):
     latency_s: float | None = Field(default=None, ge=0)
     provider_retries: int | None = Field(default=None, ge=0)  # providers tried before the one that answered
     stand_in_price: bool = False  # priced by a stand-in, not a stated or listed price
+    # seconds from the answer's start: when the call started running, and when the agent issued it
+    start_s: float | None = Field(default=None, ge=0)
+    issued_s: float | None = Field(default=None, ge=0)
+    result_tokens: int | None = Field(default=None, ge=0)  # that its result added to the model's context
+    markup_tokens: int | None = Field(default=None, ge=0)  # of those, link and image markup inside the text
+
+    @model_validator(mode="after")
+    def _parts_fit_the_whole(self) -> Self:
+        if self.issued_s is not None and self.start_s is not None and self.issued_s > self.start_s:
+            raise ValueError(f"issued_s ({self.issued_s}) is after start_s ({self.start_s})")
+        if self.markup_tokens is not None and self.markup_tokens > (self.result_tokens or 0):
+            raise ValueError(f"markup_tokens ({self.markup_tokens}) is more than result_tokens ({self.result_tokens})")
+        return self
 
 
 class ExplainAnswer(Record):
