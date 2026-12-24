@@ -11,6 +11,7 @@ from tests.harness_fakes import RULES_ROWS, TIMEOUT_ERROR, add_verdict, folder_o
 from tests.test_costs_reconcile import run_folder
 from tests.validation_fakes import data_sets
 from webench import api
+from webench.api.commands import board
 from webench.api.explain import explain_pair
 from webench.cli.commands import Commands
 from webench.cli.settings import Check
@@ -182,3 +183,26 @@ def test_a_vendor_run_compares_its_configs_with_the_tier_as_the_effort(tmp_path:
         ("parallel", "research", "low", "error"),
     }
     assert given.manifest.exclusions[0].count == 1
+
+
+def test_a_board_explains_each_vendors_higher_tiers_against_its_lowest(tmp_path: Path) -> None:
+    names = ["exa.research@high", "exa.research@low", "exa.research@medium", "parallel.research@low"]
+    folder = run_folder(tmp_path, names, [response(q, name, cost=0.01) for q in ("q1", "q2") for name in names])
+    run = json.loads(folder.manifest.read_text())
+    medium = next(c for c in run["vendor_configs"].values() if c["name"] == "exa.research@medium")
+    medium["name"] += ".reader"
+    folder.manifest.write_text(json.dumps(run))
+    out = board(folder.root)
+    assert (out.explained.files, out.explained.skipped) == ([tmp_path / "explain.json", tmp_path / "explain.md"], None)
+    contrasts = json.loads((tmp_path / "explain.json").read_text())["manifest"]["contrasts"]
+    assert [(c["later"], c["reference"], c["varies"]) for c in contrasts] == [
+        ("exa.research@medium.reader", "exa.research@low", None),
+        ("exa.research@high", "exa.research@low", "the effort tier"),
+    ]
+
+
+def test_a_board_with_one_config_says_why_it_has_no_explanation(tmp_path: Path) -> None:
+    folder = run_folder(tmp_path, ["exa.research@low"], [response("q1", "exa.research@low")])
+    out = board(folder.root)
+    assert out.board_json.exists() and out.explained.files == []
+    assert out.explained.skipped is not None and "nothing to be compared with" in out.explained.skipped

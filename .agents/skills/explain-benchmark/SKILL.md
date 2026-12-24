@@ -16,7 +16,8 @@ webench run folders, the reference first:
 uv run webench explain --run runs/agent/<reference> --run runs/agent/<later>
 ```
 
-`webench check --rules` already writes this for each pair, as `explain-vs-<first>.md` in the later run's folder.
+Look for one first. `webench board` and `webench validate` already write `explain.md`, in the run folder and in
+`stages/<stage>/`. `webench check --rules` writes `explain-vs-<first>.md` for each pair, in the later run's folder.
 
 Any other benchmark: write a small adapter that turns its traces into `manifest.json` and `answers.jsonl`, then
 

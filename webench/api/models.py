@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field
 
 from webench.dry_run.report import EstimateSource
+from webench.explain.standard import Explained
 from webench.models import Record, Split, Tool, Vertical
 
 Env = Mapping[str, str]
@@ -139,6 +140,7 @@ class BoardOutcome(Record):
     # board-<label>.json and summary-<label>.md, per label asked for
     label_files: list[Path] = Field(default_factory=list)
     judge_noise: Path | None = None  # judge_noise.json, when the run has a repeat judge pass
+    explained: Explained = Explained()  # why the arms differ, over the board's prompts
 
 
 CheckName = Literal[

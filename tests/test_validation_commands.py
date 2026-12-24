@@ -152,6 +152,25 @@ def test_a_pilot_asks_the_test_questions_judges_reports_and_gates(root: Path) ->
     )
 
 
+def test_a_stage_explains_its_candidate_and_the_agent_alone_against_the_base(root: Path) -> None:
+    run(root)
+    git(root / "webrouter", "commit", "-q", "--allow-empty", "-m", "two")
+    outcome = run(root)
+    stage = outcome.run_dir / "stages" / "pilot"
+    assert outcome.explained.files == [stage / "explain.json", stage / "explain.md"]
+    contrasts = json.loads((stage / "explain.json").read_text())["contrasts"]
+    assert {(c["contrast"]["later"], c["contrast"]["reference"], c["pairs"]) for c in contrasts} == {
+        ("candidate", "base", 16),
+        ("alone", "base", 16),
+    }
+
+
+def test_a_stage_that_judged_nothing_is_not_explained_on_earlier_verdicts(root: Path) -> None:
+    run(root)
+    outcome = run(root, judge=False)
+    assert (outcome.explained.files, outcome.explained.skipped) == ([], "this run judged no answer")
+
+
 def test_the_same_command_again_asks_nothing_and_half_keeps_the_pilots_answers(root: Path) -> None:
     run(root)
     again = Workers()

@@ -11,9 +11,13 @@ output must not be called that.
 
 - `uv run webench explain --run runs/agent/ref --run runs/agent/later` explains webench run folders of one suite. The
   first is the reference. It also takes a vendor run folder (`runs/v3/`) or a validation stage's folder, which hold
-  several arms: pass `--reference` to name another reference arm.
+  several arms: pass `--reference` to name the reference arm. Without it, a vendor run compares each vendor's higher
+  tiers with its lowest.
 - `uv run webench explain --input results/my-benchmark` explains any benchmark written in the input format below.
 - `--verify <file>` compares the report with totals from the benchmark's own report, and exits 1 when one differs.
+- `uv run webench board --run runs/v3/<folder>` and every judged `webench validate` stage write it without being asked.
+  A board compares each vendor's higher tiers with its lowest, on the board's questions. A stage compares the candidate,
+  and the agent alone, with the base. With nothing to compare, the command says so and finishes.
 - `uv run webench check --rules harness-health --run runs/agent/ref --run runs/agent/later` writes the same report for
   each pair as `explain-vs-<first>.md` and `.json`, in the later run's folder.
 

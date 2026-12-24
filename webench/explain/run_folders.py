@@ -3,10 +3,11 @@ runs included (``validation.json``). Quality counts as the board and the paired 
 answer, an unjudged one left out."""
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 
 from webench import rules
+from webench.compare import ladders
 from webench.errors import InvalidExplainInput
 from webench.explain.models import (
     Contrast,
@@ -48,19 +49,25 @@ class _Folder(Record):
     budgets: BudgetsFile | None
 
 
-def _read(root: Path, scorer_version: str | None) -> _Folder:
+def _read(
+    root: Path, scorer_version: str | None, config_hashes: Collection[str] | None, prompt_ids: Collection[str] | None
+) -> _Folder:
     folder = RunFolder(root)
     manifest = read_validation(folder) if folder.validation.is_file() else read_manifest(folder)
     configs: Mapping[str, AgentConfig | ManifestVendorConfig] = (
         manifest.vendor_configs if hasattr(manifest, "vendor_configs") else manifest.agent_configs
     )
-    finals = rules.final_responses(read_jsonl(folder.responses, Response))
+    finals = {
+        (prompt_id, config_hash): final
+        for (prompt_id, config_hash), final in rules.final_responses(read_jsonl(folder.responses, Response)).items()
+        if (config_hashes is None or config_hash in config_hashes) and (prompt_ids is None or prompt_id in prompt_ids)
+    }
     scorer = folder.chosen_scorer_version(scorer_version)
     return _Folder(
         root=root,
         suite=manifest.suite,
         versions=manifest.versions,
-        configs=dict(configs),
+        configs={key: config for key, config in configs.items() if config_hashes is None or key in config_hashes},
         prompts={prompt.id: prompt for prompt in read_jsonl(folder.prompts, Prompt)},
         finals=list(finals.values()),
         verdicts=rules.counted_verdicts(read_jsonl(folder.verdicts(scorer), Verdict), finals, scorer) if scorer else {},
@@ -217,21 +224,53 @@ def _arms(folders: Sequence[_Folder], names: Mapping[tuple[Path, str], str]) -> 
     return {arm: ", ".join(configs) for arm, configs in made_of.items()}
 
 
+def _plain(config: ManifestVendorConfig) -> bool:
+    """Whether the config is its vendor's tier and nothing more, not a variant of it."""
+    return config.name == f"{config.vendor}.{config.tool}@{config.tier}"
+
+
+def _effort_contrasts(folder: _Folder, names: Mapping[tuple[Path, str], str]) -> list[Contrast]:
+    """Each vendor's higher tiers against its lowest, the pairs ``webench check`` calls paying for effort. None for
+    agent runs."""
+    configs = {key: config for key, config in folder.configs.items() if isinstance(config, ManifestVendorConfig)}
+    pairs = [
+        (higher, ladder[0])
+        for ladder in ladders(configs)
+        for higher in ladder[1:]
+        if configs[higher].tier != configs[ladder[0]].tier
+    ]
+    return [
+        Contrast(
+            name=f"{names[folder.root, higher]} vs {names[folder.root, lower]}",
+            later=names[folder.root, higher],
+            reference=names[folder.root, lower],
+            varies="the effort tier" if _plain(configs[higher]) and _plain(configs[lower]) else None,
+        )
+        for higher, lower in pairs
+    ]
+
+
 def _contrasts(arms: Sequence[str], reference: str | None) -> list[Contrast]:
+    if len(arms) < 2:
+        raise InvalidExplainInput(f"{len(arms)} arm(s) leave nothing to be compared with: pass another --run")
     first = reference or arms[0]
     if first not in arms:
         raise InvalidExplainInput(f"no arm is called {first!r}; these runs have {', '.join(arms)}")
-    if len(arms) < 2:
-        raise InvalidExplainInput("one arm has nothing to be compared with: pass another --run")
     return [Contrast(name=f"{arm} vs {first}", later=arm, reference=first) for arm in arms if arm != first]
 
 
 def load_runs(
-    roots: Sequence[Path], *, reference: str | None = None, scorer_version: str | None = None
+    roots: Sequence[Path],
+    *,
+    reference: str | None = None,
+    scorer_version: str | None = None,
+    config_hashes: Collection[str] | None = None,
+    prompt_ids: Collection[str] | None = None,
 ) -> ExplainInput:
-    """The runs' settled answers, each other arm against ``reference`` (by default the first run's first arm).
-    InvalidExplainInput when the runs are of different suites or scorers, or there is nothing to compare."""
-    folders = [_read(root, scorer_version) for root in roots]
+    """The runs' settled answers, each other arm against ``reference``; by default, a vendor run's higher tiers
+    against the same vendor's lowest, else the first run's first arm. ``config_hashes`` and ``prompt_ids`` keep only
+    those. InvalidExplainInput when the runs are of different suites or scorers, or there is nothing to compare."""
+    folders = [_read(root, scorer_version, config_hashes, prompt_ids) for root in roots]
     for kind, values in (
         ("suites", {folder.suite for folder in folders}),
         ("scorer versions", {str(folder.scorer_version) for folder in folders}),
@@ -241,6 +280,7 @@ def load_runs(
     names = _arm_names(folders)
     settled = [(folder, r) for folder in folders for r in folder.finals if r.status in ("ok", "vendor_error")]
     ours = sum(r.status not in ("ok", "vendor_error") for folder in folders for r in folder.finals)
+    efforts = _effort_contrasts(folders[0], names) if reference is None and len(folders) == 1 else []
     versions = {f"{folder.root.name}: {name}": v for folder in folders for name, v in folder.versions.items()}
     return ExplainInput(
         manifest=ExplainManifest(
@@ -248,7 +288,7 @@ def load_runs(
             dataset=folders[0].suite,
             arms=_arms(folders, names),
             metrics=[QUALITY],
-            contrasts=_contrasts(list(dict.fromkeys(names.values())), reference),
+            contrasts=efforts or _contrasts(list(dict.fromkeys(names.values())), reference),
             methodology=Methodology(notes=["Quality is 0-1. A failed answer counts 0; an unjudged one is left out."]),
             versions={**versions, "scorer": folders[0].scorer_version or "none"},
             pricing=list(PRICING),

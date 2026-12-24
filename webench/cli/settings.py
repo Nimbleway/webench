@@ -110,7 +110,7 @@ class Judge(EvidenceFlags):
 
 
 class Board(BaseModel):
-    """Write a run's board.json and summary.md from its responses and verdicts."""
+    """Write a run's board.json, summary.md and explain.md from its responses and verdicts."""
 
     run: Path
     scorer_version: str | None = Field(
@@ -123,7 +123,7 @@ class Board(BaseModel):
 
 
 class Summary(BaseModel):
-    """Rewrite a run's board.json and summary.md."""
+    """Rewrite a run's board.json, summary.md and explain.md."""
 
     run: Path
 

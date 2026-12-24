@@ -31,6 +31,7 @@ from webench.dry_run.costs import ListPrices, RunsCostHistory
 from webench.dry_run.ports import KeyStatus, PriceTable
 from webench.dry_run.report import dry_run
 from webench.errors import PinnedFileChanged, ScoringStopped
+from webench.explain.standard import explain_scored
 from webench.hashing import vendor_config_hash
 from webench.metrics import status_counts, total_cost_usd
 from webench.models import Prompt, Response, RunManifest, Split, Verdict
@@ -343,8 +344,9 @@ def board(
     labels: Sequence[str] | None = None,
     data_sets: Path = datasets.DATA_SETS,
 ) -> BoardOutcome:
-    """Writes board.json and summary.md over everything in the run; with ``labels``, also board-<label>.json and
-    summary-<label>.md per label, over only that label's prompts (from the suite's labels file, as it is now)."""
+    """Writes board.json, summary.md and explain.md over everything in the run; with ``labels``, also
+    board-<label>.json and summary-<label>.md per label, over only that label's prompts (from the suite's labels file,
+    as it is now)."""
     folder = RunFolder(run_dir)
     run = load_run(folder, scorer_version)
     by_label, gained = _label_ids(run.manifest, run.prompts, labels, data_sets)  # before writing: a bad label fails
@@ -373,6 +375,7 @@ def board(
         summary_md=folder.summary,
         label_files=[path for label in by_label for path in (folder.label_board(label), folder.label_summary(label))],
         judge_noise=write_noise(folder, noise),
+        explained=explain_scored(run_dir, run_dir, scorer_version=run.scorer_version, prompt_ids=prompt_ids),
     )
 
 

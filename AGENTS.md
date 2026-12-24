@@ -51,7 +51,7 @@ uv run webench run research --run runs/v3/<folder>                       # resum
 uv run webench run research --run runs/v3/<folder> --retry-failed        # also redo vendor_error calls
 uv run webench judge --run runs/v3/<folder>                              # score what isn't scored yet
 uv run webench judge --run runs/v3/<folder> --repeat-sample 100 --seed 0 # judge 100 scored answers again
-uv run webench board --run runs/v3/<folder>                              # board.json and summary.md
+uv run webench board --run runs/v3/<folder>                              # board.json, summary.md, explain.md
 uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also board-<label>.json, summary-<label>.md
 ```
 
@@ -121,8 +121,14 @@ uv run webench explain --run runs/agent/<reference> --run runs/agent/<later>   #
 uv run webench explain --input <folder> --verify <folder>/reference.jsonl      # any benchmark, in the input format
 ```
 
-It reads saved runs, calls nothing and spends nothing. `webench check --rules` writes the same report for each pair it
-compares. The `explain-benchmark` skill says how to read and write it up, `docs/explain.md` documents the input and
+It reads saved runs, calls nothing and spends nothing. You rarely need to ask for it. These commands write it:
+
+- `webench board`: each vendor's higher tiers against its lowest, as `explain.md` in the run folder.
+- `webench validate`: the candidate, and the agent alone, against the base, as `stages/<stage>/explain.md`.
+- `webench check --rules`: each pair of harness runs it compares, as `explain-vs-<first>.md` in the later one's folder.
+  One harness run holds one arm, so this comparison is where its explanation comes from.
+
+When there is nothing to compare, `board` and `validate` say so and finish as usual. The `explain-benchmark` skill says how to read and write it up, `docs/explain.md` documents the input and
 the report, and `--verify` checks its totals against the benchmark's own report. Higher quality, lower total cost and
 faster answers are each a win; a tool that goes with better answers is an observation, not a cause.
 

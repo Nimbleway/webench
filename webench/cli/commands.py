@@ -13,7 +13,7 @@ from pydantic_settings import get_subcommand
 from webench import api as real_api
 from webench.api.harness_run import HarnessRunPlan
 from webench.api.one_arm import AnsweredPlan
-from webench.cli.explain_report import print_explained
+from webench.cli.explain_report import print_explained, print_standard
 from webench.cli.harness_report import print_harness_check
 from webench.cli.settings import (
     AgentRun,
@@ -274,6 +274,7 @@ class Commands:
         print(f"wrote {out.board_json} and {out.summary_md} (scorer {out.scorer_version or 'none'})")
         if out.judge_noise is not None:
             print(f"wrote {out.judge_noise}")
+        print_standard(out.explained)
         for path in out.label_files:
             print(f"wrote {path}")
         print(Path(out.summary_md).read_text() if Path(out.summary_md).exists() else "")
@@ -778,6 +779,7 @@ class Commands:
         print(f"gate ({out.gate.stage}): {'passed' if out.gate.passed else 'FAILED'}")
         for failure in out.gate.failures:
             print(f"  {failure}")
+        print_standard(out.explained)
         code: int = out.exit_code
         if code and out.gate.passed:
             print("Some questions have no answer yet: run the same command again to ask them.")

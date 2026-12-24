@@ -35,7 +35,7 @@ calls, estimated cost and missing keys. The repo ships no questions: point `--su
 uv run webench run research --suite <dataset folder> --limit 5 --dry-run
 uv run webench run research --suite <dataset folder> --limit 5 --name try1   # spends money; prints its folder
 uv run webench judge --run runs/v3/<folder>
-uv run webench board --run runs/v3/<folder>                                  # board.json and summary.md
+uv run webench board --run runs/v3/<folder>                                  # board.json, summary.md and explain.md
 ```
 
 Coding agents: read [AGENTS.md](AGENTS.md) first. It covers every command and what it costs.

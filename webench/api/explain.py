@@ -9,10 +9,9 @@ from webench.explain.files import read_input, read_references, write_report
 from webench.explain.models import ExplainInput
 from webench.explain.report import explain
 from webench.explain.run_folders import load_runs
+from webench.explain.standard import EXPLAIN_NAME
 from webench.explain.verify import Verified, verify
 from webench.models import Record
-
-EXPLAIN_NAME = "explain"
 
 
 class ExplainOutcome(Record):
