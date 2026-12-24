@@ -266,7 +266,7 @@ def test_load_check_reads_one_verdict_snapshot(tmp_path: Path, monkeypatch: pyte
         ([True, True, True, True, False], True),
     ],
 )
-def test_saturation_allows_one_miss_from_four_providers_up(fully_correct: list[bool], expected: bool | None) -> None:
+def test_saturation_allows_one_miss_from_four_vendors_up(fully_correct: list[bool], expected: bool | None) -> None:
     assert is_saturated(fully_correct) is expected
 
 
@@ -285,7 +285,7 @@ def test_saturation_reads_each_vendors_lowest_tier(tmp_path: Path) -> None:
     assert quality.spread is not None and quality.spread.n == 2
 
 
-def test_friedman_and_spread_over_providers(tmp_path: Path) -> None:
+def test_friedman_and_spread_over_vendors(tmp_path: Path) -> None:
     names = ("a.research@low", "b.research@low", "c.research@low")
     scores = {"a": 9.0, "b": 6.0, "c": 3.0}
     responses = [response(i, name) for name in names for i in ids(6)]
@@ -404,12 +404,12 @@ Thresholds: answered ≥ 90.0%, judged ≥ 95.0%; the effort verdict needs ≥ 1
 
 ## Question quality: research
 
-Saturated: 0 of 0 questions (lower is better): fully correct at each scored provider's lowest eligible tier, \
+Saturated: 0 of 0 questions (lower is better): fully correct at each scored vendor's lowest eligible tier, \
 or of all but one of four or more.
-Provider spread: none (needs two providers on a question).
+Vendor spread: none (needs two vendors on a question).
 Lowest-tier representatives: exa (exa.research@low).
-Friedman test: not run (needs 3 providers on 5 questions).
-Judge noise: no baseline (needs 10 repeat pairs on this tool's questions and two providers).
+Friedman test: not run (needs 3 vendors on 5 questions).
+Judge noise: no baseline (needs 10 repeat pairs on this tool's questions and two vendors).
 """
 
 

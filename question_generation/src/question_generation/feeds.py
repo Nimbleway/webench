@@ -2,7 +2,7 @@
 
 One small adapter per feed, each called as `fetch(client, category, feed_name)` and returning events. `page_text` is
 set only when the feed itself is the page (a JSON record whose `url` is the record's own public address). No
-benchmarked provider's search or index is called here.
+benchmarked vendor's search or index is called here.
 """
 
 import datetime as dt

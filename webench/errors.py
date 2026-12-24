@@ -212,7 +212,7 @@ class BaseNotPinned(WebenchError):
 
 
 class InvalidEvidencePolicy(WebenchError):
-    """The evidence policy leaves out a provider the judge doesn't know, or every provider it has: nothing could be
+    """The evidence policy leaves out a vendor the judge doesn't know, or every vendor it has: nothing could be
     judged under it."""
 
 

@@ -18,10 +18,10 @@ The method that runs then has its backends ranked from what a benchmark measured
 (:mod:`.methods`), with the tier as the call's ``effort`` or a vendor mode. A release with no search rows there
 ranks search from its provider table (:mod:`.providers`). :mod:`.lines` orders them: with no budget, the best
 quality for its cost (the cheapest tier as good as the best within the measures' confidence intervals); under a
-budget, the best quality that fits the budget left. ``prefer`` walks the cost or speed line instead. Every other
-backend runs after, in ``auto``'s order. web-router builds it from the ``webrouter.routers`` entry point when a call
-names ``router="data-driven"``, and speaks to it in the router wire format (:mod:`.wire`); it declares
-``route_tools=[]``, so only web-router's ``plan()`` and ``run()`` ask it.
+budget, the best quality that fits the budget left. ``optimize_for`` (or the older ``prefer``) walks the cost or
+speed line instead. Every other backend runs after, in ``auto``'s order. web-router builds it from the
+``webrouter.routers`` entry point when a call names ``router="data-driven"``, and speaks to it in the router wire
+format (:mod:`.wire`); it declares ``route_tools=[]``, so only web-router's ``plan()`` and ``run()`` ask it.
 
 ``browse`` is ranked only by a router built with ``browse=True``: a browser agent is slow and billed, so a caller
 opts in. ``answer`` is not a method the table was trained on, so it is never picked.
@@ -53,6 +53,7 @@ from webrouter_data_driven.constants import (
     DATA_DRIVEN_ROUTER_NAME,
     DATA_DRIVEN_TIERED,
     MSG_DATA_DRIVEN_BROWSE,
+    MSG_OPTIMIZE_FOR,
     MSG_PREFER,
 )
 from webrouter_data_driven.errors import RouterConfigError
@@ -61,19 +62,32 @@ from webrouter_data_driven.methods import MethodRow, MethodTable, shipped_method
 from webrouter_data_driven.providers import ProviderTable, shipped_providers
 from webrouter_data_driven.stage2 import Stage2, shipped_stage2
 from webrouter_data_driven.table import Row, ToolTable, shipped_table
-from webrouter_data_driven.wire import WIRE_SCHEMA, Decision, Prefer, Request, ToolName, request_from_wire
+from webrouter_data_driven.wire import (
+    PREFER_OF,
+    WIRE_SCHEMA,
+    Decision,
+    OptimizeFor,
+    Prefer,
+    Request,
+    ToolName,
+    request_from_wire,
+)
 
 
-def checked_prefer(prefer: object) -> Prefer | None:
-    """The router's ``prefer``: ``None`` or one of :data:`~.wire.Prefer`'s values.
+def checked_prefer(prefer: object, optimize_for: object) -> Prefer | None:
+    """The preference to rank by, from either name: ``optimize_for`` wins, and ``balanced`` is none.
 
     Raises:
-        RouterConfigError: for anything else, such as ``"cheapest"``.
+        RouterConfigError: for an unknown value of either, such as ``prefer="cheapest"``.
     """
     known = get_args(Prefer)
-    if prefer is None or (isinstance(prefer, str) and prefer in known):
+    if not (prefer is None or (isinstance(prefer, str) and prefer in known)):
+        raise RouterConfigError(MSG_PREFER.format(known=", ".join(map(repr, known)), got=prefer))
+    if optimize_for is None:
         return cast("Prefer | None", prefer)
-    raise RouterConfigError(MSG_PREFER.format(known=", ".join(map(repr, known)), got=prefer))
+    if isinstance(optimize_for, str) and optimize_for in PREFER_OF:
+        return PREFER_OF[cast("OptimizeFor", optimize_for)]
+    raise RouterConfigError(MSG_OPTIMIZE_FOR.format(known=", ".join(map(repr, PREFER_OF)), got=optimize_for))
 
 
 def _first(tool: ToolName, tools: list[ToolName]) -> list[ToolName]:
@@ -85,21 +99,25 @@ class DataDrivenRouter:
 
     router_name = DATA_DRIVEN_ROUTER_NAME
 
-    def __init__(self, *, browse: bool = False, prefer: Prefer | None = None) -> None:
+    def __init__(
+        self, *, browse: bool = False, prefer: Prefer | None = None, optimize_for: OptimizeFor | None = None
+    ) -> None:
         """
         Args:
             browse: Whether ``browse`` may be ranked; without it, the row's next method is.
-            prefer: How measured backends are ordered: ``cheap``, ``fast`` or ``accurate``. Unset, a request's own
-                ``prefer`` is used; with neither, the best quality for its cost goes first, or under a budget the
-                best quality that fits it.
+            prefer: The older name of ``optimize_for``: ``cheap``, ``fast`` or ``accurate``.
+            optimize_for: How measured backends are ordered: ``cost``, ``speed``, ``quality`` or ``balanced``. It wins
+                over ``prefer``. Unset or ``balanced``, a request's own ``prefer`` is used; with neither, the best
+                quality for its cost goes first, or under a budget the best quality that fits it. A request that
+                carries its own ``optimize_for`` is ordered by that instead.
 
         Raises:
-            RouterConfigError: for a ``browse`` that is not a bool, or an unknown ``prefer``.
+            RouterConfigError: for a ``browse`` that is not a bool, or an unknown goal or preference.
             ReleaseError: for a shipped release this version cannot read.
         """
         if not isinstance(browse, bool):
             raise RouterConfigError(MSG_DATA_DRIVEN_BROWSE.format(got=browse))
-        self.browse, self.prefer = browse, checked_prefer(prefer)
+        self.browse, self.prefer = browse, checked_prefer(prefer, optimize_for)
         self.table: ToolTable = shipped_table()
         self.providers: ProviderTable = shipped_providers()
         self.methods: MethodTable = shipped_methods()
@@ -140,7 +158,7 @@ class DataDrivenRouter:
         row = self.table.row(req.prompt)
         tools, reason = self._chosen(row, req)
         share = row.counts.get(tools[0], 0) / sum(row.counts.values())
-        prefer = self.prefer or req.prefer
+        prefer = PREFER_OF[req.optimize_for] if req.optimize_for else self.prefer or req.prefer
         runs = req.pinned_tool or next((t for t in tools if any(c.tool == t for c in req.candidates)), None)
         if runs == "search" and req.pinned_tool is None and tools[0] != runs:  # the first method has no backend
             reason = DATA_DRIVEN_REASON_NO_BACKEND.format(reason=reason, tool=tools[0])

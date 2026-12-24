@@ -1,5 +1,6 @@
 """The baseline's tables in either layout a WebRouter release can have: inside ``web_router`` (up to 0.19), or in the
-``webrouter-data-driven`` package the release pins (later releases)."""
+``webrouter-data-driven`` package the release requires (later releases): the version it pins, or the newest release
+its range allows."""
 
 import json
 import subprocess
@@ -45,9 +46,15 @@ def new_webrouter(*pins: str, files: dict[str, bytes] | None = None) -> bytes:
     return sdist_tar("webrouter-0.20.0", {"PKG-INFO": pkg_info, "src/web_router/x.py": b"", **(files or {})})
 
 
-def tables_sdist() -> bytes:
-    pyproject = b"[project]\nname = 'webrouter-data-driven'\nversion = '0.2.0'\n"
-    return sdist_tar("webrouter_data_driven-0.2.0", {"pyproject.toml": pyproject, **shipped_tables(TABLES_DATA_DIR)})
+def tables_sdist(version: str = "0.2.0") -> bytes:
+    pyproject = f"[project]\nname = 'webrouter-data-driven'\nversion = '{version}'\n".encode()
+    return sdist_tar(
+        f"webrouter_data_driven-{version}", {"pyproject.toml": pyproject, **shipped_tables(TABLES_DATA_DIR)}
+    )
+
+
+def published_tables(*versions: str) -> dict[tuple[str, str], bytes]:
+    return {(TABLES_PACKAGE, version): tables_sdist(version) for version in versions}
 
 
 def test_an_old_release_is_its_own_baseline(tmp_path: Path) -> None:
@@ -92,12 +99,44 @@ def test_a_package_whose_name_only_starts_with_webrouter_data_driven_is_not_the_
     assert PyPI(get=index).fetch("0.20.0", tmp_path).sdist_version == "0.2.0"
 
 
+def test_a_pin_that_names_no_published_version_is_refused(tmp_path: Path) -> None:
+    index = FakePyPI({NEW: new_webrouter("webrouter-data-driven==0.3.0"), TABLES: tables_sdist()})
+    with pytest.raises(BaselineUnavailable, match="404"):
+        PyPI(get=index).fetch("0.20.0", tmp_path)
+
+
+def test_an_exact_pin_never_lists_the_packages_releases(tmp_path: Path) -> None:
+    index = FakePyPI({NEW: new_webrouter(), **published_tables("0.2.0", "0.3.0")})
+    assert PyPI(get=index).fetch("0.20.0", tmp_path).sdist_version == "0.2.0"
+    assert not any(url.endswith(f"/{TABLES_PACKAGE}/json") for url in index.urls)
+
+
 @pytest.mark.parametrize(
-    ("pin", "why"), [("webrouter-data-driven>=0.2", "one version"), ("webrouter-data-driven==0.3.0", "404")]
+    "pin",
+    [
+        "webrouter-data-driven>=0.2.0,<1",
+        "webrouter-data-driven (>=0.2.0,<1)",
+        "webrouter-data-driven>=0.2.0,<1; python_version >= '3.11'",
+        "webrouter-data-driven~=0.2",
+    ],
 )
-def test_a_pin_that_names_no_published_version_is_refused(tmp_path: Path, pin: str, why: str) -> None:
-    index = FakePyPI({NEW: new_webrouter(pin), TABLES: tables_sdist()})
-    with pytest.raises(BaselineUnavailable, match=why):
+def test_a_range_is_built_from_the_newest_final_release_it_allows(tmp_path: Path, pin: str) -> None:
+    sdists = {NEW: new_webrouter(pin), **published_tables("0.1.0", "0.2.0", "0.3.0", "0.3.5", "0.4.0rc1", "1.0.0")}
+    index = FakePyPI(sdists, yanked=frozenset({(TABLES_PACKAGE, "0.3.5")}))
+    baseline = PyPI(get=index).fetch("0.20.0", tmp_path)
+    assert (baseline.package, baseline.sdist_version) == (TABLES_PACKAGE, "0.3.0")
+    assert baseline.sdist_sha256 == index.sha256(TABLES_PACKAGE, "0.3.0")
+
+
+def test_a_range_that_allows_no_published_final_release_is_refused(tmp_path: Path) -> None:
+    sdists = {NEW: new_webrouter("webrouter-data-driven>=0.4,<1"), **published_tables("0.2.0", "0.4.0rc1", "1.0.0")}
+    with pytest.raises(BaselineUnavailable, match="allows no published final release"):
+        PyPI(get=FakePyPI(sdists)).fetch("0.20.0", tmp_path)
+
+
+def test_an_unreadable_version_specifier_is_refused(tmp_path: Path) -> None:
+    index = FakePyPI({NEW: new_webrouter("webrouter-data-driven>=>0.2"), TABLES: tables_sdist()})
+    with pytest.raises(BaselineUnavailable, match="unreadable version"):
         PyPI(get=index).fetch("0.20.0", tmp_path)
 
 

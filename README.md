@@ -1,21 +1,21 @@
 # WebBench
 
 The open code behind [webench.net](https://webench.net), a benchmark of web-data APIs for AI agents. It asks every
-provider the same fresh questions and records cost and speed. A judge then checks each answer's claims on the live
+vendor the same fresh questions and records cost and speed. A judge then checks each answer's claims on the live
 web, with no stored answer key.
 
 - **Results**: [webench.net](https://webench.net). Its [methodology](https://webench.net/methodology) explains the
   questions, judge and tiers, and [governance](https://webench.net/governance) covers who runs the boards.
 - **This repo**: the harness that runs the boards, the judge, and the generator that writes the questions.
 
-Nimble runs WebBench and scores its own APIs under the same rules as every other provider.
+Nimble runs WebBench and scores its own APIs under the same rules as every other vendor.
 
 ## What's here
 
 | Path | What it is |
 | --- | --- |
-| [`webench/`](webench/) | The harness and the `webench` CLI: run providers, judge, write boards, check run health |
-| [`vendor_configs.toml`](vendor_configs.toml) | Every provider setting (one provider at one effort tier, fixed params) |
+| [`webench/`](webench/) | The harness and the `webench` CLI: run vendors, judge, write boards, check run health |
+| [`vendor_configs.toml`](vendor_configs.toml) | Every vendor setting (one vendor at one effort tier, fixed params) |
 | [`judge/`](judge/) | web-evals, the judge: fact-checks claims on the live web, then scores six dimensions |
 | [`question_generation/`](question_generation/) | Writes new questions from facts that changed on the web days earlier |
 | [`data_sets/`](data_sets/) | Suites and question sets, each file pinned by sha256 |
@@ -26,7 +26,7 @@ folder or an `s3://` location, so you can run them, or your own, when you have a
 
 ## Quick start
 
-You need Python 3.12, [uv](https://docs.astral.sh/uv/), and an API key for each provider you compare. Copy
+You need Python 3.12, [uv](https://docs.astral.sh/uv/), and an API key for each vendor you compare. Copy
 [`.env.example`](.env.example) to `.env`. Start with `--dry-run`: it makes no billed call and shows each setting's
 calls, estimated cost and missing keys. The repo ships no questions: point `--suite` at a dataset folder or an
 `s3://` location of your own (see [`data_sets/`](data_sets/README.md)).

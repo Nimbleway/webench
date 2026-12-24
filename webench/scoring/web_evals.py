@@ -134,9 +134,9 @@ class WebEvalsScorer:
 
 def web_evals_scorer(judge: JudgeLike | None = None, *, policy: EvidencePolicy = DEFAULT_POLICY) -> WebEvalsScorer:
     """The production scorer over judge/'s web-evals (``judge`` defaults to a ``web_evals.Judge`` on the version's
-    reference models, the ones its published scores were measured with, without the providers ``policy`` excludes).
+    reference models, the ones its published scores were measured with, without the vendors ``policy`` excludes).
 
-    InvalidEvidencePolicy for a provider web-evals doesn't know, or for excluding every one. The scorer's version
+    InvalidEvidencePolicy for a vendor web-evals doesn't know, or for excluding every one. The scorer's version
     carries the policy.
     web-evals is imported here only, so the rest of scoring (and its tests) never loads it or litellm.
     """

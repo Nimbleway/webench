@@ -33,12 +33,12 @@ These are all the places the code here sends data:
 - **The answer writer** (`webench run search`): the question and each search vendor's results, to the model in
   `[answer_writer]` in [`vendor_configs.toml`](vendor_configs.toml) (Anthropic by default).
 - **The judge** (`webench judge`): the question, the answer and its citations, to the judge model (through Valar by
-  default); and the verifier's search queries and page URLs to its evidence providers: Nimble, Exa and Parallel.
+  default); and the verifier's search queries and page URLs to its evidence vendors: Nimble, Exa and Parallel.
 - **The judge checks** (`webench judge-check`): `pairwise` sends the question, a vendor's low-tier and high-tier
   answers and the judge's notes on each to the comparer model (`--model`, OpenAI by default); `closed-book` sends
   each question to its model (`--model`, Anthropic by default). `planted-errors` and `closed-book` also judge
   answers, so they send what the judge sends.
 - **Question generation** (`question_generation/`): fetches public feeds and the pages they link to, and sends those
-  pages and the draft questions to its model providers, Anthropic and OpenAI.
+  pages and the draft questions to its model vendors, Anthropic and OpenAI.
 
 Each vendor's own terms and privacy policy apply to what it receives.

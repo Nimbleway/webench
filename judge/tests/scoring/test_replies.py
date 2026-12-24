@@ -11,7 +11,7 @@ from web_evals import JudgeError
 from web_evals.clients.models import calls, litellm_client, valar_client
 from web_evals.clients.models.base import ProviderCallError
 from web_evals.clients.models.shapes import output_config
-from web_evals.scoring import replies
+from web_evals.scoring import replies, roles
 from web_evals.scoring.roles import converse_json
 
 SCHEMA = replies.SCHEMAS[replies.DimensionGrade]
@@ -144,3 +144,7 @@ SENT = {
 def test_each_reply_schema_is_sent_as_it_always_was(name: str) -> None:
     schemas = {named: schema for named, schema in replies.SCHEMAS.values()}
     assert json.dumps(schemas[name]) == SENT[name]
+
+
+def test_a_raw_control_character_inside_a_string_is_read() -> None:
+    assert roles.extract_json_object('{"summary": "a\tb\nc"}') == {"summary": "a\tb\nc"}
