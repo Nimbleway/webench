@@ -2,6 +2,7 @@
 refuses, how it prices and logs each call, and the ``python -m webench.harness.proxy`` command over stdio."""
 
 import json
+import socket
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -9,8 +10,10 @@ from typing import Any
 
 import anyio
 import pytest
+import uvicorn
 from mcp import StdioServerParameters
 from mcp.client.client import Client
+from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, TextContent, Tool
 
 from tests.harness_fakes import (
@@ -599,3 +602,45 @@ async def test_the_stdio_upstream_gets_only_the_variables_passed_to_it(tmp_path:
     names = set(body["result"] if isinstance(body, dict) else json.loads(text_of(result)))
     assert {"EXA_API_KEY", "WEB_ROUTER_MCP_ROUTER", "PATH"} <= names
     assert not {"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "WEBENCH_UNRELATED"} & names
+
+
+async def test_passes_on_a_reply_over_the_librarys_1_mb_limit_from_a_url_upstream(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("mcp.server._streamable_http_modern._SSE_PING_INTERVAL", 0.01)
+    upstream = MCPServer("pages")
+    page = "x" * 3_000_000
+
+    @upstream.tool()
+    async def read_page() -> str:
+        await anyio.sleep(0.2)  # longer than the ping interval, so the reply comes as an event stream
+        return page
+
+    listening = socket.create_server(("127.0.0.1", 0))
+    web = uvicorn.Server(uvicorn.Config(upstream.streamable_http_app(), log_level="error"))
+    log_path = tmp_path / "calls.jsonl"
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=[
+            "-m",
+            "webench.harness.proxy",
+            "--upstream-url",
+            f"http://127.0.0.1:{listening.getsockname()[1]}/mcp",
+            "--price",
+            "webrouter",
+            "--log",
+            str(log_path),
+        ],
+        cwd=str(ROOT),
+    )
+
+    with anyio.fail_after(60):
+        async with anyio.create_task_group() as group:
+            group.start_soon(web.serve, [listening])
+            async with Client(params) as client:
+                result = await client.call_tool("read_page", {})
+            web.should_exit = True
+
+    assert result.is_error is not True
+    assert text_of(result) == page
+    assert json.loads(log_path.read_text().splitlines()[-1])["error"] is None
