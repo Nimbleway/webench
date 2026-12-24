@@ -63,6 +63,8 @@ def answer_line(
             flagged=record.flagged,
             effort=record.mode,
             tries=len(record.attempts) if record.attempts else None,
+            result_chars=record.result_chars,
+            markup_chars=record.markup_chars,
             error=record.error or (REFUSED if record.refused else None) or ("tool error" if record.is_error else None),
         )
         for record, fee in zip(calls, fees, strict=True)

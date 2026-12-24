@@ -41,6 +41,8 @@ WEB_CALL_FIELDS = (
     "flagged",
     "effort",
     "tries",
+    "result_chars",
+    "markup_chars",
 )
 """The ``Step`` fields that only a ``web_call`` step fills."""
 Side = Literal["base", "candidate", "alone"]
@@ -160,6 +162,10 @@ class Step(Record):
     # WebRouter tried, the one that answered included. Left out of a record while None, like ``flagged``.
     effort: str | None = Field(default=None, exclude_if=lambda effort: effort is None)
     tries: int | None = Field(default=None, ge=1, exclude_if=lambda tries: tries is None)
+    # web_call: the characters of text its result gave the model, and of those, images and link addresses. Left out of a
+    # record while None, like ``flagged``.
+    result_chars: int | None = Field(default=None, ge=0, exclude_if=lambda chars: chars is None)
+    markup_chars: int | None = Field(default=None, ge=0, exclude_if=lambda chars: chars is None)
     # model_turn: how many turns a coding-agent CLI made in this one step, when it says. Left out while None.
     turns: int | None = Field(default=None, ge=0, exclude_if=lambda turns: turns is None)
     web_searches: int | None = Field(default=None, ge=0)  # model_turn, native arm: the vendor's built-in searches

@@ -77,6 +77,9 @@ take no time.
 
 ### New tokens
 
+webench's harness runs log the size of each result, so their reports have this table. Runs from before that don't.
+Tokens are the logged characters divided by 4.
+
 Each result's tokens count once, when they arrive, and not again each time the model rereads the context. So they don't
 add up to `tokens`, which counts every turn. A working call is search text when its method (or tool, with no method) is
 `search`, and page text when it is `extract` or `browse`. Pages and polls have their own columns by `role`, and the rest,

@@ -165,6 +165,8 @@ def test_answer_line_turns_proxy_records_into_web_calls() -> None:
             mode="fast",
             attempts=[{"provider": "parallel"}, {"provider": "exa"}],
             seconds=3.25,
+            result_chars=800,
+            markup_chars=40,
         ),
         NIMBLE_RECORD.model_copy(update={"provider": "nimble"}),
         CallRecord(
@@ -194,6 +196,8 @@ def test_answer_line_turns_proxy_records_into_web_calls() -> None:
             fee_source="reported",
             effort="fast",
             tries=2,
+            result_chars=800,
+            markup_chars=40,
         ),
         Call(
             request='{"tool": "nimble_search", "arguments": {"query": "capital of France"}}',

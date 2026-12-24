@@ -30,4 +30,6 @@ class CallRecord(Record):
     spent_usd: float = 0.0  # the question's web spend after this call
     attempts: list[dict[str, Any]] | None = None  # WebRouter's attempts at the call, as its decision lists them
     call_id: str | None = None  # the same on a sent call's two records; None on a call never sent
+    result_chars: int | None = None  # of the text the agent was given; None in logs from before it was counted
+    markup_chars: int | None = None  # of those, images and link addresses in Markdown
     in_flight: bool = False  # logged before the call was sent: what it counts as if no record with its result follows

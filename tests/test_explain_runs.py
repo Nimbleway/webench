@@ -206,3 +206,17 @@ def test_a_board_with_one_config_says_why_it_has_no_explanation(tmp_path: Path) 
     out = board(folder.root)
     assert out.board_json.exists() and out.explained.files == []
     assert out.explained.skipped is not None and "nothing to be compared with" in out.explained.skipped
+
+
+def test_logged_result_sizes_become_the_new_token_table(tmp_path: Path) -> None:
+    roots = []
+    for name, server, chars in (("first", "nimble-mcp", 400), ("later", "webrouter-mcp", 1200)):
+        config = server_config(server)
+        call = web_call(cost=0.01, request=request("web_run"))
+        steps = [model_turn(0.10, latency_s=5.0), call.model_copy(update={"result_chars": chars, "markup_chars": 0})]
+        roots.append(folder_of(tmp_path, name, config))
+        store(roots[-1], *(agent_response(row["id"], config, steps=steps) for row in RULES_ROWS))
+    given = load_runs(roots)
+    counted = {arm.arm: arm.new_tokens.search for arm in explain(given).arms if arm.new_tokens is not None}
+    assert counted == {"first": 100, "later": 300}
+    assert "characters divided by 4" in given.manifest.limits[0]

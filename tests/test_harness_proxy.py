@@ -406,6 +406,22 @@ async def test_logs_each_call_before_sending_it_and_again_with_its_result_unchan
     assert [record.is_error for record in records] == [False, True, False]
 
 
+async def test_counts_the_text_each_call_gave_the_agent_and_its_images_and_link_addresses() -> None:
+    page = "See ![logo](https://a.example/l.png) and [the report](https://a.example/r)."
+    upstream = FakeUpstream([NIMBLE_SEARCH], replies={"nimble_search": [text_result(page), text_result("no")]})
+    rules = ProxyRules(price="nimble", budget_usd=0.007, nimble_prices=NIMBLE_PRICES)
+    estimate = estimate_from({("nimble", "search", "fast"): 0.0035})
+    log = CallLog()
+    proxy = await proxy_server(upstream, rules, estimate, log, StepClock(1.0), name="nimble", redact=unredacted)
+    async with Client(proxy) as client:
+        given = [text_of(await client.call_tool("nimble_search", {"query": q})) for q in ("one", "two", "three")]
+        given.append(text_of(await client.call_tool("nimble_teleport", {})))
+
+    assert [record.result_chars for record in log.results] == [len(text) for text in given]
+    markup = len("![logo](https://a.example/l.png)") + len("](https://a.example/r)")
+    assert [record.markup_chars for record in log.results] == [markup, 0, 0, 0]
+
+
 @pytest.mark.parametrize(
     ("rules", "tool_name", "fee_usd"),
     [

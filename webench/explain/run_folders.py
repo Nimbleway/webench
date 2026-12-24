@@ -27,7 +27,11 @@ from webench.models import AgentConfig, ManifestVendorConfig, Prompt, Record, Re
 from webench.store import RunFolder, read_json_record, read_jsonl, read_manifest
 from webench.validation.manifest import read_validation
 
+CHARS_PER_TOKEN = 4  # the logs count characters
 PAGING_TOOLS = frozenset({"fetch_raw"})  # reads more of a result a call already returned
+TOKENS_ESTIMATED = (
+    f"Result tokens are characters divided by {CHARS_PER_TOKEN}; an agent may read only part of a result."
+)
 QUALITY = Metric(name="quality", label="Quality", decimals=3)
 PRICING = (
     PriceBasis(what="web calls", basis="each provider's stated cost, else its list price when the run was made"),
@@ -101,6 +105,8 @@ def _web_call(step: Step) -> ExplainCall:
         latency_s=step.latency_s,
         provider_retries=None if step.tries is None else step.tries - 1,
         stand_in_price=bool(step.flagged),
+        result_tokens=None if step.result_chars is None else step.result_chars // CHARS_PER_TOKEN,
+        markup_tokens=None if step.markup_chars is None else step.markup_chars // CHARS_PER_TOKEN,
     )
 
 
@@ -295,6 +301,7 @@ def load_runs(
             exclusions=[Exclusion(what="answers", count=ours, reason="ended our_error or pending: resume the run")]
             if ours
             else [],
+            limits=[TOKENS_ESTIMATED] if any(step.result_chars for _, r in settled for step in r.steps) else [],
         ),
         answers=[
             _answer(response, names[folder.root, response.vendor_config_hash], folder) for folder, response in settled
