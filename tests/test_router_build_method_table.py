@@ -491,7 +491,7 @@ def test_firecrawl_accepts_only_v2_measurements_even_after_a_v1_run_resumes(
 
 def before_the_corrections(release: str) -> str:
     """release.toml as release 0.2.0 was built with: its carried rows had the previous table's own costs."""
-    return re.sub(r"\[method_table\.carried_costs\]\n(?:[^\[].*\n|\n)*", "", release)
+    return re.sub(r"\[method_table\.carried_costs\]\n(?:[^\[\n].*\n|\n)*", "", release)
 
 
 def release_0_2_0(out: Path, release: Path) -> api.BuildMethodTableRequest:
@@ -547,8 +547,8 @@ def test_a_carried_cost_replaces_the_cost_alone(request_files: api.BuildMethodTa
 @pytest.mark.parametrize(
     ("correction", "reason"),
     [
-        ('"gone.extract@base" = 0.001', "gone.extract@base"),
-        (f'"{SEARCH}" = 0.001', "not of a carried tool"),
+        ('"gone.extract@base" = 0.001', "no row for gone.extract@base"),
+        (f'"{SEARCH}" = 0.001', f"no row for {SEARCH}"),
         ('"example.extract@base" = -1', "greater than 0"),
         ('"example.extract@base" = 0', "greater than 0"),
         ('"example.extract@base" = inf', "finite"),

@@ -4,6 +4,7 @@ Each message names the file (and line) where there is one, and says what to do n
 ``WebenchError``. A failed vendor or answer-writer call is ``vendors.errors.VendorFailure``, classified, not here.
 """
 
+from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -602,6 +603,16 @@ class UnreadablePreviousTable(WebenchError):
     def __init__(self, where: str, reason: str) -> None:
         super().__init__(f"{where}: {reason}; pass --previous <the last release's method_table.json>")
         self.where = where
+
+
+class CarriedCostUnused(WebenchError):
+    """The release corrects the cost of an arm the method table doesn't carry: nothing is written."""
+
+    def __init__(self, arms: Iterable[str]) -> None:
+        super().__init__(
+            f"the method table carries no row for {', '.join(sorted(arms))}, so nothing was written; correct or remove "
+            "it in the release file's [method_table.carried_costs]"
+        )
 
 
 class MethodTableRefused(WebenchError):

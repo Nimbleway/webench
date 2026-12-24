@@ -193,10 +193,11 @@ arms = [
   "perplexity.research@high",
 ]
 
-# USD per call of carried rows whose price in the previous table is wrong or has changed. An arm can go from here once a
-# released WebRouter's table has its cost.
+# USD per call of carried rows whose price in the previous table is wrong or has changed. An arm can go from here once the
+# baseline's table has its cost.
 [method_table.carried_costs]
-# $2 per 1,000 credits at the pay-as-you-go rate, 1 credit a page: https://www.firecrawl.dev/pricing (2026-12-24)
+# $2 per 1,000 credits at the Free plan's pay-as-you-go rate, 1 credit a page:
+# https://www.firecrawl.dev/pricing (2026-12-24)
 "firecrawl.extract@base" = 0.002
 # $0.008 a credit, 1 credit per 5 pages: https://docs.tavily.com/documentation/api-credits (2026-12-24). The docs don't
 # say how fewer than 5 are billed: a page on its own can cost the whole credit.

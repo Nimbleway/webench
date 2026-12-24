@@ -13,7 +13,7 @@ from web_router.routing.data_driven.methods import METHOD_ENTRY, checked_rows
 from web_router.routing.data_driven.table import read_release
 
 from webench.config import VendorConfigs
-from webench.errors import MethodTableRefused, UnreadablePreviousTable
+from webench.errors import CarriedCostUnused, MethodTableRefused, UnreadablePreviousTable
 from webench.hashing import sha256_hex
 from webench.release import MethodTableRelease
 from webench.router.measures import Measurements
@@ -83,8 +83,8 @@ def method_table(
     counts = Counter(row["method"] for row in carried)
     if missing := set(release.carried_tools) - counts.keys():
         raise UnreadablePreviousTable("previous method table", f"no rows for {', '.join(sorted(missing))}")
-    if gone := release.carried_costs.keys() - {row["arm"] for row in carried}:
-        raise UnreadablePreviousTable("previous method table", f"no rows for carried_costs' {', '.join(sorted(gone))}")
+    if unused := release.carried_costs.keys() - {row["arm"] for row in carried}:
+        raise CarriedCostUnused(unused)
     rows.extend(row | {"cost": release.carried_costs.get(row["arm"], row["cost"])} for row in carried)
     try:
         checked_rows(rows)

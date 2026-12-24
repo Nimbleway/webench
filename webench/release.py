@@ -222,7 +222,7 @@ class MethodTableRelease(Record):
 
     Each listed arm's quality, cost and latency come from the boards; its WebRouter mode or effort is derived from the
     config's params in vendor_configs.toml. Rows of ``carried_tools`` are copied from the previous release's table, at
-    the cost ``carried_costs`` gives an arm when the vendor's price has changed since.
+    the cost ``carried_costs`` gives an arm when its price there is wrong or has changed.
     """
 
     version: str
@@ -247,11 +247,9 @@ class MethodTableRelease(Record):
         return names
 
     @model_validator(mode="after")
-    def _carried_and_measured_apart(self) -> "MethodTableRelease":
+    def _no_arm_of_a_carried_tool(self) -> "MethodTableRelease":
         if carried := [arm for arm in self.arms if arm_tool(arm) in self.carried_tools]:
             raise ValueError(f"{carried} are of a carried tool; drop them, or stop carrying the tool")
-        if measured := [arm for arm in self.carried_costs if arm_tool(arm) not in self.carried_tools]:
-            raise ValueError(f"carried_costs: {measured} are not of a carried tool; a board gives their cost")
         return self
 
 
