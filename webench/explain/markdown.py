@@ -12,6 +12,7 @@ from webench.explain.report import ContrastReport, Example, ExampleSide, Explain
 from webench.explain.robustness_text import finished_text, without_setup_text
 from webench.explain.shifts import ShiftReport
 from webench.explain.text import Units, bullets, heading, name, number, share, table, usd
+from webench.explain.time_account import TimeAccount
 from webench.explain.usage import ArmSummary
 from webench.explain.usage_text import new_tokens_text, web_time_text
 
@@ -176,6 +177,27 @@ def _cost(report: ContrastReport, cost: CostAccount) -> str:
     return "\n\n".join(lines)
 
 
+def _time(report: ContrastReport, time: TimeAccount, units: Units) -> str:
+    setups = list(time.parts[0].by_setup)
+    shown = setups if len(setups) > 1 else []
+    rows = [
+        [
+            part.kind,
+            f"{part.later_s:.1f}",
+            f"{part.reference_s:.1f}",
+            units.change("latency_s", part.change),
+            *(units.value("latency_s", part.by_setup[setup], signed=True) for setup in shown),
+        ]
+        for part in time.parts
+    ]
+    left_out = f" {time.left_out} pairs with a call of unknown start or duration are left out." if time.left_out else ""
+    header = ["Seconds per answer", report.contrast.later, report.contrast.reference, "Change (95% interval)", *shown]
+    return (
+        f"### {heading(report.contrast.name, report.condition)}: response time\n\n"
+        f"Total {time.change_s:+.1f} s per answer, over {time.pairs} pairs.{left_out}\n\n{table(header, rows)}"
+    )
+
+
 def _gap_table(what: str, parts: Sequence[GapPart], units: Units) -> str:
     rows = [
         [
@@ -293,8 +315,11 @@ def render(report: ExplainReport) -> str:
         f"### Overhead\n\n{_overhead(report.arms)}\n\nSeconds are the calls' own. Calls made at once overlap, so they "
         "can add up to more than an answer took.",
         *(text for text in (web_time_text(report.arms), new_tokens_text(report.arms)) if text is not None),
-        "## 4. Where the cost difference comes from\n\nExact: the parts add up to the change in recorded cost.",
+        "## 4. Where the cost and time differences come from\n\nExact: the parts add up to the change in recorded cost "
+        "or time. A second when several kinds of call ran is shared equally among them; with no call running it is the "
+        "agent's own.",
         *(_cost(contrast, contrast.cost) for contrast in contrasts if contrast.cost is not None),
+        *(_time(contrast, contrast.time, units) for contrast in contrasts if contrast.time is not None),
         "## 5. What goes with better or worse answers\n\nObserved, not caused. An arm picks its tools after seeing "
         "the question, so a group can score as it does because its questions are harder: compare the reference "
         "arm's score. To show a cause, run the same questions with only that choice changed.",

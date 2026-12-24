@@ -105,6 +105,7 @@ def _web_call(step: Step) -> ExplainCall:
         latency_s=step.latency_s,
         provider_retries=None if step.tries is None else step.tries - 1,
         stand_in_price=bool(step.flagged),
+        start_s=step.start_s,
         result_tokens=None if step.result_chars is None else step.result_chars // CHARS_PER_TOKEN,
         markup_tokens=None if step.markup_chars is None else step.markup_chars // CHARS_PER_TOKEN,
     )

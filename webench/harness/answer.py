@@ -25,12 +25,13 @@ FINAL_ERRORS = (TIMEOUT, ISOLATION)
 
 class ProcessResult(Record):
     """What the agent CLI's process gave: its stdout lines, whether it was stopped at its time limit, its exit code
-    (None when it was killed), and its wall-clock seconds."""
+    (None when it was killed), its wall-clock seconds and when it began."""
 
     lines: tuple[str, ...]
     timed_out: bool
     exit_code: int | None
     seconds: float
+    began: float | None = None  # when it started, on the clock of ``CallRecord.started``
 
 
 def answer_line(
@@ -63,6 +64,9 @@ def answer_line(
             flagged=record.flagged,
             effort=record.mode,
             tries=len(record.attempts) if record.attempts else None,
+            start_s=None
+            if record.started is None or process.began is None
+            else max(record.started - process.began, 0.0),
             result_chars=record.result_chars,
             markup_chars=record.markup_chars,
             error=record.error or (REFUSED if record.refused else None) or ("tool error" if record.is_error else None),

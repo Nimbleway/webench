@@ -41,6 +41,7 @@ WEB_CALL_FIELDS = (
     "flagged",
     "effort",
     "tries",
+    "start_s",
     "result_chars",
     "markup_chars",
 )
@@ -162,6 +163,8 @@ class Step(Record):
     # WebRouter tried, the one that answered included. Left out of a record while None, like ``flagged``.
     effort: str | None = Field(default=None, exclude_if=lambda effort: effort is None)
     tries: int | None = Field(default=None, ge=1, exclude_if=lambda tries: tries is None)
+    # web_call: when it was sent, in seconds from the answer's start. Left out of a record while None, like ``flagged``.
+    start_s: float | None = Field(default=None, ge=0, exclude_if=lambda start: start is None)
     # web_call: the characters of text its result gave the model, and of those, images and link addresses. Left out of a
     # record while None, like ``flagged``.
     result_chars: int | None = Field(default=None, ge=0, exclude_if=lambda chars: chars is None)

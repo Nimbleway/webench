@@ -49,6 +49,7 @@ def _steps(attempt: Attempt | AnswerLine, config: AgentConfig, redact: Callable[
             flagged=call.flagged or None,
             effort=call.effort,
             tries=call.tries,
+            start_s=call.start_s,
             result_chars=call.result_chars,
             markup_chars=call.markup_chars,
         )

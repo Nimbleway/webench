@@ -568,3 +568,11 @@ def test_every_priced_model_bills_cached_input_at_a_tenth_of_its_input_price() -
 
     assert models
     assert {name: prices.cached_input_share for name, prices in models.items()} == dict.fromkeys(models, 0.1)
+
+
+def test_a_call_starts_when_the_proxy_sent_it_counted_from_the_start_of_the_run() -> None:
+    process = process_result(()).model_copy(update={"began": 100.0})
+    records = [NIMBLE_RECORD.model_copy(update={"started": started}) for started in (103.5, None)]
+    line = answer_line("q1", "claude-code", "nimble", process, records, None)
+    assert [call.start_s for call in line.calls] == [3.5, None]
+    assert answer_line("q1", "claude-code", "nimble", process_result(()), records, None).calls[0].start_s is None

@@ -15,6 +15,7 @@ from webench.explain.pairs import RESOURCES, Measure, Pair, conditions, metric_m
 from webench.explain.repeats import RerunNoise, rerun_noise
 from webench.explain.robustness import Finished, WithoutSetup, finished, without_each_setup
 from webench.explain.shifts import ShiftReport, shift_report
+from webench.explain.time_account import TimeAccount, time_account
 from webench.explain.usage import ArmSummary, Choice, choice, summaries
 from webench.models import Record
 
@@ -52,6 +53,7 @@ class ContrastReport(Record):
     finished: Finished
     rerun_noise: RerunNoise | None  # None when no question was asked twice
     cost: CostAccount | None
+    time: TimeAccount | None  # None when no call says when it started
     by_route: list[GapPart]
     by_question_type: list[GapPart]
     by_setup: list[GapPart]
@@ -145,6 +147,7 @@ def _contrast(contrast: Contrast, condition: str, given: ExplainInput) -> Contra
         finished=finished(pairs, manifest),
         rerun_noise=rerun_noise(pairs, quality, method),
         cost=cost_account(pairs),
+        time=time_account(pairs, method),
         by_route=split_gap(judged, quality, method, lambda pair: route(pair.later)),
         by_question_type=split_gap(judged, quality, method, lambda pair: pair.later.question_type or "not recorded"),
         by_setup=split_gap(judged, quality, method, lambda pair: pair.later.setup),
@@ -164,6 +167,14 @@ def _self_checks(reports: Sequence[ContrastReport], headline: str) -> list[SelfC
                 SelfCheck(
                     what=f"{where}: web cost by kind of call adds up to the web cost change",
                     passed=math.isclose(parts, cost.web_change_usd, abs_tol=1e-6),
+                )
+            )
+        if (time := report.time) is not None:
+            seconds = math.fsum(part.change.mean_diff for part in time.parts)
+            checks.append(
+                SelfCheck(
+                    what=f"{where}: time by kind of work adds up to the time change",
+                    passed=math.isclose(seconds, time.change_s, abs_tol=1e-6),
                 )
             )
         gap = next((c.change for c in report.comparisons if c.measure == headline), None)

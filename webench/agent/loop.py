@@ -107,6 +107,7 @@ class Call:
     flagged: bool = False  # its fee is a stand-in price, not the provider's list price (the harness proxy's flag)
     effort: str | None = None  # the provider's effort level or mode, when the harness proxy's log has it
     tries: int | None = None  # providers WebRouter tried for the call, the one that answered included
+    start_s: float | None = None  # from the answer's start, when the harness proxy's log has it
     result_chars: int | None = None  # of the text its result gave the model, when the harness proxy's log has it
     markup_chars: int | None = None  # of those, images and link addresses
 

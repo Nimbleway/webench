@@ -132,6 +132,7 @@ class _Sent(Record):
     result: CallToolResult | None = None
     error: str | None = None
     reached: bool = True  # False: it raised before the call reached the upstream
+    started: float
     seconds: float
 
     @property
@@ -171,7 +172,8 @@ class _Proxy:
         if tool not in self._offered:
             unknown = _error_result(f"Unknown tool: {tool}")
             spent = self._ledger.spent_usd
-            await self._log(CallRecord(tool=tool, args=args, error="not offered", spent_usd=spent, **_size(unknown)))
+            record = CallRecord(tool=tool, args=args, error="not offered", spent_usd=spent, started=self._clock())
+            await self._log(record.model_copy(update=_size(unknown)))
             return unknown
         stripped = self._rules.strip.get(tool, frozenset())
         call = _Call(
@@ -266,9 +268,10 @@ class _Proxy:
                 call_id=call_id,
                 error=self._redact(f"{type(e).__name__}: {e}")[:ERROR_MAX_CHARS],
                 reached=not any(cls.__name__ in NOT_SENT for cls in type(e).__mro__),
+                started=started,
                 seconds=self._clock() - started,
             )
-        return _Sent(call_id=call_id, result=result, seconds=self._clock() - started)
+        return _Sent(call_id=call_id, result=result, started=started, seconds=self._clock() - started)
 
     def _record(
         self,
@@ -295,6 +298,7 @@ class _Proxy:
             job_id=price.job_id,
             handle=price.handle,
             seconds=sent.seconds if sent else 0.0,
+            started=sent.started if sent else None,
             error=sent.error if sent else error,
             is_error=bool(sent and sent.result and sent.result.is_error),
             refused=refusal is not None,

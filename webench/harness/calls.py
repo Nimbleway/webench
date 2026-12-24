@@ -22,6 +22,7 @@ class CallRecord(Record):
     job_id: str | None = None
     handle: str | None = None  # a WebRouter job's handle, on its start and its settlement
     seconds: float = 0.0
+    started: float | None = None  # when it was sent, on ``time.monotonic``, which every process of a machine shares
     error: str | None = None  # the call never got a result: refused as not offered, or the upstream raised
     is_error: bool = False  # the upstream answered with an error result
     refused: bool = False  # over the budget: not sent

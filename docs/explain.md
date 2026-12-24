@@ -36,7 +36,7 @@ A worked example with invented data is in
 | 3. What each arm ran | counts | Calls, failures, retries, polling, paging and model turns, as the traces have them |
 | 3. Time on the web | measured seconds, and an upper bound | "Calls waited 3 s for each other." What running them side by side would save is a bound, not a measurement |
 | 3. New tokens | counts | Search text, page text, paging, polling and markup that web results added to the context |
-| 4. Where the cost difference comes from | exact accounting | "Search cost fell by $0.02 and model cost rose by $0.05." The parts add up to the change |
+| 4. Where the cost and time differences come from | exact accounting | "Search cost fell by $0.02 and model cost rose by $0.05"; "page reads took 10 s more." The parts add up to the change |
 | 5. What goes with better or worse answers | observation | "The gap is largest where it ran research." Not that research caused it: an arm picks its tools after seeing the question |
 | 6. Matched examples | illustration | What the largest gains and losses looked like |
 | 7. Record | provenance | How it counts, versions, prices, exclusions, and what the traces don't say |
@@ -55,6 +55,9 @@ difference.
   has its own row.
 - **Volume and price:** a cost is units per answer times cost per unit. With units `n` and unit cost `c`, the part from
   volume is `(n1 - n0) * (c1 + c0) / 2` and the part from price `(c1 - c0) * (n1 + n0) / 2`. They add up exactly.
+- **Response time change** is split by kind of work (method, paging, polling), in all and within each setup, over the
+  pairs whose every call has a start and a duration. A second when several kinds ran is shared equally among them. The
+  seconds when no call ran are the agent's own. It says which work the time went to, not what would be saved without it.
 - **The quality gap** is split over groups that don't overlap (what the later arm ran, question type, setup). A
   group's share is its summed difference over all pairs, so the shares add up to the gap.
 - The report checks these sums and prints any that fail. `webench explain` then exits 1.
@@ -77,7 +80,8 @@ take no time.
 
 ### New tokens
 
-webench's harness runs log the size of each result, so their reports have this table. Runs from before that don't.
+webench's harness runs log each call's start and the size of its result, so their reports have the time and token tables,
+but not when the agent issued a call. Runs from before that have neither.
 Tokens are the logged characters divided by 4.
 
 Each result's tokens count once, when they arrive, and not again each time the model rereads the context. So they don't

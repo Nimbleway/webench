@@ -68,6 +68,7 @@ async def run_process(
         timed_out=timed_out,
         exit_code=None if timed_out else process.returncode,
         seconds=time.monotonic() - began,
+        began=began,
     )
 
 

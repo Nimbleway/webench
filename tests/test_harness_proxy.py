@@ -418,6 +418,7 @@ async def test_counts_the_text_each_call_gave_the_agent_and_its_images_and_link_
         given.append(text_of(await client.call_tool("nimble_teleport", {})))
 
     assert [record.result_chars for record in log.results] == [len(text) for text in given]
+    assert [record.started for record in log.results] == [1001.0, 1003.0, None, 1005.0]
     markup = len("![logo](https://a.example/l.png)") + len("](https://a.example/r)")
     assert [record.markup_chars for record in log.results] == [markup, 0, 0, 0]
 

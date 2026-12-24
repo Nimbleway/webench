@@ -236,9 +236,9 @@ Measured: web work adds up the calls' own seconds, on the clock counts a second 
 
 What web results added to the context, each counted once. Markup is the link and image markup inside those results, taken out of the other columns. Other is research and failed or refused calls. An arm with no markup figure has some uncounted: it is still in its other columns.
 
-## 4. Where the cost difference comes from
+## 4. Where the cost and time differences come from
 
-Exact: the parts add up to the change in recorded cost.
+Exact: the parts add up to the change in recorded cost or time. A second when several kinds of call ran is shared equally among them; with no call running it is the agent's own.
 
 ### router vs direct, 60 s
 
@@ -299,6 +299,62 @@ Total +$0.0097 per answer = web -$0.0024 + model +$0.0122, over 20 pairs.
 
 - Web: 3.4 to 4.0 working web calls per answer accounts for +$0.0033; $0.00579 to $0.00424 each accounts for -$0.0057.
 - Model: 6.0 to 7.5 model turns per answer accounts for +$0.0117; $0.00804 to $0.00811 each accounts for +$0.0005.
+
+### router vs direct, 60 s: response time
+
+Total +10.6 s per answer, over 20 pairs.
+
+| Seconds per answer | router | direct | Change (95% interval) | agent-a/model-small | agent-b/model-large |
+| --- | --- | --- | --- | --- | --- |
+| polling | 12.0 | 0.0 | +12.0 s (+0.0 s to +30.0 s) | +12.0 s | +12.0 s |
+| the agent itself | 15.2 | 19.2 | -4.0 s (-14.9 s to +4.5 s) | -0.3 s | -7.6 s |
+| search | 3.1 | 1.2 | +1.9 s (+1.4 s to +2.5 s) | +2.3 s | +1.5 s |
+| research | 0.4 | 0.0 | +0.4 s (+0.0 s to +1.0 s) | +0.4 s | +0.4 s |
+| extract | 0.5 | 0.4 | +0.1 s (-0.1 s to +0.4 s) | +0.4 s | -0.2 s |
+| web_run | 0.1 | 0.0 | +0.1 s (+0.0 s to +0.2 s) | +0.1 s | +0.1 s |
+| paging | 0.1 | 0.0 | +0.1 s (+0.1 s to +0.1 s) | +0.1 s | +0.1 s |
+
+### router vs direct, 300 s: response time
+
+Total +23.0 s per answer, over 20 pairs.
+
+| Seconds per answer | router | direct | Change (95% interval) | agent-a/model-small | agent-b/model-large |
+| --- | --- | --- | --- | --- | --- |
+| polling | 15.8 | 0.0 | +15.8 s (+0.0 s to +37.3 s) | +15.8 s | +15.8 s |
+| the agent itself | 21.1 | 17.0 | +4.2 s (+1.8 s to +6.7 s) | +3.1 s | +5.2 s |
+| search | 3.3 | 1.3 | +1.9 s (+1.4 s to +2.5 s) | +1.8 s | +2.1 s |
+| extract | 0.7 | 0.3 | +0.4 s (+0.2 s to +0.7 s) | +0.5 s | +0.4 s |
+| research | 0.4 | 0.0 | +0.4 s (+0.0 s to +1.0 s) | +0.4 s | +0.4 s |
+| web_run | 0.2 | 0.0 | +0.2 s (+0.1 s to +0.3 s) | +0.1 s | +0.3 s |
+| paging | 0.1 | 0.0 | +0.1 s (+0.1 s to +0.1 s) | +0.1 s | +0.1 s |
+
+### router vs direct, 300 s, asked twice: response time
+
+Total +26.3 s per answer, over 12 pairs.
+
+| Seconds per answer | router | direct | Change (95% interval) |
+| --- | --- | --- | --- |
+| polling | 16.2 | 0.0 | +16.2 s (+0.0 s to +48.6 s) |
+| the agent itself | 23.0 | 16.2 | +6.8 s (+1.9 s to +11.8 s) |
+| search | 3.4 | 1.5 | +2.0 s (+1.1 s to +2.8 s) |
+| extract | 0.9 | 0.2 | +0.7 s (+0.6 s to +0.8 s) |
+| research | 0.3 | 0.0 | +0.3 s (+0.0 s to +1.0 s) |
+| web_run | 0.2 | 0.0 | +0.2 s (+0.0 s to +0.4 s) |
+| paging | 0.1 | 0.0 | +0.1 s (+0.1 s to +0.2 s) |
+
+### router vs router-acme, 60 s: response time
+
+Total +8.8 s per answer, over 20 pairs.
+
+| Seconds per answer | router | router-acme | Change (95% interval) | agent-a/model-small | agent-b/model-large |
+| --- | --- | --- | --- | --- | --- |
+| polling | 12.0 | 0.0 | +12.0 s (+0.0 s to +30.0 s) | +12.0 s | +12.0 s |
+| the agent itself | 15.2 | 18.4 | -3.2 s (-11.1 s to +3.8 s) | -3.9 s | -2.5 s |
+| search | 3.1 | 3.6 | -0.5 s (-1.4 s to +0.4 s) | -0.2 s | -0.8 s |
+| research | 0.4 | 0.0 | +0.4 s (+0.0 s to +1.0 s) | +0.4 s | +0.4 s |
+| extract | 0.5 | 0.5 | +0.1 s (-0.1 s to +0.3 s) | +0.1 s | +0.0 s |
+| paging | 0.1 | 0.1 | +0.0 s (+0.0 s to +0.1 s) | +0.0 s | +0.0 s |
+| web_run | 0.1 | 0.1 | +0.0 s (-0.1 s to +0.1 s) | -0.1 s | +0.1 s |
 
 ## 5. What goes with better or worse answers
 
@@ -531,4 +587,4 @@ Largest losses:
 
 **Arithmetic check**
 
-- 16 of 16 splits add up to what they split.
+- 20 of 20 splits add up to what they split.

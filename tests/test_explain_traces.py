@@ -126,3 +126,38 @@ def test_a_trace_with_none_of_it_gets_no_section_and_one_line_for_each_field() -
 def test_a_call_whose_parts_do_not_fit_is_refused(fields: dict[str, Any], message: str) -> None:
     with pytest.raises(ValidationError, match=message):
         ExplainCall(tool="search", **fields)
+
+
+def test_the_time_change_is_split_by_what_was_running_and_adds_up() -> None:
+    new = [timed(1, 4), timed(3, 4, method="extract"), timed(20, 1, role="page"), timed(21, 6, role="poll")]
+    old = [timed(1, 3)]
+    answers = [
+        {**one, "setup": setup, "latency_s": seconds if one["arm"] == "new" else 10.0}
+        for setup, seconds in (("a", 30.0), ("b", 40.0))
+        for one in both({"calls": new}, {"calls": old})
+    ]
+    report = explain(given(answers))
+    time = report.contrasts[0].time
+    assert time is not None
+    assert {part.kind: part.later_s for part in time.parts} == pytest.approx(
+        {"search": 2 + 2 / 2, "extract": 2 + 2 / 2, "paging": 1, "polling": 6, "the agent itself": 35 - 13}
+    )
+    assert {part.kind: part.change.mean_diff for part in time.parts} == pytest.approx(
+        {"search": 0, "extract": 3, "paging": 1, "polling": 6, "the agent itself": 22 - 7}
+    )
+    assert time.change_s == pytest.approx(25)
+    assert next(part for part in time.parts if part.kind == "the agent itself").by_setup == pytest.approx(
+        {"a": 10, "b": 20}
+    )
+    assert all(check.passed for check in report.checks)
+    assert "Total +25.0 s per answer, over 12 pairs." in render(report)
+
+
+def test_a_pair_with_an_untimed_call_is_left_out_of_the_time_split() -> None:
+    answers = both({"calls": [timed(0, 4)]}, {"calls": []})
+    answers[0]["calls"] = [timed(0, 4), call(latency_s=None)]
+    report = explain(given(answers))
+    time = report.contrasts[0].time
+    assert time is not None
+    assert (time.pairs, time.left_out) == (5, 1)
+    assert explain(given(both({}))).contrasts[0].time is None
