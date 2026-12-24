@@ -284,6 +284,9 @@ uv run --extra train webench router compare-depth --candidate <plan-depth folder
 - **The answers** are the dataset's `[depth_check].pairs` files, pinned by its manifest. A row holds `prompt_id`, `query`,
   and for `search` and `research` the `quality` (0-1, the board's), `fully_correct`, `cost_usd` and `latency_s`, the fields
   `router e2e` scores. Keep one vendor, one judge version and questions neither model trained on.
+- **What it is for:** a retrained model meant to route like the released one. Don't judge a deliberate change by it, such
+  as sending fewer questions to research: it compares one search answer with one research answer, while an assistant can
+  search again, so it can overstate what research is worth there. Test such a change with real assistants.
 - **Its limits:** it holds for the vendor and the day the answers were saved, and a set reused for many models slowly
   stops being a fair test. Replace the answers now and then.
 - **Label accuracy** (on `[depth_check].set`) is reported and decides nothing: the tool a question was written for isn't
