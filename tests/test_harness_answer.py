@@ -549,8 +549,22 @@ def test_cached_input_tokens_are_priced_at_the_models_cached_input_share() -> No
     assert line.turns[0].cost_usd == pytest.approx((500 * 2.0 + 1500 * 2.0 * 0.5 + 300 * 10.0) / 1e6)
 
 
-def test_every_priced_model_bills_cached_input_at_a_tenth_of_its_input_price() -> None:
+def test_every_priced_model_bills_cached_input_at_its_vendors_share_of_the_input_price() -> None:
     models = load_harness_settings(ROOT / "harness_configs.toml").models
 
     assert models
-    assert {name: prices.cached_input_share for name, prices in models.items()} == dict.fromkeys(models, 0.1)
+    assert {name: prices.cached_input_share for name, prices in models.items()} == {
+        "claude-sonnet-5-5": 0.1,
+        "claude-opus-5-5": 0.1,
+        "gpt-6.2-sol": 0.1,
+        "gpt-6.2-astra": 0.05,
+    }
+
+
+def test_an_astra_answer_is_priced_at_openais_public_prices() -> None:
+    models = load_harness_settings(ROOT / "harness_configs.toml").models
+    codex = process_result(codex_lines("Paris.", 2000, 1500, 300))
+
+    line = answer_line("q1", "codex", "webrouter", codex, [], models["gpt-6.2-astra"])
+
+    assert line.turns[0].cost_usd == pytest.approx((500 * 8.0 + 1500 * 0.4 + 300 * 40.0) / 1e6)

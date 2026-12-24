@@ -327,7 +327,7 @@ def config_for(model: str, arm: HarnessArm = NIMBLE) -> Any:
 def test_harness_config_takes_model_prices_and_budget_from_the_harness_settings() -> None:
     expected = {
         "claude-sonnet-5-5": (2.0, 10.0, 1.0),  # agent_configs.toml says a $0.36 budget: the harness file wins
-        "gpt-6.2-astra": (10.0, 50.0, 1.0),
+        "gpt-6.2-astra": (8.0, 40.0, 1.0),
         "claude-opus-5-5": (4.0, 20.0, 1.0),  # in no [[model]] of agent_configs.toml
         "gpt-6.2-sol": (2.0, 10.0, 1.0),
     }

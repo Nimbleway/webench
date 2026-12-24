@@ -65,6 +65,11 @@ def test_the_repos_settings_are_the_three_models_of_the_published_comparison() -
         ("gpt-6.2-astra", 0.188),
         ("gpt-6.1-sol", 0.083),
     ]
+    assert {m.name: (m.price_in_per_m, m.price_out_per_m) for m in settings.models} == {
+        "claude-sonnet-5-5": (2.0, 10.0),
+        "gpt-6.2-astra": (8.0, 40.0),
+        "gpt-6.1-sol": (2.0, 10.0),
+    }
     assert settings.router == "data-driven" and (settings.max_calls, settings.max_turns) == (10, 14)
     assert all("==" in requirement for requirement in settings.requirements)  # every SDK pinned
 
