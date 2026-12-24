@@ -4,7 +4,7 @@
 values only: the page's code and text stay as they are.
 
 ```sh
-uv run webench site export --board search=runs/v3/example-search/board.json --board research=runs/v3/example-research/board.json --base site/webbench.json --out site/webbench.json --webrouter-version 0.19.0 --tool-router-version 0.1.1 --data-driven-router-version 0.3.0 --run-date 2026-12-14
+uv run webench site export --board search=runs/v3/example-search/board.json --board research=runs/v3/example-research/board.json --base site/webbench.json --out site/webbench.json --run-date 2026-12-14
 ```
 
 A `--board` may also be a judged run folder. The command then boards it itself, over only the prompt ids in `--ids`
@@ -12,7 +12,7 @@ A `--board` may also be a judged run folder. The command then boards it itself, 
 `site` entry, so they are tiered among themselves and the tool's `n` is the site's. It makes no vendor or judge call.
 
 ```bash
-uv run webench site export --board search=runs/v3/example-search --board research=runs/v3/example-research --ids site/ids.csv --base site/webbench.json --out site/webbench.json --webrouter-version 0.19.0 --tool-router-version 0.1.1 --data-driven-router-version 0.3.0 --run-date 2026-12-14
+uv run webench site export --board search=runs/v3/example-search --board research=runs/v3/example-research --ids site/ids.csv --base site/webbench.json --out site/webbench.json --run-date 2026-12-14
 ```
 
 ## What it writes
@@ -23,7 +23,7 @@ uv run webench site export --board search=runs/v3/example-search --board researc
 | every other tool | copied from `--base` as it is |
 | `dataset`, `judge`, `effort`, `metrics` and every other top-level field | copied from `--base` |
 | `frozen_at` | `--run-date`, at 00:00 UTC |
-| `release` | the three router versions, the run date and the boards' scorer version |
+| `release` | the run date and the boards' scorer version; no router version |
 
 A row's fields, from the board's `VendorConfigResult`:
 

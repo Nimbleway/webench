@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from tests.fixtures import SCORER, config, manifest, prompt, response, verdict
-from webench.api import ReleaseStamp, SiteExportRequest, export_site
+from webench.api import SiteExportRequest, export_site
 from webench.config import load_vendor_configs
 from webench.errors import SiteExportRefused
 from webench.metrics import VendorConfigResult
@@ -21,17 +21,8 @@ from webench.store import RunFolder, manifest_entries
 
 DATA = Path(__file__).parent / "data" / "site_export"
 REPO_CONFIGS = Path(__file__).resolve().parents[1] / "vendor_configs.toml"
-STAMP = ReleaseStamp(webrouter="0.19.0", tool_router="0.1.1", data_driven_router="0.3.0", run_date=date(2026, 12, 14))
-VERSION_FLAGS = [
-    "--webrouter-version",
-    "0.19.0",
-    "--tool-router-version",
-    "0.1.1",
-    "--data-driven-router-version",
-    "0.3.0",
-    "--run-date",
-    "2026-12-14",
-]
+RUN_DATE = date(2026, 12, 14)
+RUN_DATE_FLAG = ["--run-date", "2026-12-14"]
 
 
 def _root(tmp_path: Path) -> Path:
@@ -58,7 +49,7 @@ def _export(tmp_path: Path, *, boards: dict[str, Path] | None = None, base: Path
             boards=boards or {"search": DATA / "search_board.json", "research": DATA / "research_board.json"},
             base=base,
             out=out,
-            stamp=STAMP,
+            run_date=RUN_DATE,
             vendor_configs=DATA / "vendor_configs.toml",
         )
     )
@@ -89,7 +80,7 @@ def test_the_command_writes_the_expected_file(tmp_path: Path) -> None:
         str(DATA / "base.json"),
         "--out",
         "webbench.json",
-        *VERSION_FLAGS,
+        *RUN_DATE_FLAG,
     )
     assert done.returncode == 0, done.stderr
     assert (root / "webbench.json").read_bytes() == (DATA / "expected.json").read_bytes()
@@ -102,9 +93,9 @@ def test_the_command_writes_the_expected_file(tmp_path: Path) -> None:
 def test_a_second_run_writes_the_same_bytes_and_says_unchanged(tmp_path: Path) -> None:
     root = _root(tmp_path)
     args = ["--board", f"search={DATA / 'search_board.json'}", "--base", str(DATA / "base.json")]
-    first = _cli(root, *args, "--out", "webbench.json", *VERSION_FLAGS)
+    first = _cli(root, *args, "--out", "webbench.json", *RUN_DATE_FLAG)
     written = (root / "webbench.json").read_bytes()
-    second = _cli(root, *args, "--out", "webbench.json", *VERSION_FLAGS)
+    second = _cli(root, *args, "--out", "webbench.json", *RUN_DATE_FLAG)
     assert (first.returncode, second.returncode) == (0, 0)
     assert "wrote" in first.stdout.splitlines()[-1]
     assert "unchanged" in second.stdout.splitlines()[-1]
@@ -118,16 +109,24 @@ def test_exporting_over_its_own_output_changes_nothing(tmp_path: Path) -> None:
     assert once.read_bytes() == first
 
 
-def test_the_stamp_carries_the_router_versions_and_the_run_date(tmp_path: Path) -> None:
-    site = json.loads(_export(tmp_path).read_text())
-    assert site["release"] == {
-        "webrouter": "0.19.0",
-        "tool_router": "0.1.1",
-        "data_driven_router": "0.3.0",
-        "run_date": "2026-12-14",
-        "scorer_version": "0.9.0",
-    }
+def test_the_run_date_is_stamped_and_no_router_version_is_even_one_the_base_had(tmp_path: Path) -> None:
+    base = json.loads((DATA / "base.json").read_text())
+    base["release"] = {"webrouter": "0.19.0", "tool_router": "0.1.1", "data_driven_router": "0.3.0"}
+    (tmp_path / "base.json").write_text(json.dumps(base))
+    site = json.loads(_export(tmp_path, base=tmp_path / "base.json").read_text())
+    assert site["release"] == {"run_date": "2026-12-14", "scorer_version": "0.9.0"}
     assert site["frozen_at"] == "2026-12-14T00:00:00+00:00"
+
+
+def test_an_export_without_a_run_date_exits_2_and_writes_nothing(tmp_path: Path) -> None:
+    root = _root(tmp_path)
+    board = f"search={DATA / 'search_board.json'}"
+    done = _cli(root, "--board", board, "--base", str(DATA / "base.json"), "--out", "webbench.json")
+    assert done.returncode == 2
+    said = done.stderr.replace("-", "_")
+    assert "run_date" in said
+    assert "version" not in said
+    assert not (root / "webbench.json").exists()
 
 
 def test_no_prompt_id_or_row_level_field_reaches_the_file(tmp_path: Path) -> None:
@@ -254,7 +253,7 @@ def test_extreme_boards_still_meet_the_sites_contract(tmp_path: Path, update: di
                 boards={"search": _written_board(tmp_path, "board.json", extreme)},
                 base=tmp_path / "base.json",
                 out=out,
-                stamp=STAMP,
+                run_date=RUN_DATE,
                 vendor_configs=DATA / "vendor_configs.toml",
             )
         )
@@ -285,7 +284,7 @@ def test_every_site_entry_in_the_repo_has_a_unique_name_and_label_per_tool() -> 
 )
 def test_bad_board_flags_exit_2_and_write_nothing(tmp_path: Path, args: list[str], said: str) -> None:
     root = _root(tmp_path)
-    done = _cli(root, *args, "--base", str(DATA / "base.json"), "--out", "webbench.json", *VERSION_FLAGS)
+    done = _cli(root, *args, "--base", str(DATA / "base.json"), "--out", "webbench.json", *RUN_DATE_FLAG)
     assert done.returncode == 2
     assert said in done.stderr
     assert not (root / "webbench.json").exists()
@@ -401,7 +400,7 @@ def test_a_run_folder_is_boarded_over_the_sites_ids_and_configs(tmp_path: Path) 
             boards={"search": _judged_run(tmp_path)},
             base=tmp_path / "base.json",
             out=out,
-            stamp=STAMP,
+            run_date=RUN_DATE,
             vendor_configs=DATA / "vendor_configs.toml",
             ids=ids,
         )

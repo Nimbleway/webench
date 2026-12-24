@@ -681,7 +681,7 @@ uv run webench validate replay --calls <...> --candidate <folder> --min-tool-agr
 ## Site export
 
 `webench site export` turns a run's judged boards into a site's `webbench.json`, values only: each `--board` replaces
-its tool's rows, everything else is copied from `--base`, and the router versions and run date are flags. A row is
+its tool's rows, everything else is copied from `--base`, and the run date is a flag. A row is
 shown only for a vendor config with a `site` entry in `vendor_configs.toml` (not hashed). No prompt id, question or
 answer reaches the file. Fields, rows left off and refusals: `docs/site-export.md`.
 
