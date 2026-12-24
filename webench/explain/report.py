@@ -2,36 +2,22 @@
 account of its cost change, how its quality gap lines up with what the later arm did, and matched examples."""
 
 import math
-import statistics
 from collections.abc import Sequence
 from typing import Literal
 
 from webench.errors import NothingToCompare
 from webench.explain.accounting import CostAccount, cost_account
 from webench.explain.associations import GapPart, UsedOrNot, adds_up, route, scored, split_gap, used_or_not
+from webench.explain.comparisons import Comparison, comparisons
 from webench.explain.gaps import Gap, gaps, not_recorded
-from webench.explain.models import Contrast, ExplainAnswer, ExplainInput, ExplainManifest, Methodology
-from webench.explain.pairs import RESOURCES, Measure, Pair, conditions, difference, labels, metric_measures, paired
+from webench.explain.models import Contrast, ExplainAnswer, ExplainInput, ExplainManifest
+from webench.explain.pairs import RESOURCES, Measure, Pair, conditions, metric_measures, paired
+from webench.explain.robustness import Finished, WithoutSetup, finished, without_each_setup
 from webench.explain.shifts import ShiftReport, shift_report
 from webench.explain.usage import ArmSummary, Choice, choice, summaries
 from webench.models import Record
-from webench.stats import PairedDiff
 
 EXAMPLES = 5  # matched examples each way
-Verdict = Literal["better", "worse", "no clear difference", "too few questions"]
-
-
-class Comparison(Record):
-    """The later arm against the reference on one measure, over the pairs that both have it."""
-
-    measure: str
-    label: str
-    higher_is_better: bool
-    later: float  # mean
-    reference: float
-    questions: int
-    change: PairedDiff
-    verdict: Verdict
 
 
 class ExampleSide(Record):
@@ -61,6 +47,8 @@ class ContrastReport(Record):
     held_equal: list[str]  # limits recorded and the same within every pair
     unequal: list[str]  # limits that differ within a pair, so the contrast doesn't isolate what it varies
     comparisons: list[Comparison]
+    without_setup: list[WithoutSetup]  # empty with fewer than two setups
+    finished: Finished
     cost: CostAccount | None
     by_route: list[GapPart]
     by_question_type: list[GapPart]
@@ -86,47 +74,6 @@ class ExplainReport(Record):
     gaps: list[Gap]
     not_recorded: list[str]  # what no call of the input says
     checks: list[SelfCheck]
-
-
-def _questions(pairs: Sequence[Pair]) -> int:
-    return len({pair.question_id for pair in pairs})
-
-
-def verdict(change: PairedDiff, questions: int, *, higher_is_better: bool, method: Methodology) -> Verdict:
-    """What the interval says: a difference it doesn't separate from 0 isn't called one."""
-    if questions < method.min_pairs:
-        return "too few questions"
-    low, high = change.ci95 if higher_is_better else (-change.ci95[1], -change.ci95[0])
-    if low > 0:
-        return "better"
-    return "worse" if high < 0 else "no clear difference"
-
-
-def _comparisons(pairs: Sequence[Pair], manifest: ExplainManifest) -> list[Comparison]:
-    measures = {**metric_measures(manifest), **RESOURCES}
-    listed: list[Comparison] = []
-    for name, measured in labels(manifest).items():
-        measure = measures[name]
-        both = scored(pairs, measure)
-        change = difference(both, measure, manifest.methodology)
-        if change is None:
-            continue
-        questions = _questions(both)
-        listed.append(
-            Comparison(
-                measure=name,
-                label=measured.label,
-                higher_is_better=measured.higher_is_better,
-                later=statistics.fmean(measure(pair.later) or 0.0 for pair in both),
-                reference=statistics.fmean(measure(pair.reference) or 0.0 for pair in both),
-                questions=questions,
-                change=change,
-                verdict=verdict(
-                    change, questions, higher_is_better=measured.higher_is_better, method=manifest.methodology
-                ),
-            )
-        )
-    return listed
 
 
 def _side(answer: ExplainAnswer, quality: Measure) -> ExampleSide:
@@ -183,6 +130,7 @@ def _contrast(contrast: Contrast, condition: str, given: ExplainInput) -> Contra
     quality = metric_measures(manifest)[manifest.metrics[0].name]
     judged = scored(pairs, quality)
     examples = _examples(judged, quality)
+    measured = comparisons(pairs, manifest)
     return ContrastReport(
         contrast=contrast,
         condition=condition,
@@ -190,7 +138,9 @@ def _contrast(contrast: Contrast, condition: str, given: ExplainInput) -> Contra
         unpaired=asked - 2 * len(pairs),
         held_equal=_limits(pairs, equal=True),
         unequal=_limits(pairs, equal=False),
-        comparisons=_comparisons(pairs, manifest),
+        comparisons=measured,
+        without_setup=without_each_setup(pairs, measured, manifest),
+        finished=finished(pairs, manifest),
         cost=cost_account(pairs),
         by_route=split_gap(judged, quality, method, lambda pair: route(pair.later)),
         by_question_type=split_gap(judged, quality, method, lambda pair: pair.later.question_type or "not recorded"),

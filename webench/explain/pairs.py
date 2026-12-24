@@ -72,6 +72,10 @@ def paired(answers: Iterable[ExplainAnswer], later: str, reference: str, conditi
     ]
 
 
+def question_count(pairs: Iterable[Pair]) -> int:
+    return len({pair.question_id for pair in pairs})
+
+
 def difference(pairs: Sequence[Pair], measure: Measure, method: Methodology) -> PairedDiff | None:
     """The mean of later - reference over the pairs that both have the measure; None when no pair has."""
     by_question: dict[str, list[float]] = {}

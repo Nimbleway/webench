@@ -5,8 +5,10 @@ from collections.abc import Sequence
 
 from webench.explain.accounting import CostAccount, VolumeAndPrice
 from webench.explain.associations import GapPart
+from webench.explain.comparisons import Comparison
 from webench.explain.record_text import record_text
-from webench.explain.report import Comparison, ContrastReport, Example, ExampleSide, ExplainReport
+from webench.explain.report import ContrastReport, Example, ExampleSide, ExplainReport
+from webench.explain.robustness_text import finished_text, without_setup_text
 from webench.explain.shifts import ShiftReport
 from webench.explain.text import Units, bullets, heading, name, number, share, table, usd
 from webench.explain.usage import ArmSummary
@@ -267,6 +269,7 @@ def render(report: ExplainReport) -> str:
         f"## In short\n\n{bullets(_in_short(contrast) for contrast in contrasts)}",
         f"## 1. Results\n\n{_arms(report, units)}",
         *(_result(contrast, units) for contrast in contrasts),
+        *(text for text in (without_setup_text(contrasts, units), finished_text(contrasts, units)) if text is not None),
     ]
     if report.shifts:
         sections += ["## 2. What a changed condition did", *(_shift(shift, units) for shift in report.shifts)]

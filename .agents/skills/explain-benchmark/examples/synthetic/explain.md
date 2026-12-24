@@ -60,6 +60,27 @@ Controlled: only which providers the router may use differs, so the differences 
 
 20 pairs.
 
+### Without each setup
+
+Each difference again with one setup left out. 0 of 18 verdicts change; those are marked. A verdict that changes rests on that setup, or on the number of answers it adds.
+
+| Contrast | Left out | Quality (0-100) | Total cost | Response time |
+| --- | --- | --- | --- | --- |
+| router vs direct, 60 s | agent-a/model-small | +4.6 (-5.0 to +19.4) | +$0.0459 (+$0.0232 to +$0.0704) | +6.3 s (+0.4 s to +13.8 s) |
+| router vs direct, 60 s | agent-b/model-large | -4.6 (-10.7 to +0.9) | +$0.0289 (+$0.0152 to +$0.0454) | +14.9 s (+7.3 s to +23.6 s) |
+| router vs direct, 300 s | agent-a/model-small | +1.8 (-0.8 to +4.8) | +$0.0627 (+$0.0407 to +$0.0861) | +24.3 s (+7.5 s to +46.9 s) |
+| router vs direct, 300 s | agent-b/model-large | -0.4 (-2.4 to +1.6) | +$0.0233 (+$0.0095 to +$0.0384) | +21.8 s (+4.7 s to +44.0 s) |
+| router vs router-acme, 60 s | agent-a/model-small | -2.5 (-6.9 to +1.7) | +$0.0150 (-$0.0053 to +$0.0380) | +9.2 s (+1.7 s to +17.9 s) |
+| router vs router-acme, 60 s | agent-b/model-large | -6.2 (-13.7 to +0.7) | +$0.0044 (-$0.0084 to +$0.0198) | +8.4 s (+0.8 s to +16.8 s) |
+
+### Answers finished
+
+| Contrast | Later arm finished | Reference finished | Change (95% interval) |  | Score where both finished, later / reference | Pairs scored there |
+| --- | --- | --- | --- | --- | --- | --- |
+| router vs direct, 60 s | 100.0% | 95.0% | +5.0% (+0.0% to +15.0%) | no clear difference | 85.5 / 88.9 | 19 of 20 |
+
+The score where both finished is descriptive only: those pairs are selected, because an arm drops out on the questions it couldn't finish. The results above count every answer as the manifest says.
+
 ## 2. What a changed condition did
 
 ### Longer deadline

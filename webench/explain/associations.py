@@ -7,7 +7,7 @@ import statistics
 from collections.abc import Callable, Sequence
 
 from webench.explain.models import ExplainAnswer, Methodology
-from webench.explain.pairs import RESOURCES, Measure, Pair, difference
+from webench.explain.pairs import RESOURCES, Measure, Pair, difference, question_count
 from webench.explain.usage import Choice, choice
 from webench.models import Record
 from webench.stats import PairedDiff
@@ -54,10 +54,6 @@ def _reference_score(pairs: Sequence[Pair], quality: Measure) -> float:
     return statistics.fmean(quality(pair.reference) or 0.0 for pair in pairs)
 
 
-def _questions(pairs: Sequence[Pair]) -> int:
-    return len({pair.question_id for pair in pairs})
-
-
 def split_gap(
     pairs: Sequence[Pair], quality: Measure, method: Methodology, group_of: Callable[[Pair], str]
 ) -> list[GapPart]:
@@ -76,7 +72,7 @@ def split_gap(
             GapPart(
                 group=name,
                 pairs=len(members),
-                questions=_questions(members),
+                questions=question_count(members),
                 reference_score=_reference_score(members, quality),
                 quality=gap,
                 contribution=gap.mean_diff * gap.n / len(pairs),
@@ -96,7 +92,7 @@ def used_or_not(pairs: Sequence[Pair], quality: Measure, method: Methodology) ->
         used = [pair for pair in pairs if any(choice(c) == kind and c.status == "ok" for c in pair.later.calls)]
         chosen = {id(pair) for pair in used}
         rest = [pair for pair in pairs if id(pair) not in chosen]
-        if min(_questions(used), _questions(rest)) < method.min_pairs:
+        if min(question_count(used), question_count(rest)) < method.min_pairs:
             continue
         with_it, without = difference(used, quality, method), difference(rest, quality, method)
         if with_it is not None and without is not None:
@@ -105,8 +101,8 @@ def used_or_not(pairs: Sequence[Pair], quality: Measure, method: Methodology) ->
                     choice=kind,
                     used=with_it,
                     not_used=without,
-                    used_questions=_questions(used),
-                    not_used_questions=_questions(rest),
+                    used_questions=question_count(used),
+                    not_used_questions=question_count(rest),
                     reference_score_used=_reference_score(used, quality),
                     reference_score_not_used=_reference_score(rest, quality),
                 )
