@@ -4,8 +4,8 @@
 #
 # A model's budget is per question, and both its tokens (at the prices below, USD per 1M tokens) and the web tool's
 # fees count against it. The budgets are those of the 0.2.0 confirmation run: each model's mean cost of answering
-# with its own built-in web search. Changing a budget or a price changes the agent config's hash, so its answers
-# are kept apart from earlier ones.
+# with its own built-in web search (gpt-6.2-astra's was counted at a provisional $10/$50). Changing a budget or a
+# price changes the agent config's hash, so its answers are kept apart from earlier ones.
 #
 # A model may list its arms (`arms = ["alone", "native", "webrouter"]`; default `["webrouter"]`): validate runs the
 # webrouter arm only. `native` needs a model with a built-in web search (Claude, GPT).
@@ -25,8 +25,8 @@ price_out_per_m = 10.0
 [[model]]
 name = "gpt-6.2-astra"
 budget_usd = 0.188
-price_in_per_m = 10.0
-price_out_per_m = 50.0
+price_in_per_m = 8.0
+price_out_per_m = 40.0
 
 [[model]]
 name = "gpt-6.1-sol"
