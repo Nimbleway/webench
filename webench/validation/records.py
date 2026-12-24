@@ -29,6 +29,7 @@ def _steps(attempt: Attempt | AnswerLine, config: AgentConfig, redact: Callable[
             tokens_in=turn.tokens_in,
             tokens_out=turn.tokens_out,
             web_searches=turn.searches if config.arm == "native" else None,
+            turns=turn.turns,
         )
         for turn in attempt.turns
     ]
@@ -46,6 +47,8 @@ def _steps(attempt: Attempt | AnswerLine, config: AgentConfig, redact: Callable[
             error=redact(call.error) if call.error else None,
             wait_s=call.wait_s,
             flagged=call.flagged or None,
+            effort=call.effort,
+            tries=call.tries,
         )
         for call in attempt.calls
     ]

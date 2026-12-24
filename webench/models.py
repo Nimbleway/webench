@@ -30,7 +30,18 @@ ResponseStatus = Literal["ok", "vendor_error", "our_error", "pending"]
 StepKind = Literal["vendor", "answer_writer", "model_turn", "web_call"]
 """A vendor config's response has a ``vendor`` step, then (for search) an ``answer_writer`` one. An agent's answer has
 its ``model_turn``s and the ``web_call``s the model made between them."""
-WEB_CALL_FIELDS = ("request", "method", "served_by", "router", "reason", "error", "wait_s", "flagged")
+WEB_CALL_FIELDS = (
+    "request",
+    "method",
+    "served_by",
+    "router",
+    "reason",
+    "error",
+    "wait_s",
+    "flagged",
+    "effort",
+    "tries",
+)
 """The ``Step`` fields that only a ``web_call`` step fills."""
 Side = Literal["base", "candidate", "alone"]
 """Which side of a comparison an agent config is on: the released router, the one proposed to replace it, or no web
@@ -145,6 +156,12 @@ class Step(Record):
     # web_call: True when its price is a stand-in the harness proxy flagged. Left out of a record while None, so
     # records without it read and hash as before.
     flagged: bool | None = Field(default=None, exclude_if=lambda flagged: flagged is None)
+    # web_call: the provider's effort level or mode, as the harness proxy's log has it; and how many providers
+    # WebRouter tried, the one that answered included. Left out of a record while None, like ``flagged``.
+    effort: str | None = Field(default=None, exclude_if=lambda effort: effort is None)
+    tries: int | None = Field(default=None, ge=1, exclude_if=lambda tries: tries is None)
+    # model_turn: how many turns a coding-agent CLI made in this one step, when it says. Left out while None.
+    turns: int | None = Field(default=None, ge=0, exclude_if=lambda turns: turns is None)
     web_searches: int | None = Field(default=None, ge=0)  # model_turn, native arm: the vendor's built-in searches
 
     @model_validator(mode="after")

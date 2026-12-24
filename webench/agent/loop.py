@@ -85,6 +85,7 @@ class Turn:
     cost_usd: float | None  # tokens, and on the native arm the vendor's search fees; None when not known
     searches: int | None = None  # absent from historical worker lines
     cost_source: Literal["reported", "estimated"] | None = "estimated"  # "reported": the agent CLI's own figure
+    turns: int | None = None  # a coding-agent CLI's whole run is one Turn: how many turns it says it made
 
 
 @dataclass
@@ -104,6 +105,8 @@ class Call:
     error: str | None = None
     wait_s: float = 0.0
     flagged: bool = False  # its fee is a stand-in price, not the provider's list price (the harness proxy's flag)
+    effort: str | None = None  # the provider's effort level or mode, when the harness proxy's log has it
+    tries: int | None = None  # providers WebRouter tried for the call, the one that answered included
 
 
 @dataclass

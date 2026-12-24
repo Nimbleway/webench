@@ -87,7 +87,9 @@ def test_answer_line_gives_a_claude_code_answer_with_its_reported_cost() -> None
     assert line.text == "Paris is the capital of France [1]."
     assert line.error is None
     assert line.attempts == 1
-    assert line.turns == [Turn(latency_s=12.5, tokens_in=5420, tokens_out=900, cost_usd=0.1234, cost_source="reported")]
+    assert line.turns == [
+        Turn(latency_s=12.5, tokens_in=5420, tokens_out=900, cost_usd=0.1234, cost_source="reported", turns=4)
+    ]
     assert line.calls == []
     assert line.latency_s == 12.5
     assert line.latency_net_s == 12.5
@@ -105,7 +107,7 @@ def test_answer_line_gives_a_claude_code_answer_with_its_reported_cost() -> None
     assert other_line.ok is True
     assert other_line.text == "Berlin."
     assert other_line.turns == [
-        Turn(latency_s=40.25, tokens_in=100, tokens_out=7, cost_usd=0.5, cost_source="reported")
+        Turn(latency_s=40.25, tokens_in=100, tokens_out=7, cost_usd=0.5, cost_source="reported", turns=4)
     ]
     assert other_line.latency_s == 40.25
     assert other_line.latency_net_s == 40.25
@@ -160,6 +162,8 @@ def test_answer_line_turns_proxy_records_into_web_calls() -> None:
             how="cost_usd",
             provider="exa",
             method="search",
+            mode="fast",
+            attempts=[{"provider": "parallel"}, {"provider": "exa"}],
             seconds=3.25,
         ),
         NIMBLE_RECORD.model_copy(update={"provider": "nimble"}),
@@ -188,6 +192,8 @@ def test_answer_line_turns_proxy_records_into_web_calls() -> None:
             served_by="exa",
             fee_usd=0.012,
             fee_source="reported",
+            effort="fast",
+            tries=2,
         ),
         Call(
             request='{"tool": "nimble_search", "arguments": {"query": "capital of France"}}',
@@ -247,7 +253,7 @@ def test_answer_line_fails_a_run_stopped_at_its_time_limit() -> None:
     assert line.error.startswith("timeout")
     assert "120" in line.error
     assert line.turns == [
-        Turn(latency_s=120.0, tokens_in=5420, tokens_out=900, cost_usd=0.1234, cost_source="reported")
+        Turn(latency_s=120.0, tokens_in=5420, tokens_out=900, cost_usd=0.1234, cost_source="reported", turns=4)
     ]
     assert line.calls == [NIMBLE_CALL]
     assert line.latency_s == 120.0
@@ -319,7 +325,9 @@ def test_answer_line_fails_a_run_that_reached_past_its_server() -> None:
     assert line.error.startswith("isolation")
     for described in ("used the CLI's own WebSearch", "called WebSearch on no MCP server", "was offered WebSearch"):
         assert described in line.error
-    assert line.turns == [Turn(latency_s=12.5, tokens_in=5420, tokens_out=900, cost_usd=0.1234, cost_source="reported")]
+    assert line.turns == [
+        Turn(latency_s=12.5, tokens_in=5420, tokens_out=900, cost_usd=0.1234, cost_source="reported", turns=4)
+    ]
     assert line.calls == [NIMBLE_CALL]
 
     codex = codex_lines("Paris.", 100, 0, 10, mcp_item("c1", "webrouter", "web_run"), mcp_item("c2", "exa", "search"))
@@ -347,7 +355,9 @@ def test_answer_line_fails_a_cli_error_or_empty_answer() -> None:
     line = answer_line("p-10", "claude-code", "nimble", process_result(errored), [NIMBLE_RECORD], None)
     assert line.ok is False
     assert line.error == "error_max_turns"
-    assert line.turns == [Turn(latency_s=12.5, tokens_in=5420, tokens_out=900, cost_usd=0.1234, cost_source="reported")]
+    assert line.turns == [
+        Turn(latency_s=12.5, tokens_in=5420, tokens_out=900, cost_usd=0.1234, cost_source="reported", turns=4)
+    ]
     assert line.calls == [NIMBLE_CALL]
 
     failed = noisy_lines(
@@ -363,7 +373,7 @@ def test_answer_line_fails_a_cli_error_or_empty_answer() -> None:
     assert blank_line.ok is False
     assert blank_line.error == "the answer is empty"
     assert blank_line.turns == [
-        Turn(latency_s=12.5, tokens_in=5420, tokens_out=900, cost_usd=0.1234, cost_source="reported")
+        Turn(latency_s=12.5, tokens_in=5420, tokens_out=900, cost_usd=0.1234, cost_source="reported", turns=4)
     ]
 
     empty_codex = answer_line("p-13", "codex", "webrouter", process_result(codex_lines("", 10, 0, 1)), [], None)

@@ -111,6 +111,21 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   more calls, `board` writes it back (`judge_noise.json` stays throughout).
 - **One scorer version per verdict file;** `board --scorer-version` picks one when a run has several.
 
+## Explaining a result
+
+Every benchmark result that compares arms ships with its explanation: what each arm ran, exactly where its cost went,
+and which choices go with better or worse answers.
+
+```sh
+uv run webench explain --run runs/agent/<reference> --run runs/agent/<later>   # explain.md, explain.json in <later>
+uv run webench explain --input <folder> --verify <folder>/reference.jsonl      # any benchmark, in the input format
+```
+
+It reads saved runs, calls nothing and spends nothing. `webench check --rules` writes the same report for each pair it
+compares. The `explain-benchmark` skill says how to read and write it up, `docs/explain.md` documents the input and
+the report, and `--verify` checks its totals against the benchmark's own report. Higher quality, lower total cost and
+faster answers are each a win; a tool that goes with better answers is an observation, not a cause.
+
 ## Checking the judge
 
 `webench judge-check <check>` answers "can the judge be trusted?" with numbers. Each check writes
@@ -619,8 +634,9 @@ uv run webench check --rules harness-health --run runs/agent/<nimble> --run runs
 - **Rules:** `webench check --rules <name> --run <first> --run <later> ...` runs a rule set from `harness_rules.toml`
   (per-run health gates; paired rules between the first run and each later one, by question id) and prints a paired
   report: quality, cost and p50 latency per run, each later run against the first with a bootstrap 95% interval,
-  and cost per call by method. It refuses runs of different suites, harnesses, models or scorers, and a run paired
-  with itself (`MismatchedRuns`), refuses the flags only a plain `check` reads (`--stage`, the `--min-*` gates, ...)
+  and cost per call by method. It also writes `explain-vs-<first>.md` and `.json` to each later run's folder: why the
+  two differ (see "Explaining a result"). It refuses runs of different suites, harnesses, models or scorers, and a
+  run paired with itself (`MismatchedRuns`), refuses the flags only a plain `check` reads (`--stage`, the `--min-*` gates, ...)
   and exits 1 when a rule fails. Write a rule set before looking at its runs. Rule kinds: per run `answered_share`, `judged_share`, `no_isolation_breaks`,
   `no_nimble_evidence`, `budget_kept`, `flagged_share` (below 1, any flagged call priced $0, which may be billed,
   fails it), `stopped_share`, `only_vendor`, `time_budget_told`; paired `paired_quality` (`min_pairs`, `resamples`,
@@ -690,6 +706,7 @@ answer reaches the file. Fields, rows left off and refusals: `docs/site-export.m
 | Path | What it is |
 |---|---|
 | `webench/` | `api/` (what the CLI calls), `vendors/`, `runner/`, `store/`, `scoring/`, `report/`, `cli/` |
+| `webench/explain/` | Why arms differ (`webench explain`): accounting, usage, associations, the report |
 | `tests/` | Offline tests with fake vendors and a fake judge |
 | `webench/router/`, `release.toml` | Building the router's files (`webench router build`) and what a release builds from |
 | `vendor_configs.toml` | Vendor configs (one vendor at one tier, fixed params) and the answer writer |
