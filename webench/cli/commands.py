@@ -579,12 +579,7 @@ class Commands:
                 boards={tool: resolve(self.root, Path(path)) for tool, path in boards.items()},
                 base=resolve(self.root, sub.base),
                 out=resolve(self.root, sub.out),
-                stamp=self.api.ReleaseStamp(
-                    webrouter=sub.webrouter_version,
-                    tool_router=sub.tool_router_version,
-                    data_driven_router=sub.data_driven_router_version,
-                    run_date=sub.run_date,
-                ),
+                run_date=sub.run_date,
                 vendor_configs=self.root / self.api.VENDOR_CONFIGS_FILE,
                 ids=resolve(self.root, sub.ids) if sub.ids is not None else None,
             )

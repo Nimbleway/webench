@@ -3,7 +3,7 @@
 The site file (schema_version 3) is the base. Each tool a board is given for has its rows replaced with that board's
 config-level numbers; every other tool and all the page's text are copied from the base as they are. Only aggregates
 over a config are written: no prompt id, question, answer or per-prompt value reaches the file. The same boards,
-base and stamp give the same bytes.
+base and run date give the same bytes.
 """
 
 import json
@@ -22,15 +22,6 @@ from webench.stats import Interval
 SITE_SCHEMA_VERSION = 3
 SCALAR_ARRAY = re.compile(r"\[\n\s*((?:[^\[\]{}\n]+,\n\s*)*[^\[\]{}\n]+)\n\s*\]")
 """A JSON array of scalars as ``json.dumps(indent=2)`` lays it out, one item per line."""
-
-
-class ReleaseStamp(Record):
-    """What the site's numbers come from: the routers released with them and the day the run ran."""
-
-    webrouter: str
-    tool_router: str
-    data_driven_router: str
-    run_date: date
 
 
 class LeftOff(Record):
@@ -193,9 +184,9 @@ def _checked_base(base: Any) -> dict[str, Any]:
 
 
 def site_export(
-    base: Any, boards: Mapping[Vertical, Board], configs: Mapping[str, VendorConfig], stamp: ReleaseStamp
+    base: Any, boards: Mapping[Vertical, Board], configs: Mapping[str, VendorConfig], run_date: date
 ) -> SiteExport:
-    """``base`` (the parsed site file) with the boards' tools replaced and the stamp written. SiteExportRefused for a
+    """``base`` (the parsed site file) with the boards' tools replaced and the run date written. SiteExportRefused for a
     base of another schema, a tool the base doesn't show, a board without that tool, or boards of different judges."""
     base = _checked_base(base)
     if len({board.scorer_version for board in boards.values()}) > 1:
@@ -227,14 +218,8 @@ def site_export(
     scorer = next(iter(boards.values())).scorer_version if boards else None
     out = {
         **base,
-        "frozen_at": f"{stamp.run_date.isoformat()}T00:00:00+00:00",
+        "frozen_at": f"{run_date.isoformat()}T00:00:00+00:00",
         "tools": tools,
-        "release": {
-            "webrouter": stamp.webrouter,
-            "tool_router": stamp.tool_router,
-            "data_driven_router": stamp.data_driven_router,
-            "run_date": stamp.run_date.isoformat(),
-            "scorer_version": scorer,
-        },
+        "release": {"run_date": run_date.isoformat(), "scorer_version": scorer},
     }
     return SiteExport(content=_site_json(out), left_off=tuple(left_off), kept=tuple(kept))
