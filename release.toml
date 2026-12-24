@@ -141,13 +141,14 @@ seed = 0
 resamples = 2000
 
 [method_table]
-version = "0.2.0"
+version = "0.2.1"
 # Which benchmarked vendor configs become rows of WebRouter's method_table.json (`webench router build plan-providers`),
 # in output order. Each row's quality, cost and latency come from the boards given; its mode or effort is derived from
 # the config's params in vendor_configs.toml with WebRouter's own functions, never written here.
 # The label WebRouter shows in its routing reasons.
 measured = "WebBench"
-# Tools no board measures yet: their rows are copied unchanged from the previous release's table.
+# Tools no board measures yet: their rows are copied from the previous release's table, but for the costs corrected in
+# [method_table.carried_costs].
 carried_tools = ["extract", "browse"]
 # A row needs this share of its tool's questions asked: answered, or failed by the vendor.
 min_attempted_share = 0.9
@@ -191,6 +192,15 @@ arms = [
   "perplexity.research@medium",
   "perplexity.research@high",
 ]
+
+# USD per call of carried rows whose price in the previous table is wrong or has changed. An arm can go from here once a
+# released WebRouter's table has its cost.
+[method_table.carried_costs]
+# $2 per 1,000 credits at the pay-as-you-go rate, 1 credit a page: https://www.firecrawl.dev/pricing (2026-12-24)
+"firecrawl.extract@base" = 0.002
+# $0.008 a credit, 1 credit per 5 pages: https://docs.tavily.com/documentation/api-credits (2026-12-24). The docs don't
+# say how fewer than 5 are billed: a page on its own can cost the whole credit.
+"tavily.extract@base" = 0.0016
 
 # What `webench check` gates on (exit 1 below a share) and when its effort check gives a verdict. A stage's table
 # changes only the values it sets; `--stage <name>` picks one, and flags override both. check.json records the values

@@ -1,4 +1,4 @@
-"""Build WebRouter's method table in release order, keeping the previous release's carried rows verbatim."""
+"""Build WebRouter's method table in release order, with the previous release's rows for the tools no board measures."""
 
 import json
 from collections import Counter
@@ -83,7 +83,9 @@ def method_table(
     counts = Counter(row["method"] for row in carried)
     if missing := set(release.carried_tools) - counts.keys():
         raise UnreadablePreviousTable("previous method table", f"no rows for {', '.join(sorted(missing))}")
-    rows.extend(carried)
+    if gone := release.carried_costs.keys() - {row["arm"] for row in carried}:
+        raise UnreadablePreviousTable("previous method table", f"no rows for carried_costs' {', '.join(sorted(gone))}")
+    rows.extend(row | {"cost": release.carried_costs.get(row["arm"], row["cost"])} for row in carried)
     try:
         checked_rows(rows)
     except ConfigurationError as e:

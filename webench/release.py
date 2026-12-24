@@ -221,13 +221,18 @@ class MethodTableRelease(Record):
     """Which benchmarked vendor configs become method-table rows, in output order.
 
     Each listed arm's quality, cost and latency come from the boards; its WebRouter mode or effort is derived from the
-    config's params in vendor_configs.toml. Rows of ``carried_tools`` are copied from the previous release's table.
+    config's params in vendor_configs.toml. Rows of ``carried_tools`` are copied from the previous release's table, at
+    the cost ``carried_costs`` gives an arm when the vendor's price has changed since.
     """
 
     version: str
     measured: str
     """The label WebRouter shows in its routing reasons."""
     carried_tools: tuple[ToolName, ...] = ()
+    carried_costs: dict[
+        Annotated[str, Field(pattern=ARM_PATTERN)], Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    ] = Field(default_factory=dict)
+    """USD per call, by carried arm."""
     min_attempted_share: float = Field(ge=0.9, le=1)
     """An arm needs this share of its tool's questions asked (answered, or failed by the vendor)."""
     min_judged_share: float = Field(ge=0.9, le=1)
@@ -242,9 +247,11 @@ class MethodTableRelease(Record):
         return names
 
     @model_validator(mode="after")
-    def _no_arm_of_a_carried_tool(self) -> "MethodTableRelease":
+    def _carried_and_measured_apart(self) -> "MethodTableRelease":
         if carried := [arm for arm in self.arms if arm_tool(arm) in self.carried_tools]:
             raise ValueError(f"{carried} are of a carried tool; drop them, or stop carrying the tool")
+        if measured := [arm for arm in self.carried_costs if arm_tool(arm) not in self.carried_tools]:
+            raise ValueError(f"carried_costs: {measured} are not of a carried tool; a board gives their cost")
         return self
 
 

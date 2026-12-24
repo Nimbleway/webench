@@ -236,8 +236,9 @@ the vendor's own fields, as a job-shaped prompt is sent to Nimble and Parallel (
 refused, since a row runs on the question alone. A board written before the record is refused too. Regenerate it
 with `webench board`, which needs no vendor call.
 
-The builder emits the measured tiers in release order, followed by unchanged Extract and Browse rows from the
-previous table (the installed WebRouter table by default). The candidate records the board digests in argument order,
+The builder emits the measured tiers in release order, followed by the Extract and Browse rows of the
+previous table (the installed WebRouter table by default). They are unchanged, but for the cost of an arm that
+`[method_table.carried_costs]` in `release.toml` corrects. An arm there with no carried row is refused. The candidate records the board digests in argument order,
 the vendor settings and previous table digests, scorer, newest board date, and measured and carried row counts,
 with the carried arms by name (`carried_arms`) and the WebRouter release they came from (`carried_from_version`: the
 baseline's under `release run`, the installed one's by default, none for a `--previous` file).
@@ -245,7 +246,7 @@ Builds into the same candidate folder run one at a time. A build needs no vendor
 placeholder credentials only to read its modes.
 
 `tests/data/router/release_0_2_0/` holds full-split boards with release 0.2.0's 33 measured numbers. Built with the
-installed table as the previous one, they give the shipped `method_table.json` exactly: all 47 rows, 14 carried.
+installed table as the previous one and no `carried_costs`, they give the shipped `method_table.json` exactly: all 47 rows, 14 carried.
 
 With `WEBENCH_SITE_DATA` set to the frozen site JSON, the parity test compares the 46 historical rows
 that can be reproduced for release 0.2.0. The site selected 100 questions per tool after scoring.
