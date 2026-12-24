@@ -23,7 +23,8 @@ None, if every contrast changes several things.
 
 **Examples.** <one gain and one loss, from section 6, and what their traces show>
 
-**Limits.** <missing fields, exclusions, prices as of, questions per group>
+**Limits.** <verdicts that rest on one setup, calls at $0 of unknown price, missing fields, exclusions,
+prices as of, questions per group>
 
 **Verified.** <n> of <n> totals match <the original report>. <Any that don't, and why.>
 ```

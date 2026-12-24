@@ -40,6 +40,10 @@ An adapter:
 - leaves out what a trace doesn't say. Never fill an effort level, a retry count or a cost with a guess;
 - marks status checks `poll` and further pages of a result `page`, so they aren't counted as new work;
 - puts a job's cost on the call that started it, once;
+- gives each call's `start_s`, `issued_s`, `result_tokens` and `markup_tokens` when the trace has them, for the tables of
+  waiting and of new tokens;
+- leaves out a cost it doesn't know, and marks a $0 that must stay as `zero_cost: "free"` or `"unknown"`;
+- numbers reruns with `repeat`, and only independent ones: a cached answer isn't a rerun;
 - lists every exclusion with its count and reason, and every price with its source and date.
 
 ## 2. Verify it before reading it
@@ -58,6 +62,11 @@ Follow [references/report-template.md](references/report-template.md). Rules:
 - **An association isn't a cause.** "Answers that used provider X scored higher" may only mean X got the easier
   questions. Compare the reference arm's score on the same questions first, then name the controlled run that would
   settle it: same questions, one choice changed.
+- **Check what a verdict rests on.** Name the setup when leaving it out changes the verdict. Never present the score of the
+  pairs both arms finished as the result.
+- **Keep bounds as bounds.** "Most saved" is the most that running calls side by side could save. The gain from choosing
+  per question limits choosing between these two arms, not a better answer.
+- **Repeat a price warning.** When calls were logged at $0 with an unknown price, call the cost a lower bound.
 - **"No clear difference" isn't "the same".** Claim equal quality only with a margin set before the run.
 - **Never call these numbers SHAP values.** The splits add up, but nothing here computes SHAP.
 - **State what is missing.** Say it when most calls have no effort level, instead of dropping the column.

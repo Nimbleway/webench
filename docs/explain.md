@@ -25,12 +25,20 @@ A worked example with invented data is in
 | Section | Kind | What it supports |
 |---|---|---|
 | 1. Results | measured difference on the same questions | "This arm scored higher, cost less or answered faster here." When the contrast names the one thing that varies, the difference is that thing's effect. Otherwise it belongs to the whole arm |
+| 1. Without each setup | the same differences, with one setup left out in turn | "The gain in quality rests on one setup." A verdict that changes is marked |
+| 1. Answers finished | measured share, and a descriptive score | "This arm finished more answers." The score of the pairs both arms finished only describes them: they are selected |
+| 1. Rerun noise and room to improve | estimates from repeats | "Choosing the better arm per question could add about 1 point." Not how good a better answer could be |
 | 2. What a changed condition did | measured difference of differences | "The longer deadline closed the gap." Only the condition changed |
 | 3. What each arm ran | counts | Calls, failures, retries, polling, paging and model turns, as the traces have them |
+| 3. Time on the web | measured seconds, and an upper bound | "Calls waited 3 s for each other." What running them side by side would save is a bound, not a measurement |
+| 3. New tokens | counts | Search text, page text, paging, polling and markup that web results added to the context |
 | 4. Where the cost difference comes from | exact accounting | "Search cost fell by $0.02 and model cost rose by $0.05." The parts add up to the change |
 | 5. What goes with better or worse answers | observation | "The gap is largest where it ran research." Not that research caused it: an arm picks its tools after seeing the question |
 | 6. Matched examples | illustration | What the largest gains and losses looked like |
 | 7. Record | provenance | How it counts, versions, prices, exclusions, and what the traces don't say |
+
+A table with no data for it is left out: no start times means no time table. The report's last section lists what the
+traces didn't record.
 
 Each verdict (`better`, `worse`, `no clear difference`) reads one 95% interval. None is adjusted for the number of
 measures, so a benchmark's own pre-registered test decides its claims. "No clear difference" isn't proof of no
@@ -46,6 +54,45 @@ difference.
 - **The quality gap** is split over groups that don't overlap (what the later arm ran, question type, setup). A
   group's share is its summed difference over all pairs, so the shares add up to the gap.
 - The report checks these sums and prints any that fail. `webench explain` then exits 1.
+
+### Time on the web
+
+By arm and setup, per answer, over the answers whose every call has a start and a duration. Refused calls never ran and
+take no time.
+
+- **Web work** (measured): the calls' own seconds, added up.
+- **On the clock** (measured): seconds during which at least one call ran. Below web work, calls overlapped.
+- **Waited to start** (measured): `start_s - issued_s`, added up over calls. Shown only when every call has both. It holds
+  any delay before the start, not only waiting for another call.
+- **Most saved** (upper bound for the groups found): how much sooner each group of calls issued together would have ended
+  had they all started with the first, each taking as long as it did. Real calls may slow each other down, and an answer
+  may not end sooner by as much.
+- **Issued together** means issued before the first of the group returned. Without issue times it is a guess: calls that
+  overlap, or start within 0.25 s of the last one's end. A fast agent step can join two groups, and a slow queue can split
+  one, so the figure is then an estimate and not a strict bound.
+
+### New tokens
+
+Each result's tokens count once, when they arrive, and not again each time the model rereads the context. So they don't
+add up to `tokens`, which counts every turn. A working call is search text when its method (or tool, with no method) is
+`search`, and page text when it is `extract` or `browse`. Pages and polls have their own columns by `role`, and the rest,
+failed calls included, is "other". Markup is taken out of the other columns. When a page's markup wasn't counted, no
+markup figure is shown and it stays where it is.
+
+### Repeats
+
+When questions were asked in two repeats or more, on the headline score and over the questions scored on both sides in at
+least two of them:
+
+- **An arm against itself:** the SD of one answer's score between repeats of the same question and setup, pooled.
+- **True gap variance:** the covariance, over questions and setups, of the gaps from different repeats. Each repeat's noise
+  is independent, so what they share is the true gap. This needs independent repeats: a cached answer or a copied score
+  makes noise look true. It can fall below 0 by chance.
+- **Choosing per question:** what is gained over always using one arm by taking the other where it won. The choice is made
+  on one repeat and scored on another, so luck in the first isn't counted as a gain. One repeat is a noisy guide, so a
+  perfect choice gains at least this on average, and at most the "at most" figure, which picks and scores on the same
+  repeat.
+- This limits **choosing between these two arms**. It says nothing of what a better answer than either could reach.
 
 ## The input format
 
@@ -73,6 +120,21 @@ were held to), `repeat`, `status` (`ok`, `failed`, `timeout`), `scores`, `web_co
 `model_turns`, `tokens`, `budget_usd`, `deadline_s` and `calls`. Each call has its `tool`, `method`, `provider`, `effort`,
 `role` (`work`, `poll` or `page`), `status` (`ok`, `error`, `refused`), `cost_usd`, `latency_s` and `provider_retries`.
 
+These call fields are optional. Each fills a table of its own:
+
+| Field | What it holds |
+|---|---|
+| `start_s` | when the call started running, in seconds from the answer's start. With `latency_s`, it gives the time on the clock |
+| `issued_s` | when the agent issued it, on the same clock, never after `start_s` |
+| `result_tokens` | tokens its result added to the model's context |
+| `markup_tokens` | of those, link and image markup inside the text (URLs, brackets, image tags) |
+| `zero_cost` | only with `cost_usd` 0: `free`, or `unknown` when the call was logged at $0 because its price wasn't known |
+
+**Free or unknown:** a `cost_usd` of 0 says the call was free. When the price isn't known, leave `cost_usd` out. Use
+`zero_cost: "unknown"` when the benchmark's own totals already count the call as $0 and this report must match them: the
+numbers stay, and the report opens with a warning that the arm's cost is a lower bound. Working calls at $0 with no
+`zero_cost` are listed with what the traces don't say.
+
 Leave a value out, or `null`, when the trace doesn't have it. The report lists it as missing. A guess or a 0 would be
 counted as a fact.
 
@@ -98,4 +160,6 @@ webench's run folders use its own rules: quality is 0-1, a failed answer counts 
 - webench's folders record effort levels, provider retries and the CLI's model turns only for runs made since this
   report was added, and only where the proxy or CLI states them. Older runs show them as missing.
 - Seconds spent polling or paging are the calls' own. Calls made at once overlap.
+- webench's folders don't record when a call started, how many tokens its result added, or repeats, so those tables need
+  the input format. They do record a stand-in price: an answered call at a stand-in price of $0 is marked `unknown`.
 - Group comparisons in section 5 are often small. A group under `min_pairs` questions gets no interval.
