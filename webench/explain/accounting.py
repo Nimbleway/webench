@@ -42,7 +42,7 @@ class CostAccount(Record):
     web_change_usd: float
     model_change_usd: float
     web_parts: list[CostPart]  # largest change first; they add up to web_change_usd
-    web_split: VolumeAndPrice | None  # None when an arm made no working call
+    web_split: VolumeAndPrice | None  # None when an arm sent no working call, or knows no price
     model_split: VolumeAndPrice | None  # by model turn, else by thousand tokens; None when neither is counted
 
 
@@ -90,8 +90,13 @@ def _volume_and_price(
     )
 
 
-def _working_calls(answers: Sequence[ExplainAnswer]) -> float:
-    return statistics.fmean(sum(call.role == "work" for call in answer.calls) for answer in answers)
+def _working_calls(answers: Sequence[ExplainAnswer], web_usd: float) -> float:
+    """Per answer, those that were sent. None count when they cost ``web_usd`` 0 because no price is known, as a
+    model's built-in searches do: $0 isn't their price."""
+    sent = [call for answer in answers for call in answer.calls if call.role == "work" and call.status != "refused"]
+    if not web_usd and all(call.cost_usd is None for call in sent):
+        return 0.0
+    return len(sent) / len(answers)
 
 
 def _model_split(
@@ -124,7 +129,7 @@ def cost_account(pairs: Sequence[Pair]) -> CostAccount | None:
         model_change_usd=model[0] - model[1],
         web_parts=_web_parts(later, reference),
         web_split=_volume_and_price(
-            "working web calls", _working_calls(later), _working_calls(reference), web[0], web[1]
+            "working web calls", _working_calls(later, web[0]), _working_calls(reference, web[1]), web[0], web[1]
         ),
         model_split=_model_split(later, reference, model[0], model[1]),
     )

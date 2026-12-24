@@ -76,16 +76,24 @@ def question_count(pairs: Iterable[Pair]) -> int:
     return len({pair.question_id for pair in pairs})
 
 
-def difference(pairs: Sequence[Pair], measure: Measure, method: Methodology) -> PairedDiff | None:
-    """The mean of later - reference over the pairs that both have the measure; None when no pair has."""
+def mean_change(changes: Iterable[tuple[str, float]], method: Methodology) -> PairedDiff | None:
+    """The mean of ``changes``, each beside its question, with an interval that draws whole questions; None when
+    there are none."""
     by_question: dict[str, list[float]] = {}
-    for pair in pairs:
-        later, reference = measure(pair.later), measure(pair.reference)
-        if later is not None and reference is not None:
-            by_question.setdefault(pair.question_id, []).append(later - reference)
+    for question_id, change in changes:
+        by_question.setdefault(question_id, []).append(change)
     if not by_question:
         return None
     return stats.clustered_bootstrap(by_question, seed=method.seed, resamples=method.resamples)
+
+
+def difference(pairs: Sequence[Pair], measure: Measure, method: Methodology) -> PairedDiff | None:
+    """The mean of later - reference over the pairs that both have the measure; None when no pair has."""
+    measured = [(pair.question_id, measure(pair.later), measure(pair.reference)) for pair in pairs]
+    return mean_change(
+        [(key, later - reference) for key, later, reference in measured if later is not None and reference is not None],
+        method,
+    )
 
 
 def percentile(values: Sequence[float], q: float, method: Methodology) -> float | None:

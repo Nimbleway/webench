@@ -11,11 +11,12 @@ from webench.explain.repeats_text import rerun_text
 from webench.explain.report import ContrastReport, Example, ExampleSide, ExplainReport
 from webench.explain.robustness_text import finished_text, without_setup_text
 from webench.explain.shifts import ShiftReport
-from webench.explain.text import Units, bullets, heading, name, number, share, table, usd
+from webench.explain.text import NONE, Units, bullets, heading, name, number, share, table, usd
 from webench.explain.time_account import TimeAccount
 from webench.explain.usage import ArmSummary
 from webench.explain.usage_text import new_tokens_text, web_time_text
 
+ERROR_CHARS = 80  # of a failed answer's error, beside a matched example
 MAX_ROWS = 12  # of a cost or usage table; the JSON has them all
 
 
@@ -50,11 +51,15 @@ def _standing(report: ContrastReport) -> str:
         return f"Not controlled: the {' and '.join(report.unequal)} differs within pairs.{limits}"
     if contrast.varies and not contrast.also_differs:
         return f"Controlled: only {contrast.varies} differs, so the differences below are its effect here.{limits}"
+    if not contrast.varies and not contrast.also_differs:
+        return (
+            "What differs between the arms wasn't recorded, so the differences below belong to the whole arm, not to "
+            f"any one part of it.{limits}"
+        )
     differs = "; ".join([*([contrast.varies] if contrast.varies else []), *contrast.also_differs])
     return (
-        "The arms answered the same questions but differ in more than one thing"
-        + (f" ({differs})" if differs else "")
-        + f". The differences below belong to the whole arm, not to any one part of it.{limits}"
+        f"The arms answered the same questions but differ in more than one thing ({differs}). The differences below "
+        f"belong to the whole arm, not to any one part of it.{limits}"
     )
 
 
@@ -65,7 +70,7 @@ def _result(report: ContrastReport, units: Units) -> str:
             comparison.label,
             units.value(comparison.measure, comparison.later),
             units.value(comparison.measure, comparison.reference),
-            units.change(comparison.measure, comparison.change),
+            units.change(comparison.measure, comparison.change, comparison.questions),
             comparison.verdict,
             str(comparison.questions),
         ]
@@ -86,7 +91,10 @@ def _shift(report: ShiftReport, units: Units) -> str:
     shift = report.shift
     rows = [
         [row.label]
-        + [units.change(row.measure, diff) for diff in (row.later_alone, row.reference_alone, row.change)]
+        + [
+            units.change(row.measure, diff, row.questions)
+            for diff in (row.later_alone, row.reference_alone, row.change)
+        ]
         + [str(row.questions)]
         for row in report.comparisons
     ]
@@ -94,7 +102,8 @@ def _shift(report: ShiftReport, units: Units) -> str:
         [
             f"### {shift.name}",
             f"What changing {shift.varies} ({shift.from_condition} to {shift.to_condition}) did to each arm, and to "
-            f"the difference between them in {shift.contrast}. An interval that spans 0 shows no clear effect.",
+            f"the difference between them in {shift.contrast}. An interval that spans 0 shows no clear effect, and "
+            f"fewer than {units.min_pairs} questions get no interval.",
             table(["", "Later arm", "Reference arm", "Difference between them", "Questions"], rows),
         ]
     )
@@ -104,7 +113,7 @@ def _usage(arm: ArmSummary) -> str:
     shown = arm.usage[:MAX_ROWS]
     rows = [
         [
-            name(row.choice),
+            name(row.choice, row.cost_per_answer_usd),
             str(row.calls),
             f"{row.calls_per_answer:.2f}",
             share(row.answers_using),
@@ -158,7 +167,15 @@ def _split(what: str, split: VolumeAndPrice) -> str:
 
 def _cost(report: ContrastReport, cost: CostAccount) -> str:
     parts = cost.web_parts[:MAX_ROWS]
-    rows = [[name(p.choice), usd(p.later_usd), usd(p.reference_usd), usd(p.change_usd, signed=True)] for p in parts]
+    rows = [
+        [
+            name(p.choice, p.later_usd or p.reference_usd),
+            usd(p.later_usd),
+            usd(p.reference_usd),
+            usd(p.change_usd, signed=True),
+        ]
+        for p in parts
+    ]
     if rest := cost.web_parts[MAX_ROWS:]:
         sums = (sum(getattr(part, name) for part in rest) for name in ("later_usd", "reference_usd", "change_usd"))
         later, reference, change = sums
@@ -185,7 +202,7 @@ def _time(report: ContrastReport, time: TimeAccount, units: Units) -> str:
             part.kind,
             f"{part.later_s:.1f}",
             f"{part.reference_s:.1f}",
-            units.change("latency_s", part.change),
+            units.change("latency_s", part.change, time.questions),
             *(units.value("latency_s", part.by_setup[setup], signed=True) for setup in shown),
         ]
         for part in time.parts
@@ -211,6 +228,9 @@ def _gap_table(what: str, parts: Sequence[GapPart], units: Units) -> str:
         ]
         for part in parts[:MAX_ROWS]
     ]
+    if rest := parts[MAX_ROWS:]:
+        contribution = units.value(units.headline, sum(part.contribution for part in rest), signed=True)
+        rows.append([f"{len(rest)} smaller groups", NONE, NONE, NONE, contribution, NONE, NONE])
     header = [what, "Questions", "Reference score", "Change in the group", "Share of the whole gap", "Cost", "Time"]
     return table(header, rows)
 
@@ -228,8 +248,8 @@ def _associations(report: ContrastReport, units: Units) -> str:
         rows = [
             [
                 name(row.choice),
-                units.change(units.headline, row.used),
-                units.change(units.headline, row.not_used),
+                units.change(units.headline, row.used, row.used_questions),
+                units.change(units.headline, row.not_used, row.not_used_questions),
                 f"{units.value(units.headline, row.reference_score_used)} / "
                 f"{units.value(units.headline, row.reference_score_not_used)}",
                 f"{row.used_questions} / {row.not_used_questions}",
@@ -243,7 +263,8 @@ def _associations(report: ContrastReport, units: Units) -> str:
 
 def _side(side: ExampleSide, units: Units) -> str:
     calls = ", ".join(f"{count}× {name(choice)}" for choice, count in side.route) or "no web call"
-    status = "" if side.status == "ok" else f"{side.status}, "
+    why = f" ({side.error[:ERROR_CHARS]})" if side.error else ""
+    status = "" if side.status == "ok" else f"{side.status}{why}, "
     return (
         f"{status}{units.value(units.headline, side.score)}, {usd(side.total_cost_usd)}, "
         f"{units.value('latency_s', side.latency_s)}: {calls}"

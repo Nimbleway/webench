@@ -13,6 +13,11 @@ from webench.models import Record
 EXPLAIN_NAME = "explain"
 
 
+UNEXPLAINED = (InvalidExplainInput, NothingToCompare, NoVerdictsFromScorer, OSError)
+"""Why a scored run may have no explanation: nothing to compare, or a folder that can't be written. The run's own
+results stand without one."""
+
+
 class Explained(Record):
     """The report's files, or why there is none."""
 
@@ -40,5 +45,5 @@ def explain_scored(
             prompt_ids=prompt_ids,
         )
         return Explained(files=write_report(explain(given), out, EXPLAIN_NAME))
-    except (InvalidExplainInput, NothingToCompare, NoVerdictsFromScorer) as error:
+    except UNEXPLAINED as error:
         return Explained(skipped=str(error))

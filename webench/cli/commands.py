@@ -326,6 +326,8 @@ class Commands:
             self.root, rules, [resolve(self.root, run) for run in cmd.run], scorer_version=cmd.scorer_version
         )
         print_harness_check(out)
+        for pair in out.pairs:  # after the verdicts, so a failure to write an explanation can't hide them
+            print_standard(self.api.explain_pair(pair.first, pair.later, scorer_version=cmd.scorer_version))
         return 0 if all(result.passed for result in out.results) else 1
 
     def explain(self, cmd: Explain) -> int:

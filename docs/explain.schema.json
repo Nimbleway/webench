@@ -648,7 +648,7 @@
       "budget_usd": {
         "anyOf": [
           {
-            "exclusiveMinimum": 0,
+            "minimum": 0,
             "type": "number"
           },
           {
@@ -661,7 +661,7 @@
       "deadline_s": {
         "anyOf": [
           {
-            "exclusiveMinimum": 0,
+            "minimum": 0,
             "type": "number"
           },
           {

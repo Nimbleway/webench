@@ -14,6 +14,12 @@ def served_vendor(served_by: str) -> str:
     return served_by.partition(".")[0]
 
 
+def served_mode(served_by: str) -> str | None:
+    """The mode in a WebRouter attempt id (``pro`` in ``research:parallel:pro``); None when it names none."""
+    method, _, rest = served_by.partition(":")
+    return rest.partition(":")[2] or None if method in METHODS else None
+
+
 def vendors_used(response: Response) -> tuple[str, ...]:
     """The vendor behind each web call that succeeded, in order, each once. A failed call gave the answer nothing."""
     served = [

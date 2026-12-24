@@ -30,12 +30,15 @@ def usd(value: float | None, *, signed: bool = False) -> str:
     return f"{sign}${abs(value):.4f}"
 
 
-def name(choice: Choice | None) -> str:
-    """``search · acme · high``, with ``(poll)`` or ``(page)`` for a call that isn't new work."""
+def name(choice: Choice | None, cost_usd: float = 0.0) -> str:
+    """``search · acme · high``, with ``(poll)`` or ``(page)`` for a call that isn't new work. A poll is free, so one
+    with a ``cost_usd`` carries what its job cost beyond the price at its start."""
     if choice is None:
         return "not explained by any call"
     provider = choice.provider or ("provider not recorded" if choice.role == "work" else None)
     named = " · ".join(part for part in (choice.what, provider, choice.effort) if part)
+    if choice.role == "poll" and cost_usd:
+        return f"{named} (poll: the job's settled cost)"
     return named if choice.role == "work" else f"{named} ({choice.role})"
 
 
@@ -55,9 +58,9 @@ class Units:
             return number(value, f"{plus}z.1f") + ("" if value is None else " s")
         return number(value, f"{plus}z.{self.decimals.get(measure, 1)}f")
 
-    def change(self, measure: str, diff: PairedDiff, questions: int | None = None) -> str:
+    def change(self, measure: str, diff: PairedDiff, questions: int) -> str:
         """The difference with its interval, or without one over fewer ``questions`` than get a verdict."""
-        if questions is not None and questions < self.min_pairs:
+        if questions < self.min_pairs:
             return self.value(measure, diff.mean_diff, signed=True)
         low, high = (self.value(measure, bound, signed=True) for bound in diff.ci95)
         return f"{self.value(measure, diff.mean_diff, signed=True)} ({low} to {high})"

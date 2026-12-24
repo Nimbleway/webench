@@ -4,7 +4,7 @@ web call ran go to the agent itself, so the parts add up to the change in respon
 from collections.abc import Sequence
 
 from webench.explain.models import ExplainAnswer, ExplainCall, Methodology
-from webench.explain.pairs import Pair, difference
+from webench.explain.pairs import Pair, difference, question_count
 from webench.explain.web_time import is_timed
 from webench.models import Record
 from webench.stats import PairedDiff
@@ -26,6 +26,7 @@ class TimeAccount(Record):
     """A contrast's change in response time, over the pairs whose every call has a start and a duration."""
 
     pairs: int
+    questions: int
     left_out: int
     change_s: float
     parts: list[TimePart]  # largest change first; their changes add up to change_s
@@ -89,6 +90,7 @@ def time_account(pairs: Sequence[Pair], method: Methodology) -> TimeAccount | No
         )
     return TimeAccount(
         pairs=len(timed),
+        questions=question_count(timed),
         left_out=len(pairs) - len(timed),
         change_s=sum((pair.later.latency_s or 0.0) - (pair.reference.latency_s or 0.0) for pair in timed) / len(timed),
         parts=sorted(parts, key=lambda part: (-abs(part.change.mean_diff), part.kind)),

@@ -4,12 +4,11 @@ write the report as JSON and Markdown."""
 from collections.abc import Sequence
 from pathlib import Path
 
-from webench.errors import NothingToCompare
 from webench.explain.files import read_input, read_references, write_report
 from webench.explain.models import ExplainInput
 from webench.explain.report import explain
 from webench.explain.run_folders import load_runs
-from webench.explain.standard import EXPLAIN_NAME
+from webench.explain.standard import EXPLAIN_NAME, UNEXPLAINED, Explained
 from webench.explain.verify import Verified, verify
 from webench.models import Record
 
@@ -52,11 +51,11 @@ def explain_runs(
     return _write(given, out or runs[-1], EXPLAIN_NAME, references)
 
 
-def explain_pair(first: Path, later: Path, scorer_version: str | None) -> list[Path]:
-    """``explain-vs-<first>.json`` and ``.md`` in the later run's folder: what ``webench check --rules`` leaves.
-    Nothing while no question is answered in both."""
-    given = load_runs([first, later], scorer_version=scorer_version)
+def explain_pair(first: Path, later: Path, *, scorer_version: str | None = None) -> Explained:
+    """``explain-vs-<first>.json`` and ``.md`` in the later run's folder: what ``webench check --rules`` leaves. A
+    pair that can't be explained, or whose folder can't be written, is skipped with the reason."""
     try:
-        return _write(given, later, f"{EXPLAIN_NAME}-vs-{first.name}", None).files
-    except NothingToCompare:
-        return []
+        given = load_runs([first, later], scorer_version=scorer_version)
+        return Explained(files=_write(given, later, f"{EXPLAIN_NAME}-vs-{first.name}", None).files)
+    except UNEXPLAINED as error:
+        return Explained(skipped=f"{later.name} vs {first.name}: {error}")

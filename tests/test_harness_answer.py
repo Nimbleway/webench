@@ -576,3 +576,21 @@ def test_a_call_starts_when_the_proxy_sent_it_counted_from_the_start_of_the_run(
     line = answer_line("q1", "claude-code", "nimble", process, records, None)
     assert [call.start_s for call in line.calls] == [3.5, None]
     assert answer_line("q1", "claude-code", "nimble", process_result(()), records, None).calls[0].start_s is None
+
+
+@pytest.mark.parametrize(
+    ("mode", "attempts", "effort"),
+    [
+        (None, [{"id": "search:jina"}, {"id": "search:exa:fast"}], "fast"),
+        (None, [{"id": "search:exa:fast"}, {"id": "search:jina"}], None),
+        ("deep", [{"id": "search:exa:fast"}], "deep"),
+        (None, None, None),
+    ],
+)
+def test_a_call_with_no_mode_takes_the_answering_attempts(
+    mode: str | None, attempts: list[dict[str, str]] | None, effort: str | None
+) -> None:
+    record = CallRecord(tool="web_run", args={}, price_usd=0.01, method="search", mode=mode, attempts=attempts)
+    stream = noisy_lines(init_event(), result_event())
+    line = answer_line("p-9", "claude-code", "webrouter", process_result(stream), [record], None)
+    assert [made.effort for made in line.calls] == [effort]

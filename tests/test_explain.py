@@ -2,6 +2,7 @@
 observed is reported as a cause. The example is the skill's invented one."""
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +17,7 @@ from webench.errors import CorruptRecord, ExplainInputMissing, InvalidExplainInp
 from webench.explain.files import read_input, read_references
 from webench.explain.markdown import render
 from webench.explain.models import ExplainAnswer, ExplainInput, ExplainManifest, Methodology, ReferenceTotal
-from webench.explain.pairs import percentile
+from webench.explain.pairs import RESOURCES, percentile
 from webench.explain.report import ContrastReport, ExplainReport, explain
 from webench.explain.verify import verify
 
@@ -343,3 +344,87 @@ def test_a_working_call_at_0_that_says_neither_is_listed_as_missing_without_a_wa
 def test_only_a_cost_of_0_can_be_marked_free_or_unknown(cost: float | None) -> None:
     with pytest.raises(ValidationError, match="zero_cost"):
         ExplainAnswer.model_validate(answer("q1", "new", calls=[call(cost=cost, zero_cost="free")]))
+
+
+def test_refused_calls_are_not_part_of_the_volume_of_web_calls() -> None:
+    refused = call(cost=0.0, status="refused")
+    cost = only(explain(given(both({"calls": [call(), call(), refused]}, {"calls": [call(), call()]})))).cost
+    assert cost is not None and cost.web_split is not None
+    assert (cost.web_split.later_units, cost.web_split.reference_units) == (2, 2)
+    assert (cost.web_split.from_volume_usd, cost.web_split.from_price_usd) == (0, 0)
+
+
+def test_what_could_not_be_compared_is_listed() -> None:
+    arms = {"old": "the old arm", "new": "the new arm", "third": "another model", "absent": "never ran"}
+    contrasts = [{"name": f"{arm} vs old", "later": arm, "reference": "old"} for arm in ("new", "third", "absent")]
+    shift = {"name": "Longer", "contrast": "new vs old", "from_condition": "default", "to_condition": "lnog"}
+    answers = [*both({}), answer("q0", "third", setup="other")]
+    report = explain(given(answers, arms=arms, contrasts=contrasts, shifts=[{**shift, "varies": "the deadline"}]))
+    assert [one.contrast.name for one in report.contrasts] == ["new vs old"]
+    assert report.shifts == []
+    assert report.not_compared == [
+        "third vs old, condition default: no question was answered by both arms in one setup",
+        "absent vs old, condition default: no question was answered by both arms in one setup",
+        "Longer: no question was answered by both arms of new vs old under both default and lnog",
+    ]
+    assert all(line in render(report) for line in report.not_compared)
+
+
+def test_no_table_prints_an_interval_under_the_least_number_of_questions() -> None:
+    timed = {"calls": [call(start_s=1.0)]}
+    few = [
+        {**one, "condition": condition, "setup": setup}
+        for condition in ("short", "long")
+        for setup in ("a", "b")
+        for one in both({**timed, "latency_s": 12.0, "quality": 70.0}, timed)[:4]
+    ]
+    few[0]["status"] = "failed"
+    shift = {"name": "Longer", "contrast": "new vs old", "from_condition": "short", "to_condition": "long"}
+    report = explain(given(few, shifts=[{**shift, "varies": "the deadline"}]))
+    assert report.shifts and all(contrast.time is not None for contrast in report.contrasts)
+    assert not re.search(r"\([+-][^)|]* to [+-][^)|]*\)", render(report))
+
+
+def test_groups_past_the_shown_ones_are_summed_in_a_last_row() -> None:
+    answers = [
+        one
+        for n in range(15)
+        for one in (answer(f"q{n}", "new", 80.0 + n, calls=[call(f"tool{n}")]), answer(f"q{n}", "old"))
+    ]
+    text = render(explain(given(answers)))
+    assert "| 3 smaller groups | – | – | – | +0.2 | – | – |" in text
+
+
+def test_a_poll_that_cost_something_is_named_as_its_jobs_settlement() -> None:
+    settled, free = ([call("research"), call("research", cost, role="poll")] for cost in (0.20, 0.0))
+    text = render(explain(given(both({"calls": settled}, {"calls": free}))))
+    assert "research · acme (poll: the job's settled cost)" in text
+    assert "research · acme (poll) |" in text
+
+
+def test_a_failed_example_says_why() -> None:
+    answers = both({"quality": 90.0})
+    answers[0].update(status="failed", error="server failed: acme")
+    assert "failed (server failed: acme), 0.0" in render(explain(given(answers)))
+
+
+def test_arms_whose_differences_were_not_recorded_say_so() -> None:
+    assert "What differs between the arms wasn't recorded" in render(explain(given(both({}))))
+
+
+def test_a_cut_last_line_of_an_input_file_is_refused(tmp_path: Path) -> None:
+    folder = write(tmp_path / "input", both({}))
+    totals = tmp_path / "reference.jsonl"
+    totals.write_text('{"subject": "new", "measure": "latency_s", "value": 10.0},\n')
+    with pytest.raises(CorruptRecord, match="line 1"):
+        read_references(totals)
+    with (folder / "answers.jsonl").open("a") as answers:
+        answers.write('{"question_id": "q9"')
+    with pytest.raises(CorruptRecord, match="line 13"):
+        read_input(folder)
+
+
+@pytest.mark.parametrize("name", [*RESOURCES, "latency_p50_s", "latency_p90_s", "web_calls"])
+def test_a_metric_may_not_take_the_name_of_a_built_in_measure(name: str) -> None:
+    with pytest.raises(ValidationError, match=f"its own measures called {name}"):
+        ExplainManifest.model_validate(manifest(metrics=[{"name": name, "label": "Score"}]))

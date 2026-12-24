@@ -68,8 +68,8 @@ def print_vs_first(name: str, first: str, pair: VsFirst) -> None:
 
 
 def print_harness_check(out: HarnessCheckOutcome) -> None:
-    """Each rule's verdict, each run's summary, each later run against its first, each run's cost per call by method,
-    and where each pair's explanation was written."""
+    """Each rule's verdict, each run's summary, each later run against its first, and each run's cost per call by
+    method."""
     for result in out.results:
         print(f"{result.rule} {result.subject}: {'PASS' if result.passed else 'FAIL'} {result.detail}")
     report = out.report
@@ -86,5 +86,3 @@ def print_harness_check(out: HarnessCheckOutcome) -> None:
             f"{method.run} {method.method}: {method.calls} calls, mean {method.mean_latency_s:.1f}s, "
             f"${method.mean_cost_usd:.4f}"
         )
-    for path in out.explained:
-        print(f"wrote {path}")

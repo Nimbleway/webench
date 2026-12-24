@@ -13,6 +13,7 @@ from webench.harness.kinds import HARNESSES
 from webench.harness.proxy.pricing import REPORTED_HOWS
 from webench.harness.settings import ModelPrices
 from webench.models import Harness, Record
+from webench.scoring.used import served_mode
 from webench.validation.records import EMPTY_ANSWER
 
 TIMEOUT = "timeout"  # an answer's error starts with it when the run was stopped at its time limit
@@ -21,6 +22,11 @@ SERVER_FAILED = "server failed"  # ... when the CLI couldn't connect an MCP serv
 REFUSED = "refused: over the web budget"  # a web call's error when the proxy refused it for the budget
 FINAL_ERRORS = (TIMEOUT, ISOLATION)
 """Failed answers that are final: asking again would favour the arm that misbehaved."""
+
+
+def was_stopped(error: str | None) -> bool:
+    """Whether an answer's ``error`` says its run was stopped at its time limit."""
+    return (error or "").startswith(TIMEOUT)
 
 
 class ProcessResult(Record):
@@ -62,7 +68,7 @@ def answer_line(
             fee_usd=fee,
             fee_source="reported" if record.how in REPORTED_HOWS else "estimated",
             flagged=record.flagged,
-            effort=record.mode,
+            effort=record.mode or _answering_mode(record),
             tries=len(record.attempts) if record.attempts else None,
             start_s=None
             if record.started is None or process.began is None
@@ -84,6 +90,12 @@ def answer_line(
         latency_s=process.seconds,
         latency_net_s=process.seconds,
     )
+
+
+def _answering_mode(record: CallRecord) -> str | None:
+    """The mode of the attempt that answered, the last one WebRouter lists: a stated cost comes without one."""
+    answering = record.attempts[-1].get("id") if record.attempts else None
+    return served_mode(answering) if isinstance(answering, str) else None
 
 
 def _netted_fees(calls: Sequence[CallRecord]) -> list[float | None]:

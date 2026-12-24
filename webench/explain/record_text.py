@@ -15,7 +15,7 @@ def record_text(report: ExplainReport) -> str:
         f"Intervals: 95% bootstrap over questions, {method.resamples} resamples, seed {method.seed}; every answer to "
         "one question is drawn together.",
         "Each verdict reads its own interval; none is adjusted for how many measures there are.",
-        f"Percentiles: {method.percentiles}. Fewer than {method.min_pairs} questions get no verdict.",
+        f"Percentiles: {method.percentiles}. Fewer than {method.min_pairs} questions get no interval and no verdict.",
     ]
     gaps = [f"{heading(gap.arm, gap.condition)}: {gap.missing} of {gap.of} {gap.what}" for gap in report.gaps]
     gaps += [f"Not recorded by any call: {what}" for what in report.not_recorded]
@@ -29,6 +29,7 @@ def record_text(report: ExplainReport) -> str:
             f"**Versions**\n\n{bullets(f'{name}: {version}' for name, version in manifest.versions.items())}",
             f"**Prices**\n\n{bullets(pricing)}",
             f"**Left out**\n\n{bullets(f'{x.count} {x.what}: {x.reason}' for x in manifest.exclusions)}",
+            f"**Not compared**\n\n{bullets(report.not_compared)}",
             f"**Missing from the traces**\n\n{bullets(gaps)}",
             f"**Known limits**\n\n{bullets(manifest.limits)}",
             f"**Arithmetic check**\n\n{bullets([checks, *(f'DOES NOT ADD UP: {what}' for what in failed)])}",

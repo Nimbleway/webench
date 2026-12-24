@@ -24,6 +24,7 @@ EXAMPLES = 5  # matched examples each way
 
 class ExampleSide(Record):
     status: str
+    error: str | None  # why it failed, when the input says
     score: float | None
     total_cost_usd: float | None
     latency_s: float | None
@@ -75,6 +76,7 @@ class ExplainReport(Record):
     arms: list[ArmSummary]
     contrasts: list[ContrastReport]
     shifts: list[ShiftReport]
+    not_compared: list[str]  # contrasts and shifts of the manifest with no question to compare, and why
     gaps: list[Gap]
     not_recorded: list[str]  # what no call of the input says
     checks: list[SelfCheck]
@@ -86,6 +88,7 @@ def _side(answer: ExplainAnswer, quality: Measure) -> ExampleSide:
         counts[choice(call)] = counts.get(choice(call), 0) + 1
     return ExampleSide(
         status=answer.status,
+        error=answer.error,
         score=quality(answer),
         total_cost_usd=RESOURCES["total_cost_usd"](answer),
         latency_s=answer.latency_s,
@@ -187,6 +190,35 @@ def _self_checks(reports: Sequence[ContrastReport], headline: str) -> list[SelfC
     return checks
 
 
+def _contrast_not_compared(contrast: Contrast, given: ExplainInput, compared: Sequence[str]) -> list[str]:
+    """A line for each condition an arm answered under and the contrast has no pair in; ``compared`` has the others."""
+    asked = conditions(a for a in given.answers if a.arm in (contrast.later, contrast.reference))
+    if not asked:
+        return [f"{contrast.name}: neither arm has an answer"]
+    return [
+        f"{contrast.name}, condition {condition}: no question was answered by both arms in one setup"
+        for condition in asked
+        if condition not in compared
+    ]
+
+
+def _not_compared(given: ExplainInput, reports: Sequence[ContrastReport], shifts: Sequence[ShiftReport]) -> list[str]:
+    lines = [
+        line
+        for contrast in given.manifest.contrasts
+        for line in _contrast_not_compared(
+            contrast, given, [report.condition for report in reports if report.contrast == contrast]
+        )
+    ]
+    shifted = [report.shift for report in shifts]
+    return lines + [
+        f"{shift.name}: no question was answered by both arms of {shift.contrast} under both {shift.from_condition} "
+        f"and {shift.to_condition}"
+        for shift in given.manifest.shifts
+        if shift not in shifted
+    ]
+
+
 def explain(given: ExplainInput) -> ExplainReport:
     """NothingToCompare when no contrast has a question both its arms answered."""
     asked = conditions(given.answers)
@@ -201,11 +233,13 @@ def explain(given: ExplainInput) -> ExplainReport:
             "no question was answered by both arms of any contrast, in one setup and condition: check the arm, setup, "
             "condition and question ids"
         )
+    shifts = [shifted for shift in given.manifest.shifts if (shifted := shift_report(shift, given)) is not None]
     return ExplainReport(
         manifest=given.manifest,
         arms=summaries(given.answers, given.manifest),
         contrasts=reports,
-        shifts=[shift_report(shift, given) for shift in given.manifest.shifts],
+        shifts=shifts,
+        not_compared=_not_compared(given, reports, shifts),
         gaps=gaps(given.answers, given.manifest),
         not_recorded=not_recorded(given.answers),
         checks=_self_checks(reports, given.manifest.metrics[0].name),

@@ -19,7 +19,8 @@ output must not be called that.
   A board compares each vendor's higher tiers with its lowest, on the board's questions. A stage compares the candidate,
   and the agent alone, with the base. With nothing to compare, the command says so and finishes.
 - `uv run webench check --rules harness-health --run runs/agent/ref --run runs/agent/later` writes the same report for
-  each pair as `explain-vs-<first>.md` and `.json`, in the later run's folder.
+  each pair as `explain-vs-<first>.md` and `.json`, in the later run's folder. The verdicts print first; a report that
+  can't be made or written is named after them and doesn't change the exit code.
 
 A worked example with invented data is in
 [the explain-benchmark skill](../.agents/skills/explain-benchmark/examples/synthetic/).
@@ -42,7 +43,7 @@ A worked example with invented data is in
 | 7. Record | provenance | How it counts, versions, prices, exclusions, and what the traces don't say |
 
 A table with no data for it is left out: no start times means no time table. The report's last section lists what the
-traces didn't record.
+traces didn't record, and the contrasts and shifts that had no question to compare.
 
 Each verdict (`better`, `worse`, `no clear difference`) reads one 95% interval. None is adjusted for the number of
 measures, so a benchmark's own pre-registered test decides its claims. "No clear difference" isn't proof of no
@@ -120,7 +121,7 @@ uv run python -m webench.explain.models > docs/explain.schema.json
 |---|---|
 | `benchmark`, `dataset` | names for the title |
 | `arms` | each arm's name and what it is |
-| `metrics` | the quality scores, the headline first. `failed_score` is what a failed answer counts (`null` leaves it out), and `unscored` says whether an unjudged one is left out or counts 0 |
+| `metrics` | the quality scores, the headline first. None may take the name of one of the report's own measures. `failed_score` is what a failed answer counts (`null` leaves it out), and `unscored` says whether an unjudged one is left out or counts 0 |
 | `contrasts` | pairs of arms. `varies` names the one thing that differs, only when a single thing does; `also_differs` lists the rest |
 | `shifts` | optional: a contrast under two conditions, such as two deadlines |
 | `methodology` | the bootstrap's `seed` and `resamples`, the `percentiles` rule, `min_pairs`, and notes |
@@ -128,7 +129,8 @@ uv run python -m webench.explain.models > docs/explain.schema.json
 
 `answers.jsonl` holds one answer per line: `question_id`, `arm`, `setup` (the agent and model), `condition` (what the arms
 were held to), `repeat`, `status` (`ok`, `failed`, `timeout`), `scores`, `web_cost_usd`, `model_cost_usd`, `latency_s`,
-`model_turns`, `tokens`, `budget_usd`, `deadline_s` and `calls`. Each call has its `tool`, `method`, `provider`, `effort`,
+`model_turns`, `tokens`, `budget_usd`, `deadline_s`, `error` (why it failed, shown beside a matched example) and
+`calls`. Each call has its `tool`, `method`, `provider`, `effort`,
 `role` (`work`, `poll` or `page`), `status` (`ok`, `error`, `refused`), `cost_usd`, `latency_s` and `provider_retries`.
 
 These call fields are optional. Each fills a table of its own:
@@ -164,13 +166,21 @@ counted as a fact.
 - **Percentiles:** `nearest_rank` (webench's own), `floor_rank` or `count_rank`, because reports differ in this and a p90
   can move by seconds.
 
-webench's run folders use its own rules: quality is 0-1, a failed answer counts 0 and an unjudged one is left out.
+webench's run folders use its own rules: quality is 0-1, a failed answer counts 0 and an unjudged one is left out. A
+vendor run counts the questions its board counts, the `test` split, and lists the others as left out. Each contrast names
+the recorded settings that differ between its arms: one makes it a controlled comparison. A validation folder that holds
+two candidates names each by its release or build.
 
 ## Limits
 
 - webench's folders record effort levels, provider retries and the CLI's model turns only for runs made since this
   report was added, and only where the proxy or CLI states them. Older runs show them as missing.
 - Seconds spent polling or paging are the calls' own. Calls made at once overlap.
-- webench's folders don't record when a call started, how many tokens its result added, or repeats, so those tables need
-  the input format. They do record a stand-in price: an answered call at a stand-in price of $0 is marked `unknown`.
+- webench's folders record when a call started and the size of its result only for harness runs made since those were
+  logged. They record no repeats, so that table needs the input format. They do record a stand-in price: an answered
+  call at a stand-in price of $0 is marked `unknown`.
+- A job's status call carries what the job cost beyond the price at its start. The report names that row
+  `(poll: the job's settled cost)`; it isn't the price of asking.
+- A model's built-in searches (the native arm) run inside its turns. They count as web calls of unknown cost, because
+  their fees and time are already in the model's.
 - Group comparisons in section 5 are often small. A group under `min_pairs` questions gets no interval.

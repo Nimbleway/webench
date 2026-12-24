@@ -111,7 +111,7 @@ On the headline score, over questions asked more than once; a case is one questi
 
 ### Longer deadline
 
-What changing the deadline, with the web budget held equal (60 s to 300 s) did to each arm, and to the difference between them in router vs direct. An interval that spans 0 shows no clear effect.
+What changing the deadline, with the web budget held equal (60 s to 300 s) did to each arm, and to the difference between them in router vs direct. An interval that spans 0 shows no clear effect, and fewer than 5 questions get no interval.
 
 |  | Later arm | Reference arm | Difference between them | Questions |
 | --- | --- | --- | --- | --- |
@@ -457,7 +457,7 @@ Largest gains:
 
 | Question | Setup | Change | router | direct |
 | --- | --- | --- | --- | --- |
-| q10 | agent-b/model-large | +64.8 | 64.8, $0.1660, 57.0 s: 3× search · borealis · fast, 1× extract · cygnus, 1× read_more (page), 1× research · cygnus · high, 3× job_status · cygnus (poll) | timeout, 0.0, $0.0429, 60.0 s: 1× search · acme, 1× extract · acme |
+| q10 | agent-b/model-large | +64.8 | 64.8, $0.1660, 57.0 s: 3× search · borealis · fast, 1× extract · cygnus, 1× read_more (page), 1× research · cygnus · high, 3× job_status · cygnus (poll) | timeout (stopped at the deadline), 0.0, $0.0429, 60.0 s: 1× search · acme, 1× extract · acme |
 | q07 | agent-a/model-small | +5.7 | 90.0, $0.0434, 29.2 s: 4× search · borealis · fast, 2× read_more (page) | 84.3, $0.0157, 14.9 s: 1× search · acme |
 | q07 | agent-b/model-large | +4.6 | 99.5, $0.0952, 25.3 s: 1× search · acme, 3× search · borealis · fast, 1× read_more (page) | 94.9, $0.0443, 15.0 s: 1× search · acme, 1× extract · acme |
 | q09 | agent-b/model-large | +3.4 | 97.5, $0.1005, 27.0 s: 2× search · acme, 1× search · borealis · fast, 1× extract · cygnus, 1× read_more (page) | 94.1, $0.0661, 22.3 s: 3× search · acme, 1× extract · acme |
@@ -546,7 +546,7 @@ Largest losses:
 - Quality (0-100): a failed answer counts 0; an unscored one is left out.
 - Intervals: 95% bootstrap over questions, 2000 resamples, seed 11; every answer to one question is drawn together.
 - Each verdict reads its own interval; none is adjusted for how many measures there are.
-- Percentiles: nearest_rank. Fewer than 5 questions get no verdict.
+- Percentiles: nearest_rank. Fewer than 5 questions get no interval and no verdict.
 - Quality is an invented judge score.
 
 **Arms**
@@ -568,6 +568,11 @@ Largest losses:
 **Left out**
 
 - 1 questions: its page was gone before the first arm ran
+
+**Not compared**
+
+- router vs router-acme, condition 300 s: no question was answered by both arms in one setup
+- router vs router-acme, condition 300 s, asked twice: no question was answered by both arms in one setup
 
 **Missing from the traces**
 

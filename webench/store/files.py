@@ -14,8 +14,9 @@ from webench.errors import CorruptRecord, UnknownSchemaVersion
 SCHEMA_VERSION = 1
 
 
-def read_jsonl[M: BaseModel](path: Path, model: type[M]) -> list[M]:
-    """Every record in ``path``. Skips a partial last line; CorruptRecord for a bad line elsewhere;
+def read_jsonl[M: BaseModel](path: Path, model: type[M], *, appended: bool = True) -> list[M]:
+    """Every record in ``path``. Skips a partial last line, which a crash leaves in a file webench appends to; with
+    ``appended`` False (a file written whole) that line is an error too. CorruptRecord for a bad line;
     UnknownSchemaVersion for an unknown schema_version; [] when the file doesn't exist."""
     if not path.exists():
         return []
@@ -23,7 +24,10 @@ def read_jsonl[M: BaseModel](path: Path, model: type[M]) -> list[M]:
     # hold unescaped (web text often does), and would cut that record in two. Split as bytes, and decode each line
     # on its own: a crash can cut the last line inside a multi-byte character.
     lines = [(number, line) for number, line in enumerate(path.read_bytes().split(b"\n"), 1) if line.strip()]
-    parsed = [_parsed(path, number, line, last=index == len(lines) - 1) for index, (number, line) in enumerate(lines)]
+    parsed = [
+        _parsed(path, number, line, last=appended and index == len(lines) - 1)
+        for index, (number, line) in enumerate(lines)
+    ]
     return [_validate(data, model, f"{path}, line {number}") for number, data in parsed if data is not _PARTIAL]
 
 

@@ -20,7 +20,7 @@ def read_input(folder: Path) -> ExplainInput:
     manifest = read_json_record(folder / MANIFEST_FILE, ExplainManifest)
     if manifest is None:
         raise ExplainInputMissing(f"{folder / MANIFEST_FILE} doesn't exist: see docs/explain.md for the input format")
-    answers = read_jsonl(folder / ANSWERS_FILE, ExplainAnswer)
+    answers = read_jsonl(folder / ANSWERS_FILE, ExplainAnswer, appended=False)
     if not answers:
         raise ExplainInputMissing(f"{folder / ANSWERS_FILE} has no answers: see docs/explain.md for the input format")
     if unknown := sorted({answer.arm for answer in answers} - manifest.arms.keys()):
@@ -37,7 +37,7 @@ def read_input(folder: Path) -> ExplainInput:
 
 def read_references(path: Path) -> list[ReferenceTotal]:
     """The reference totals at ``path``, one per line; ExplainInputMissing when there are none."""
-    totals = read_jsonl(path, ReferenceTotal)
+    totals = read_jsonl(path, ReferenceTotal, appended=False)
     if not totals:
         raise ExplainInputMissing(f"{path} has no reference totals to verify against")
     return totals

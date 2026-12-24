@@ -19,6 +19,8 @@ from webench.errors import InvalidExplainInput
 from webench.explain.report import explain
 from webench.explain.run_folders import load_runs
 from webench.harness.answer import REFUSED
+from webench.harness.arms import QuestionBudget
+from webench.harness.budgets import BUDGETS_FILE, BudgetsFile, Typical
 from webench.harness.report import paired_report
 from webench.harness.run import RunPair, load_run
 from webench.models import AgentConfig, Prompt
@@ -157,7 +159,9 @@ def test_check_rules_writes_each_pairs_explanation_to_the_later_run(
 def test_a_pair_with_no_question_in_common_is_left_unexplained(tmp_path: Path) -> None:
     first = folder_of(tmp_path, "first", server_config("nimble-mcp"))
     later = folder_of(tmp_path, "later", server_config())
-    assert explain_pair(first, later, None) == []
+    out = explain_pair(first, later)
+    assert out.files == []
+    assert out.skipped is not None and out.skipped.startswith("later vs first: no question was answered by both arms")
 
 
 def test_a_vendor_run_compares_its_configs_with_the_tier_as_the_effort(tmp_path: Path) -> None:
@@ -225,3 +229,148 @@ def test_logged_starts_and_result_sizes_become_the_time_and_token_tables(tmp_pat
     counted = {arm.arm: arm.new_tokens.search for arm in report.arms if arm.new_tokens is not None}
     assert counted == {"first": 100, "later": 300}
     assert "characters divided by 4" in given.manifest.limits[0]
+
+
+def agent_loop_folder(path: Path, configs: list[AgentConfig]) -> Path:
+    _, suite = data_sets(path.parent / f"{path.name}-data", RULES_ROWS)
+    folder = open_validation(
+        path,
+        suite,
+        prompts=[Prompt.model_validate(row) for row in RULES_ROWS],
+        configs=configs,
+        requirements=[],
+        versions={"webench": "0.1.0"},
+        clock=FakeClock(),
+    )
+    return folder.root
+
+
+def test_an_attempt_id_gives_its_provider_and_mode_and_the_method_stays(tmp_path: Path) -> None:
+    configs = [agent_config(side=side) for side in ("base", "candidate")]
+    root = agent_loop_folder(tmp_path / "stage", configs)
+    call = web_call("research", served_by="research:parallel:pro")
+    steps = [model_turn(), call, call.model_copy(update={"effort": "lite"}), web_call(served_by="search:exa")]
+    store(root, *(agent_response("s1", config, steps=steps) for config in configs))
+    given = load_runs([root])
+    called = [(made.method, made.provider, made.effort) for made in given.answers[0].calls]
+    assert called == [("research", "parallel", "pro"), ("research", "parallel", "lite"), ("search", "exa", None)]
+    assert "working calls with no method" not in {gap.what for gap in explain(given).gaps}
+
+
+@pytest.mark.parametrize(
+    ("second", "names"),
+    [
+        ({"release": "0.3.0"}, ["candidate 0.2.0", "candidate 0.3.0"]),
+        ({"webrouter": "git:9999999"}, ["candidate git:0123abc", "candidate git:9999999"]),
+    ],
+)
+def test_a_folder_reused_for_a_second_candidate_names_each_by_its_release_or_build(
+    tmp_path: Path, second: dict[str, str], names: list[str]
+) -> None:
+    configs = [agent_config(side="base"), agent_config(side="candidate"), agent_config(side="candidate", **second)]
+    root = agent_loop_folder(tmp_path / "stage", configs)
+    store(root, *(agent_response(row["id"], config) for config in configs for row in RULES_ROWS))
+    contrasts = explain(load_runs([root])).contrasts
+    assert [(one.contrast.later, one.contrast.reference, one.pairs) for one in contrasts] == [
+        (name, "base", 4) for name in names
+    ]
+
+
+def test_a_contrast_names_what_differs_between_its_arms(tmp_path: Path, runs: list[Path]) -> None:
+    configs = [agent_config(side="base"), agent_config(side="candidate")]
+    root = agent_loop_folder(tmp_path / "stage", configs)
+    store(root, *(agent_response("s1", config) for config in configs))
+    (stage,) = load_runs([root]).manifest.contrasts
+    assert (stage.varies, stage.also_differs) == ("the WebRouter build and its router release", [])
+    (pair,) = load_runs(runs).manifest.contrasts
+    assert pair.varies is None or pair.also_differs == []
+    assert "the MCP server" in [pair.varies, *pair.also_differs]
+
+
+def test_a_models_built_in_searches_are_calls_of_unknown_cost_with_a_note(tmp_path: Path) -> None:
+    base = agent_config(side="base")
+    native = agent_config(side=None, name="native", arm="native", webrouter=None, router=None, release=None)
+    root = agent_loop_folder(tmp_path / "stage", [base, native])
+    turn = model_turn(0.05).model_copy(update={"web_searches": 2})
+    store(root, *(agent_response(row["id"], base) for row in RULES_ROWS))
+    store(root, *(agent_response(row["id"], native, steps=[turn]) for row in RULES_ROWS))
+    given = load_runs([root])
+    report = explain(given)
+    contrast = report.contrasts[0]
+    assert [part.group for part in contrast.by_route] == []
+    assert next(arm for arm in report.arms if arm.arm == "native").totals["web_calls"] == 2
+    assert contrast.cost is not None and contrast.cost.web_split is None
+    assert {(gap.missing, gap.of) for gap in report.gaps if gap.what == "calls of unknown cost"} == {(8, 8)}
+    assert any("fees and time are in the model's" in limit for limit in given.manifest.limits)
+
+
+def test_a_call_that_reads_a_jobs_result_is_a_poll(tmp_path: Path) -> None:
+    config = server_config("nimble-mcp")
+    path = folder_of(tmp_path, "jobs", config)
+    tools = ["nimble_agents_run", "nimble_agents_run_status", "nimble_agents_run_result", "nimble_task_results"]
+    store(path, agent_response("s1", config, steps=[model_turn(), *(web_call(request=request(t)) for t in tools)]))
+    (answer,) = load_runs([folder_of(tmp_path, "other", server_config()), path]).answers
+    assert [made.role for made in answer.calls] == ["work", "poll", "poll", "poll"]
+
+
+def test_a_vendor_run_counts_its_boards_questions_and_lists_the_rest(tmp_path: Path) -> None:
+    names = ["exa.research@high", "exa.research@low"]
+    folder = run_folder(tmp_path, names, [response(q, name, cost=0.01) for q in ("q1", "q2") for name in names])
+    first, second = (json.loads(line) for line in folder.prompts.read_text().splitlines())
+    folder.prompts.write_text("".join(json.dumps(one) + "\n" for one in (first, {**second, "split": "pick"})))
+    given = load_runs([folder.root])
+    assert {one.question_id for one in given.answers} == {"q1"}
+    assert [(left.count, "test split" in left.reason) for left in given.manifest.exclusions] == [(2, True)]
+    assert {one.question_id for one in load_runs([folder.root], prompt_ids=["q1", "q2"]).answers} == {"q1", "q2"}
+
+
+def test_a_vendor_run_has_no_turns_splits_model_cost_by_tokens_and_knows_its_timeouts(tmp_path: Path) -> None:
+    names = ["exa.search@high", "exa.search@low"]
+    answers = [
+        response(q, name, cost=0.01, writer_s=1.0, writer_cost=cost)
+        for q in ("q1", "q2")
+        for name, cost in zip(names, (0.04, 0.02), strict=True)
+    ]
+    counted = [
+        one.model_copy(
+            update={"steps": [one.steps[0], one.steps[1].model_copy(update={"tokens_in": 900, "tokens_out": 100})]}
+        )
+        for one in answers
+    ]
+    late = [
+        response("q3", name, status="vendor_error", error_kind="timeout", error="research job 1 took over 600s")
+        for name in names
+    ]
+    report = explain(load_runs([run_folder(tmp_path, names, [*counted, *late]).root]))
+    cost = report.contrasts[0].cost
+    assert cost is not None and cost.model_split is not None and cost.model_split.unit == "thousand tokens"
+    assert [(arm.failed, arm.timeouts, arm.overhead.model_turns) for arm in report.arms] == [(0, 1, None)] * 2
+
+
+def test_check_rules_prints_its_verdicts_when_an_explanation_cannot_be_written(
+    tmp_path: Path, runs: list[Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "harness_rules.toml").write_text(
+        '[[rule_set]]\nname = "report-only"\ndescription = "no gate"\n'
+        'rules = [{ kind = "answered_share", min = 0.0 }]\n'
+    )
+    (runs[1] / "explain-vs-first.json").mkdir()
+    assert Commands(api, tmp_path, {}).check(Check(rules="report-only", run=runs)) == 0
+    out = capsys.readouterr().out
+    assert out.index("PASS") < out.index("not explained: later vs first:")
+
+
+def test_a_budget_of_0_is_read(tmp_path: Path) -> None:
+    config = server_config(cost_budget="told")
+    path = folder_of(tmp_path, "tight", config)
+    store(path, agent_response("s1", config))
+    budgets = BudgetsFile(
+        source="a file",
+        cost_seed=1,
+        time_seed=1,
+        typical=Typical(cost_usd=0.0, time_s=None, answers=None),
+        budgets={"s1": QuestionBudget(cost_usd=0.0, time_s=None)},
+    )
+    (path / BUDGETS_FILE).write_text(budgets.model_dump_json())
+    (answer,) = load_runs([folder_of(tmp_path, "other", server_config()), path]).answers
+    assert answer.budget_usd == 0.0

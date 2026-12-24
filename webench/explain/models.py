@@ -18,6 +18,12 @@ PercentileRule = Literal["nearest_rank", "floor_rank", "count_rank"]
 int(q(n-1)), ``count_rank`` int(qn). The first two take the usual median; ``count_rank`` takes its own at q = 0.5."""
 
 
+BUILT_IN_MEASURES = frozenset(
+    {"total_cost_usd", "web_cost_usd", "model_cost_usd", "latency_s", "latency_p50_s", "latency_p90_s", "web_calls"}
+)
+"""What a report measures on its own, so no metric may take these names."""
+
+
 class ExplainCall(Record):
     """One web call an arm's agent made."""
 
@@ -70,8 +76,8 @@ class ExplainAnswer(Record):
     latency_s: float | None = Field(default=None, ge=0)
     model_turns: int | None = Field(default=None, ge=0)
     tokens: int | None = Field(default=None, ge=0)
-    budget_usd: float | None = Field(default=None, gt=0)
-    deadline_s: float | None = Field(default=None, gt=0)
+    budget_usd: float | None = Field(default=None, ge=0)
+    deadline_s: float | None = Field(default=None, ge=0)
     calls: list[ExplainCall] = Field(default_factory=list)
     trace: str | None = None  # where the full trace is, for whoever may read it
 
@@ -158,6 +164,8 @@ class ExplainManifest(Record):
         ):
             if len(set(names)) != len(names):
                 raise ValueError(f"two {kind} share a name")
+        if taken := sorted({metric.name for metric in self.metrics} & BUILT_IN_MEASURES):
+            raise ValueError(f"the report has its own measures called {', '.join(taken)}: rename those metrics")
         return self
 
 

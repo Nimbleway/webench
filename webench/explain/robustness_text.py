@@ -12,7 +12,7 @@ def _cell(row: WithoutSetup | None, units: Units) -> str:
         return NONE
     if row.comparison is None:
         return "**only this setup has it**"
-    change = units.change(row.measure, row.comparison.change)
+    change = units.change(row.measure, row.comparison.change, row.comparison.questions)
     return f"{change} **now {row.comparison.verdict}**" if row.changes_verdict else change
 
 
@@ -47,10 +47,11 @@ def finished_text(reports: Sequence[ContrastReport], units: Units) -> str | None
     for report in unfinished:
         done = report.finished
         low, high = (f"{bound:+.1%}" for bound in done.change.ci95)
+        interval = f" ({low} to {high})" if done.questions >= units.min_pairs else ""
         scores = [units.value(units.headline, score) for score in (done.later_score, done.reference_score)]
         lines.append(
             [heading(report.contrast.name, report.condition), f"{done.later:.1%}", f"{done.reference:.1%}"]
-            + [f"{done.change.mean_diff:+.1%} ({low} to {high})", done.verdict]
+            + [f"{done.change.mean_diff:+.1%}{interval}", done.verdict]
             + [" / ".join(scores), f"{done.both_finished} of {report.pairs}"]
         )
     header = ["Contrast", "Later arm finished", "Reference finished", "Change (95% interval)", ""]
