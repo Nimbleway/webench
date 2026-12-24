@@ -721,6 +721,21 @@ class BoardsAndBenchmark(WebenchError):
     """``release run`` was given boards and a benchmark: the provider table is built from one or the other."""
 
 
+class DepthAndDepthModel(WebenchError):
+    """``release run`` was asked to train a depth model and given one: the candidate has one or the other."""
+
+
+class DepthModelOutdated(WebenchError):
+    """A depth model given to ``release run`` was trained under other inputs than the run's, so the run can't score
+    it as it scores what it builds."""
+
+    def __init__(self, folder: str, changed: list[str]) -> None:
+        super().__init__(
+            f"{folder}: this depth model was trained under other inputs ({', '.join(changed)}); train it again with "
+            "`webench router build plan-depth` and compare it again"
+        )
+
+
 class BenchmarkNotReady(WebenchError):
     """A benchmark check says NO (a key, the answer writer, the judge, the suite): nothing is asked."""
 

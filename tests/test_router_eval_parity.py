@@ -95,10 +95,7 @@ def measured(tmp_path_factory: pytest.TempPathFactory) -> dict[tuple[str, str], 
     benchmark = router_eval._benchmark_test(dataset, settings)
     sets = [
         benchmark,
-        *(
-            router_eval._labelled_set(name, pinned_inputs(dataset, files, name), labels)
-            for name, files in named.items()
-        ),
+        *(router_eval.labelled_set(name, pinned_inputs(dataset, files, name), labels) for name, files in named.items()),
     ]
     for labelled in sets:
         truth = [row.label for row in labelled.rows]

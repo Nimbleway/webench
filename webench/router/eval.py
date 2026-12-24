@@ -97,6 +97,7 @@ __all__ = [
     "Routers",
     "evaluate_router",
     "fit_depth",
+    "labelled_set",
     "load_routers",
     "pick_tool",
     "tool_table_from_rows",
@@ -472,7 +473,7 @@ def _labelled_rows(labelled: TrainingInput, labels: tuple[str, ...]) -> list[_La
     return rows
 
 
-def _labelled_set(name: str, inputs: tuple[TrainingInput, ...], labels: tuple[str, ...]) -> LabelledSet:
+def labelled_set(name: str, inputs: tuple[TrainingInput, ...], labels: tuple[str, ...]) -> LabelledSet:
     """The files' rows in order, a question scored once (compared as the depth model's build compares them)."""
     rows = [row for labelled in inputs for row in _labelled_rows(labelled, labels)]
     once: dict[str, _LabelledRow] = {}
@@ -609,7 +610,7 @@ def evaluate_router(request: RouterEvalRequest) -> RouterEvalOutcome:
     held_out = _held_out_order(test)
     named = _named_sets(request, settings)
     sets = [
-        _labelled_set(name, pinned_inputs(dataset, files, f"router_eval.sets.{name}"), labels)
+        labelled_set(name, pinned_inputs(dataset, files, f"router_eval.sets.{name}"), labels)
         for name, files in named.items()
     ]
     held_out_routes, unavailable = _held_out_routes(training, settings, routers.table.version, held_out)

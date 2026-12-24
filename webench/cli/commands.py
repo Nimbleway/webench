@@ -20,6 +20,7 @@ from webench.cli.settings import (
     Check,
     CheckFlags,
     ClosedBook,
+    CompareDepth,
     Costs,
     CostsReconcile,
     DatasetBuild,
@@ -348,6 +349,8 @@ class Commands:
         """Dispatch ``router eval`` or the selected router build target."""
         if cmd.eval is not None:
             return self.router_eval(cmd.eval)
+        if cmd.compare_depth is not None:
+            return self.compare_depth(cmd.compare_depth)
         if cmd.e2e is not None:
             return self.router_e2e(cmd.e2e)
         build = subcommand(cmd, RouterBuild)
@@ -474,6 +477,29 @@ class Commands:
             print(line)
         print(f"wrote {out.file} (sha256 {out.sha256})")
         print(f"recorded in {request.candidate / CANDIDATE_FILE}")
+        return 0
+
+    def compare_depth(self, cmd: CompareDepth) -> int:
+        request = self.api.CompareDepthRequest(
+            candidate=resolve(self.root, cmd.candidate),
+            datasets=resolve_location(self.root, cmd.datasets),
+            datasets_manifest_sha256=cmd.datasets_manifest_sha256,
+            baseline=cmd.baseline,
+            release=resolve(self.root, cmd.release),
+            cache=resolve(self.root, cmd.cache),
+            results=None if cmd.results is None else resolve_location(self.root, cmd.results),
+        )
+        out = self.api.compare_depth(request)
+        check = out.check
+        print(
+            f"{check.set}, {check.n} questions: new {check.accuracy:.1%}, webrouter {check.baseline} "
+            f"{check.baseline_accuracy:.1%}, difference {_diff(check.diff)} points"
+        )
+        rule = f"the interval must stay above -{100 * check.max_drop:g} points"
+        print(f"{'passes' if check.passed else 'fails'}: {rule}")
+        print(f"wrote {out.file} (model sha256 {check.sha256})")
+        if out.uploaded is not None:
+            print(f"uploaded {request.candidate} to {out.uploaded}")
         return 0
 
     def router_e2e(self, cmd: RouterE2E) -> int:
@@ -610,6 +636,7 @@ class Commands:
             suite=_suite(self.root, sub.suite),
             out=_local_out(self.root, sub.out),
             depth=sub.depth,
+            depth_model=None if sub.depth_model is None else resolve(self.root, sub.depth_model),
             boards=tuple(resolve_location(self.root, uri) for uri in sub.boards or ()),
             benchmark=None if sub.benchmark is None else _local_out(self.root, sub.benchmark),
             baseline=sub.baseline,

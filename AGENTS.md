@@ -267,6 +267,22 @@ Three things the frozen 0.2.0 rows don't show:
   (`DEFAULT_DROPS_DEPTH` in `router/modes.py`).
 - **Research request shape.** The frozen export records no request shape. Its historical row comparison uses the published quality, cost and latency.
 
+### Comparing a depth model with the released one
+
+`webench router compare-depth` scores a `plan-depth` folder and the released depth model on the same held-out questions
+(`[depth_check].set`), both behind the released tool table. No keys, no paid call.
+
+```sh
+uv run --extra train webench router compare-depth --candidate <plan-depth folder> \
+  --datasets <folder or s3://bucket/prefix> [--baseline <version>] [--results <folder or s3://bucket/prefix>]
+```
+
+- **The rule** (`[depth_check]` in `release.toml`): the new model passes when the paired 95% interval of its accuracy
+  minus the released one's stays above `-max_drop`. A fail still exits 0: it is a report, and nothing is replaced.
+- It writes `depth_check.json` beside the model: both accuracies, the difference with its interval, the verdict and both
+  models' sha256. `--results` uploads the folder to `<results>/<model sha256>`, so a model can be fetched by its sha256.
+- `release run --depth-model <folder>` ships that exact file: see below.
+
 ### Evaluating a candidate
 
 `webench router eval` scores a candidate's tool table, and its depth model when it has one, on labelled sets. No keys,
@@ -464,6 +480,9 @@ uv run webench release run --datasets <folder or s3://...> --suite <suite or dat
 ```
 
 - **What is built:** the tool table always; `stage2.json` with `--depth` (which needs `uv run --extra train`);
+  `--depth-model <plan-depth folder>` puts that folder's `stage2.json` in the candidate as it is instead, and trains
+  nothing. It is refused (`DepthModelOutdated`) when it was trained on another dataset manifest, release file or library
+  version than the run's. It isn't held to `[depth_check]` here: run `router compare-depth` first;
   `method_table.json` with `--boards <board or run folder> ...`, its carried rows taken from the baseline's own table.
   `--benchmark <folder>` builds it from a finished `release benchmark` folder's boards instead, and keeps its
   `cost.json` and `benchmark_result.json` under `benchmark/`; one that isn't `complete`, or lacks a board, is refused
@@ -471,7 +490,7 @@ uv run webench release run --datasets <folder or s3://...> --suite <suite or dat
   `--baseline` names the released WebRouter, the newest on PyPI if unset.
 - **Checks come first:** before the folder is touched, a run is refused when the baseline doesn't read a file asked for
   (`BaselineCannotRead`), the release file lacks a table a step needs (`ReleaseTargetMissing`: `[tool_table]` and
-  `[router_eval]`, `[stage2]` with `--depth`, `[method_table]` with `--boards`), there is no spend cap, the suite or a
+  `[router_eval]`, `[stage2]` with `--depth` or `--depth-model`, `[method_table]` with `--boards`), there is no spend cap, the suite or a
   model is unknown, or `--results` is inside `--out` or can't be created. The models', the judge's and
   every evidence vendor's keys are checked after the free steps, before any question is asked; when the folder holds a result that
   needed a pilot, before those steps too, so a refusal leaves that result and its upload as they were.
