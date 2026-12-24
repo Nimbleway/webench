@@ -37,7 +37,8 @@ def _aws_region() -> str | None:
 
 @cache
 def _boto3() -> Any:
-    """boto3, imported once, on first use: it is optional (``pip install boto3``). None when it isn't installed."""
+    """boto3, imported once, on first use: it comes with the ``litellm`` extra. None when it isn't
+    installed."""
     try:
         import boto3
     except ImportError:
@@ -49,7 +50,7 @@ def _setup_problem() -> str | None:
     """Why a ``bedrock:`` model can't run here (no region, no credentials), checked locally; None if it can."""
     boto3 = _boto3()
     if boto3 is None:
-        return "bedrock: models need boto3 (pip install boto3)"
+        return "bedrock: models need boto3: pip install 'web-evals[litellm]'"
     session = boto3.Session(region_name=_aws_region())
     if not session.region_name:
         return "bedrock: models need a region: set AWS_REGION"

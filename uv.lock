@@ -2773,19 +2773,24 @@ wheels = [
 name = "web-evals"
 source = { editable = "judge" }
 dependencies = [
-    { name = "litellm", extra = ["mcp"] },
     { name = "pydantic" },
     { name = "requests" },
     { name = "webrouter" },
 ]
 
+[package.optional-dependencies]
+litellm = [
+    { name = "litellm", extra = ["mcp"] },
+]
+
 [package.metadata]
 requires-dist = [
-    { name = "litellm", extras = ["mcp"], specifier = ">=1.108.0,<1.111" },
+    { name = "litellm", extras = ["mcp"], marker = "extra == 'litellm'", specifier = ">=1.108.0,<1.111" },
     { name = "pydantic", specifier = ">=2.11,<3" },
     { name = "requests", specifier = ">=2.31" },
     { name = "webrouter", extras = ["search"], specifier = ">=0.14.0,<1" },
 ]
+provides-extras = ["litellm"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -2794,6 +2799,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=5.0" },
     { name = "ruff", specifier = ">=0.6" },
     { name = "types-requests" },
+    { name = "web-evals", extras = ["litellm"] },
 ]
 
 [[package]]
@@ -2807,7 +2813,7 @@ dependencies = [
     { name = "packaging" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
-    { name = "web-evals" },
+    { name = "web-evals", extra = ["litellm"] },
     { name = "webrouter" },
 ]
 
@@ -2845,7 +2851,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.7" },
     { name = "scikit-learn", marker = "extra == 'train'", specifier = ">=1.10" },
     { name = "scipy", marker = "extra == 'train'", specifier = ">=1.13" },
-    { name = "web-evals", editable = "judge" },
+    { name = "web-evals", extras = ["litellm"], editable = "judge" },
     { name = "webrouter", specifier = "==0.19.0" },
 ]
 provides-extras = ["s3", "train"]

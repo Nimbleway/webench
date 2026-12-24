@@ -22,20 +22,23 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    # Judge models other than Valar and Bedrock (--model). The upper bound keeps a new
-    # release out until a reviewed change raises it (uv.lock pins the tested one, with hashes).
-    "litellm[mcp]>=1.108.0,<1.111",
     "pydantic>=2.11,<3",
     "requests>=2.31",
     # Evidence search for the judge version's providers (Nimble, Exa, Parallel).
     "webrouter[search]>=0.14.0,<1",
 ]
 
+[project.optional-dependencies]
+# Every judge model but Valar's: LiteLLM serves them, or lists what a Bedrock model takes and costs. The upper bound
+# keeps a new release out until a reviewed change raises it (uv.lock pins the tested one, with hashes).
+litellm = ["litellm[mcp]>=1.108.0,<1.111"]
+
 [project.scripts]
 web-evals = "web_evals.cli:main"
 
 [dependency-groups]
 dev = [
+    "web-evals[litellm]",
     "mypy>=1.11",
     "pytest>=8.0",
     "pytest-cov>=5.0",

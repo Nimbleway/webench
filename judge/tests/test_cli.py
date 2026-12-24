@@ -1,5 +1,6 @@
 import io
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -109,6 +110,26 @@ def test_check_names_the_right_key_for_each_kind_of_model(
     cli.main(["check", *MODEL_ARGS, "--model", model, "--evidence", "nimble"])
     roles = [line for line in capsys.readouterr().out.splitlines() if line.startswith(("judge", "verifier"))]
     assert len(roles) == 2 and all(label in line for line in roles)
+
+
+@pytest.mark.parametrize("model", ["gpt-4.1", "bedrock:zai.glm-5"])
+@pytest.mark.parametrize("flags", [[], ["--dry-run"], ["--max-cost-usd", "5"]])
+def test_without_litellm_a_model_that_needs_it_stops_with_the_install_command(
+    model: str, flags: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setitem(sys.modules, "litellm", None)  # as on an install without the extra
+    answers = _answers(tmp_path, json.dumps({"question": "q", "answer": "x"}))
+    for command in (["check"], ["score", str(answers), *flags]):
+        with pytest.raises(SystemExit) as stopped:
+            cli.main([*command, "--model", model])
+        assert stopped.value.code == 2
+        assert "pip install 'web-evals[litellm]'" in capsys.readouterr().err
+
+
+def test_a_valar_judge_needs_no_litellm(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "litellm", None)
+    monkeypatch.setenv("VALAR_API_KEY", "k")
+    Judge(model=JUDGE_MODEL).check()
 
 
 def test_a_missing_key_stops_the_run_before_any_answer(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
