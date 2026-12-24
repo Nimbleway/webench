@@ -134,11 +134,17 @@ resamples = 1000
 # The V2 question runs held out of the depth model's training, labelled with the tool each was written for.
 v2_test = ["v2/scale_r21/kept.jsonl", "v2/scale_r22/kept.jsonl", "v2/scale_s21/kept.jsonl", "v2/scale_s22/kept.jsonl"]
 
-# When a new depth model may replace the released one (`webench router compare-depth`): both route this set's questions,
-# and the 95% interval of the difference in accuracy must rule out a drop larger than max_drop (0.02 is 2 points).
+# When a new depth model may replace the released one (`webench router compare-depth`): both route the questions of
+# `pairs`, each takes the judged answer of the tool it picks, and three paired 95% intervals must all hold. Quality must
+# rule out a drop of max_quality_drop (0.02 is 2 points of 100), cost and time a rise of that share of the released
+# model's mean: quality alone would reward sending everything to research. Set before a model is scored, not after.
+# `set` is where label accuracy is reported; it decides nothing.
 [depth_check]
+pairs = ["v2/router_e2e/pairs.jsonl", "v2/router_e2e_everyday/pairs.jsonl"]
+max_quality_drop = 0.02
+max_cost_rise = 0.10
+max_latency_rise = 0.10
 set = "v2_test"
-max_drop = 0.02
 
 # How `webench router e2e` draws its intervals: the paired bootstrap against always-search and the random split at a
 # router's own research share.

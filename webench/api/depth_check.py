@@ -1,25 +1,32 @@
-"""``webench router compare-depth``: a depth model against the released one, on the same held-out questions. No keys,
-no paid call.
+"""``webench router compare-depth``: a depth model against the released one, on the answers each leads to. No keys, no
+paid call.
 
-Both are asked behind the released tool table, as WebRouter runs them, so the depth model is all that differs. The
-rule is ``[depth_check]``'s: the 95% interval of the paired difference in accuracy must rule out a drop larger than
-``max_drop``. The result is ``depth_check.json`` beside the model; the released model isn't replaced here.
+Both are asked behind the released tool table, as WebRouter runs them, so the depth model is all that differs. Each
+question has a saved, judged Search answer and Research answer; a model gets the one of the tool it picks. The rule is
+``[depth_check]``'s: paired 95% intervals must rule out a larger drop in quality, and a larger rise in cost and in time,
+than it allows. Label accuracy is reported and decides nothing: the tool a question was written for isn't always the
+one that answers it better. The result is ``depth_check.json`` beside the model; the released model isn't replaced here.
 """
 
 import json
+import statistics
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 
+from pydantic import Field
 from web_router.routing.data_driven.stage2 import checked_stage2
 from web_router.routing.data_driven.table import checked_table
 
-from webench.errors import CandidateFolderUnusable, ReleaseTargetMissing
+from webench.errors import CandidateFolderUnusable, NoRowsToScore, ReleaseTargetMissing, UnreadableTrainingRow
 from webench.hashing import sha256_hex
 from webench.models import Record
 from webench.release import read_release
 from webench.router.candidate import CANDIDATE_FILE, Artifact, write_atomically
+from webench.router.e2e import side
+from webench.router.e2e_models import Answer, Pair, Side
 from webench.router.eval import Routers, labelled_set
-from webench.router.rows import pinned_inputs
+from webench.router.rows import TrainingInput, parse_row, pinned_inputs, read_lines
 from webench.router.stage2 import STAGE2_FILE
 from webench.router.tool_table import TOOL_TABLE_FILE
 from webench.stats import PairedDiff, paired_bootstrap
@@ -47,6 +54,42 @@ class CompareDepthRequest(Record):
     """Where to upload the folder, into a folder of its own named by the model's sha256."""
 
 
+class PairedAnswer(Answer):
+    """An answer the rule can use: on the board's 0-1 quality, with a known cost."""
+
+    quality: float = Field(ge=0, le=1)
+    cost_usd: float = Field(ge=0, allow_inf_nan=False)
+    latency_s: float = Field(ge=0, allow_inf_nan=False)
+
+
+class AnsweredPair(Pair):
+    """A row of a ``[depth_check].pairs`` file."""
+
+    search: PairedAnswer
+    research: PairedAnswer
+
+
+class Change(Record):
+    """What a question's answer is worth under each model, on average, and whether the new one's stays in its limit."""
+
+    new: float
+    released: float
+    diff: PairedDiff
+    """New minus released, over the same questions."""
+    limit: float
+    """The largest change for the worse the interval may reach, in the same unit."""
+    passed: bool
+
+
+class LabelAccuracy(Record):
+    """How often each model picks the tool a question was written for: reported, never part of the rule."""
+
+    set: str
+    new: float
+    released: float
+    diff: PairedDiff
+
+
 class DepthCheck(Record):
     """``depth_check.json``."""
 
@@ -58,14 +101,17 @@ class DepthCheck(Record):
     baseline_sha256: str
     """The released model's stage2.json."""
     datasets_manifest_sha256: str
-    set: str
+    pairs: dict[str, str]
+    """The files of judged answers, with their sha256."""
     n: int
-    accuracy: float
-    baseline_accuracy: float
-    diff: PairedDiff
-    """The new model's accuracy minus the released one's, over the same questions."""
-    max_drop: float
+    rerouted: int
+    """The questions the two models send to different tools: only these can differ."""
+    quality: Change
+    cost_usd: Change
+    latency_s: Change
     passed: bool
+    """All three stay in their limits."""
+    labels: LabelAccuracy
 
 
 class CompareDepthOutcome(Record):
@@ -93,17 +139,41 @@ def read_depth_model(folder: Path) -> DepthModel:
     return DepthModel(artifact=candidate.artifacts[STAGE2_ARTIFACT], data=files[STAGE2_FILE])
 
 
+def answered_pairs(inputs: Sequence[TrainingInput]) -> list[AnsweredPair]:
+    """The files' rows; UnreadableTrainingRow for a bad row or a question given twice."""
+    pairs: dict[str, AnsweredPair] = {}
+    for source in inputs:
+        for number, line in read_lines(source):
+            pair = parse_row(line, source.path, number, AnsweredPair)
+            if pair.prompt_id in pairs:
+                raise UnreadableTrainingRow(
+                    path=str(source.path), line=number, field="prompt_id", error_type="duplicate"
+                )
+            pairs[pair.prompt_id] = pair
+    if not pairs:
+        raise NoRowsToScore("depth_check.pairs")
+    return list(pairs.values())
+
+
+def _values(
+    pairs: Sequence[AnsweredPair], picks: Mapping[str, Side], value: Callable[[PairedAnswer], float]
+) -> dict[str, float]:
+    return {
+        pair.prompt_id: value(pair.research if picks[pair.prompt_id] == "research" else pair.search) for pair in pairs
+    }
+
+
 def compare_depth(
     request: CompareDepthRequest, baselines: BaselineSource | None = None, store: ObjectStore | None = None
 ) -> CompareDepthOutcome:
-    """Score both models on ``[depth_check]``'s set and say whether the new one passes its rule."""
+    """Score both models on ``[depth_check]``'s judged answers and say whether the new one passes its rule."""
     release = read_release(request.release)
     if release.depth_check is None or release.router_eval is None or release.tool_table is None:
         missing = next(name for name in ("depth_check", "router_eval", "tool_table") if getattr(release, name) is None)
         raise ReleaseTargetMissing(str(request.release), missing)
     if request.results is not None:
         check_results_destination(request.candidate, request.results)
-    rule, scoring = release.depth_check, release.router_eval
+    rule, scoring, drawing = release.depth_check, release.router_eval, release.router_e2e
     model = read_depth_model(request.candidate)
     baselines = baselines or PyPI()
     baseline = baselines.fetch(request.baseline or baselines.latest(), request.cache / BASELINES)
@@ -115,29 +185,59 @@ def compare_depth(
         manifest_sha256=request.datasets_manifest_sha256,
         store=store,
     )
+    answered = pinned_inputs(dataset, rule.pairs, "depth_check.pairs")
+    pairs = answered_pairs(answered)
     inputs = pinned_inputs(dataset, scoring.sets[rule.set], f"router_eval.sets.{rule.set}")
     rows = labelled_set(rule.set, inputs, release.tool_table.labels).rows
     table = checked_table(baseline.release, json.loads((baseline.data / TOOL_TABLE_FILE).read_bytes()))
 
-    def correct(data: bytes) -> dict[str, float]:
-        routers = Routers(table=table, depth=checked_stage2(json.loads(data)))
-        return {row.query: float(routers.route(row.query)["two_stage"] == row.label) for row in rows}
+    routers = [Routers(table=table, depth=checked_stage2(json.loads(data))) for data in (model.data, released)]
 
-    new, old = correct(model.data), correct(released)
-    diff = paired_bootstrap(new, old, seed=scoring.seed, resamples=scoring.resamples)
+    def picks(router: Routers) -> dict[str, Side]:
+        return {pair.prompt_id: side(router.route(pair.query)["two_stage"]) for pair in pairs}
+
+    def correct(router: Routers) -> dict[str, float]:
+        return {row.query: float(router.route(row.query)["two_stage"] == row.label) for row in rows}
+
+    new_picks, old_picks = map(picks, routers)
+
+    def change(value: Callable[[PairedAnswer], float], *, drop: float | None = None, rise: float = 0.0) -> Change:
+        """``value``'s change; a ``drop`` it may fall by, or the share of the released mean it may ``rise`` by."""
+        new, old = (_values(pairs, chosen, value) for chosen in (new_picks, old_picks))
+        diff = paired_bootstrap(new, old, seed=drawing.seed, resamples=drawing.resamples)
+        mean = statistics.fmean(old.values())
+        limit = rise * mean if drop is None else drop
+        return Change(
+            new=statistics.fmean(new.values()),
+            released=mean,
+            diff=diff,
+            limit=limit,
+            passed=diff.ci95[1] < limit if drop is None else diff.ci95[0] > -limit,
+        )
+
+    quality = change(lambda answer: answer.quality, drop=rule.max_quality_drop)
+    cost = change(lambda answer: answer.cost_usd, rise=rule.max_cost_rise)
+    latency = change(lambda answer: answer.latency_s, rise=rule.max_latency_rise)
+    new_correct, old_correct = map(correct, routers)
     check = DepthCheck(
         sha256=model.sha256,
         trained_at=model.artifact.trained_at,
         baseline=baseline.version,
         baseline_sha256=sha256_hex(released),
         datasets_manifest_sha256=dataset.manifest_sha256,
-        set=rule.set,
-        n=diff.n,
-        accuracy=sum(new.values()) / diff.n,
-        baseline_accuracy=sum(old.values()) / diff.n,
-        diff=diff,
-        max_drop=rule.max_drop,
-        passed=diff.ci95[0] > -rule.max_drop,
+        pairs={source.name: source.sha256 for source in answered},
+        n=len(pairs),
+        rerouted=sum(new_picks[key] != old_picks[key] for key in new_picks),
+        quality=quality,
+        cost_usd=cost,
+        latency_s=latency,
+        passed=quality.passed and cost.passed and latency.passed,
+        labels=LabelAccuracy(
+            set=rule.set,
+            new=statistics.fmean(new_correct.values()),
+            released=statistics.fmean(old_correct.values()),
+            diff=paired_bootstrap(new_correct, old_correct, seed=scoring.seed, resamples=scoring.resamples),
+        ),
     )
     file = request.candidate / DEPTH_CHECK_FILE
     write_atomically(file, (check.model_dump_json(indent=2) + "\n").encode())

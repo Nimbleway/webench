@@ -8,23 +8,35 @@ import pytest
 
 from tests.release_run_fakes import NEXT_DAY, attempt, written
 from tests.release_run_targets_fakes import STAGE2, TOOL_TABLE, FullBaseline, StoredOutside, make_full_root
-from tests.router_fakes import write_jsonl
+from tests.router_fakes import write_jsonl, write_manifest
 from tests.storage_fakes import MemoryStore
 from webench.api.depth_check import CompareDepthRequest, DepthCheck, compare_depth
 from webench.api.router_build import BuildToolTableRequest, build_stage2
+from webench.cli.commands import depth_check_lines
 from webench.errors import (
     BaselineCannotRead,
     CandidateFolderUnusable,
     DepthAndDepthModel,
     DepthModelOutdated,
+    NoRowsToScore,
     ReleaseInputsChanged,
     ReleaseTargetMissing,
     UnreadableRelease,
+    UnreadableTrainingRow,
 )
 from webench.hashing import file_sha256
 from webench.release import parse_release
 
-RULE = '\n[depth_check]\nset = "held"\nmax_drop = 0.02\n'
+PAIRS = "v2/pairs/pairs.jsonl"
+RULE = f"""
+[depth_check]
+pairs = ["{PAIRS}"]
+max_quality_drop = 0.02
+max_cost_rise = 0.1
+max_latency_rise = 0.1
+set = "held"
+"""
+SAME = {"quality": 0.8, "cost_usd": 0.01, "latency_s": 10.0}
 
 
 @pytest.fixture
@@ -34,6 +46,7 @@ def root(tmp_path: Path) -> Path:
     sets = '[router_eval.sets]\nheld = ["v2/held/kept.jsonl"]\n'
     assert "[router_eval.sets]" not in release
     (tmp_path / "release.toml").write_text(release + "\n" + sets + RULE)
+    save_pairs(tmp_path, [pair(i) for i in range(40)])
     trained(tmp_path)
     return tmp_path
 
@@ -45,6 +58,18 @@ def trained(root: Path) -> None:
             datasets=str(root / "data"), cache=root / ".cache", out=root / "depth", release=root / "release.toml"
         ),
     )
+
+
+def pair(number: int, search: dict[str, float] = SAME, research: dict[str, float] = SAME) -> dict[str, Any]:
+    sides = {"search": {**search, "fully_correct": True}, "research": {**research, "fully_correct": True}}
+    return {"prompt_id": f"q{number}", "query": f"How tall is mountain {number}?", **sides}
+
+
+def save_pairs(root: Path, rows: list[dict[str, Any]]) -> None:
+    (root / "data" / PAIRS).parent.mkdir(exist_ok=True)
+    write_jsonl(root / "data" / PAIRS, rows)
+    names = [str(path.relative_to(root / "data")) for path in sorted((root / "data").rglob("*.jsonl"))]
+    write_manifest(root / "data", names)
 
 
 def model_that_always_says(tool: str, root: Path) -> bytes:
@@ -76,37 +101,87 @@ def replace_model(root: Path, data: bytes) -> None:
 
 def test_the_released_model_compared_with_itself_passes_with_no_difference(root: Path) -> None:
     check = compared(root, shipping((root / "depth" / STAGE2).read_bytes()))
-    assert (check.diff.mean_diff, check.diff.ci95, check.passed) == (0.0, (0.0, 0.0), True)
+    changes = (check.quality, check.cost_usd, check.latency_s)
+    assert [(change.diff.mean_diff, change.diff.ci95, change.passed) for change in changes] == [
+        (0.0, (0.0, 0.0), True)
+    ] * 3
+    assert (check.passed, check.n, check.rerouted, check.labels.diff.mean_diff) == (True, 40, 0, 0.0)
     assert check.sha256 == check.baseline_sha256 == file_sha256(root / "depth" / STAGE2)
     assert json.loads((root / "depth" / "depth_check.json").read_bytes()) == check.model_dump(mode="json")
 
 
-def test_a_drop_the_interval_cannot_rule_out_fails_and_a_wider_limit_passes_it(root: Path) -> None:
+def all_to_research(root: Path, search: dict[str, float], research: dict[str, float]) -> DepthCheck:
+    save_pairs(root, [pair(i, search, research) for i in range(40)])
+    trained(root)
+    replace_model(root, model_that_always_says("research", root))
+    return compared(root, shipping(model_that_always_says("search", root)))
+
+
+@pytest.mark.parametrize(
+    ("research", "failing"),
+    [
+        ({"quality": 0.79, "cost_usd": 0.0109, "latency_s": 10.9}, []),
+        ({"quality": 0.77}, ["quality"]),
+        ({"quality": 0.9, "cost_usd": 0.0111}, ["cost_usd"]),
+        ({"quality": 0.9, "latency_s": 11.1}, ["latency_s"]),
+        ({"quality": 0.95, "cost_usd": 0.001, "latency_s": 1.0}, []),
+    ],
+    ids=["all-within", "worse-answers", "better-but-dearer", "better-but-slower", "better-cheaper-faster"],
+)
+def test_every_limit_must_hold(root: Path, research: dict[str, float], failing: list[str]) -> None:
+    check = all_to_research(root, SAME, {**SAME, **research})
+    assert [name for name in ("quality", "cost_usd", "latency_s") if not getattr(check, name).passed] == failing
+    assert check.passed == (not failing)
+    assert check.rerouted == 40
+
+
+def test_a_drop_the_interval_cannot_rule_out_fails_though_its_mean_is_within(root: Path) -> None:
+    rows = [pair(i, SAME, {**SAME, "quality": 0.99 if i % 2 else 0.6}) for i in range(40)]
+    save_pairs(root, rows)
+    trained(root)
+    replace_model(root, model_that_always_says("research", root))
+    quality = compared(root, shipping(model_that_always_says("search", root))).quality
+    assert quality.diff.mean_diff == pytest.approx(-0.005)
+    assert quality.diff.ci95[0] < -0.02 and not quality.passed
+
+
+def test_label_accuracy_is_reported_and_decides_nothing(root: Path) -> None:
     rows = [{"query": f"How tall is mountain {i}?", "tool": "search"} for i in range(40)]
     rows += [{"query": f"Compare every study on topic {i}", "tool": "research"} for i in range(10)]
     write_jsonl(root / "data" / "v2" / "held" / "kept.jsonl", rows)
-    pin_again(root)
+    check = all_to_research(root, SAME, SAME)
+    assert (check.labels.new, check.labels.released, check.labels.diff.n) == (0.2, 0.8, 50)
+    assert check.labels.diff.ci95[1] < 0 and check.passed
+
+
+@pytest.mark.parametrize(
+    ("rows", "field"),
+    [
+        ([pair(1), pair(1)], "prompt_id"),
+        ([pair(1, {**SAME, "quality": 80.0})], "search.quality"),
+        ([pair(1, SAME, {"quality": 0.8, "latency_s": 1.0})], "research.cost_usd"),
+    ],
+    ids=["a-question-twice", "quality-on-0-100", "no-cost"],
+)
+def test_an_answer_the_rule_cannot_use_is_refused(root: Path, rows: list[dict[str, Any]], field: str) -> None:
+    save_pairs(root, rows)
     trained(root)
-    search, research = (model_that_always_says(tool, root) for tool in ("search", "research"))
-    replace_model(root, research)
-    worse = compared(root, shipping(search))
-    assert (worse.accuracy, worse.baseline_accuracy, worse.n) == (0.2, 0.8, 50)
-    assert worse.diff.ci95[1] < 0 and not worse.passed
-
-    replace_model(root, search)
-    assert compared(root, shipping(research)).passed
-
-    replace_model(root, research)
-    release = root / "release.toml"
-    release.write_text(release.read_text().replace("max_drop = 0.02", "max_drop = 0.99"))
-    assert compared(root, shipping(search)).passed
+    with pytest.raises(UnreadableTrainingRow, match=field):
+        compared(root, FullBaseline())
 
 
-def pin_again(root: Path) -> None:
-    from tests.router_fakes import write_manifest
+def test_a_dataset_with_no_answers_is_refused(root: Path) -> None:
+    save_pairs(root, [])
+    trained(root)
+    with pytest.raises(NoRowsToScore, match="depth_check.pairs"):
+        compared(root, FullBaseline())
 
-    names = [str(path.relative_to(root / "data")) for path in sorted((root / "data").rglob("*.jsonl"))]
-    write_manifest(root / "data", names)
+
+def test_the_command_prints_each_limit_and_the_verdict(root: Path) -> None:
+    lines = depth_check_lines(all_to_research(root, SAME, {**SAME, "cost_usd": 0.02}))
+    assert [line.rsplit(": ", 1)[-1] for line in lines[1:4]] == ["passes", "fails", "passes"]
+    assert "not part of the rule" in lines[4]
+    assert lines[-1] == "the model fails"
 
 
 def test_results_get_the_model_under_its_own_sha256(root: Path) -> None:

@@ -288,7 +288,7 @@ class RouterEval(BaseModel):
 
 
 class CompareDepth(BaseModel):
-    """Compare a depth model with the released one on the same held-out questions, and say whether it passes
+    """Compare a depth model with the released one on the judged answers each leads to, and say whether it passes
     release.toml's [depth_check] rule; writes depth_check.json into its folder. No keys."""
 
     candidate: Path = Field(description="A folder `webench router build plan-depth` wrote.")

@@ -269,18 +269,27 @@ Three things the frozen 0.2.0 rows don't show:
 
 ### Comparing a depth model with the released one
 
-`webench router compare-depth` scores a `plan-depth` folder and the released depth model on the same held-out questions
-(`[depth_check].set`), both behind the released tool table. No keys, no paid call.
+`webench router compare-depth` compares a `plan-depth` folder with the released depth model on the answers each leads to,
+both behind the released tool table. No keys, no paid call.
 
 ```sh
 uv run --extra train webench router compare-depth --candidate <plan-depth folder> \
   --datasets <folder or s3://bucket/prefix> [--baseline <version>] [--results <folder or s3://bucket/prefix>]
 ```
 
-- **The rule** (`[depth_check]` in `release.toml`): the new model passes when the paired 95% interval of its accuracy
-  minus the released one's stays above `-max_drop`. A fail still exits 0: it is a report, and nothing is replaced.
-- It writes `depth_check.json` beside the model: both accuracies, the difference with its interval, the verdict and both
-  models' sha256. `--results` uploads the folder to `<results>/<model sha256>`, so a model can be fetched by its sha256.
+- **The rule** (`[depth_check]` in `release.toml`): both models route the same questions, and each takes the judged answer
+  of the tool it picks. The new one passes when three paired 95% intervals all hold: quality above `-max_quality_drop`,
+  and cost and time below `max_cost_rise` and `max_latency_rise` of the released model's mean. A fail still exits 0: it
+  is a report, and nothing is replaced. Set the limits before scoring a model, never after seeing one.
+- **The answers** are the dataset's `[depth_check].pairs` files, pinned by its manifest. A row holds `prompt_id`, `query`,
+  and for `search` and `research` the `quality` (0-1, the board's), `fully_correct`, `cost_usd` and `latency_s`, the fields
+  `router e2e` scores. Keep one vendor, one judge version and questions neither model trained on.
+- **Its limits:** it holds for the vendor and the day the answers were saved, and a set reused for many models slowly
+  stops being a fair test. Replace the answers now and then.
+- **Label accuracy** (on `[depth_check].set`) is reported and decides nothing: the tool a question was written for isn't
+  always the one that answers it better.
+- It writes `depth_check.json` beside the model: the three comparisons, the label accuracy, the verdict and both models'
+  sha256. `--results` uploads the folder to `<results>/<model sha256>`, so a model can be fetched by its sha256.
 - `release run --depth-model <folder>` ships that exact file: see below.
 
 ### Evaluating a candidate

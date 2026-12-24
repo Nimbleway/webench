@@ -121,6 +121,33 @@ def _diff(diff: Any) -> str:
     return f"{100 * diff.mean_diff:+5.1f} [{100 * low:+5.1f}, {100 * high:+5.1f}]"
 
 
+def depth_check_lines(check: Any) -> list[str]:
+    """The rule's three comparisons with their verdicts, the label accuracy, then the rule's own verdict."""
+    quality, labels = check.quality, check.labels
+    lines = [
+        f"{check.n} questions, {check.rerouted} sent to another tool than webrouter {check.baseline} sends them",
+        f"quality: new {100 * quality.new:.1f}, released {100 * quality.released:.1f}, {_diff(quality.diff)} points, "
+        f"must stay above -{100 * quality.limit:g}: {_verdict(quality.passed)}",
+    ]
+    for name, change, unit in (("cost", check.cost_usd, "USD"), ("time", check.latency_s, "s")):
+        low, high = change.diff.ci95
+        lines.append(
+            f"{name}: new {change.new:.4g}, released {change.released:.4g} {unit} a question, "
+            f"{change.diff.mean_diff:+.4f} [{low:+.4f}, {high:+.4f}], must stay below +{change.limit:.4f}: "
+            f"{_verdict(change.passed)}"
+        )
+    return [
+        *lines,
+        f"label accuracy on {labels.set}, not part of the rule: new {labels.new:.1%}, released {labels.released:.1%}, "
+        f"{_diff(labels.diff)} points",
+        f"the model {_verdict(check.passed)}",
+    ]
+
+
+def _verdict(passed: bool) -> str:
+    return "passes" if passed else "fails"
+
+
 def router_e2e_lines(result: Any) -> list[str]:
     """One line per policy (quality and differences on 0-100), then each router against a random split."""
     left = ", ".join(f"{why} {n}" for why, n in result.left_out.items()) or "none"
@@ -491,12 +518,8 @@ class Commands:
         )
         out = self.api.compare_depth(request)
         check = out.check
-        print(
-            f"{check.set}, {check.n} questions: new {check.accuracy:.1%}, webrouter {check.baseline} "
-            f"{check.baseline_accuracy:.1%}, difference {_diff(check.diff)} points"
-        )
-        rule = f"the interval must stay above -{100 * check.max_drop:g} points"
-        print(f"{'passes' if check.passed else 'fails'}: {rule}")
+        for line in depth_check_lines(check):
+            print(line)
         print(f"wrote {out.file} (model sha256 {check.sha256})")
         if out.uploaded is not None:
             print(f"uploaded {request.candidate} to {out.uploaded}")
