@@ -1,4 +1,5 @@
 import json
+import re
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -488,18 +489,76 @@ def test_firecrawl_accepts_only_v2_measurements_even_after_a_v1_run_resumes(
             api.build_method_table(ROOT, req)
 
 
+def before_the_corrections(release: str) -> str:
+    """release.toml as release 0.2.0 was built with: its carried rows had the previous table's own costs."""
+    return re.sub(r"\[method_table\.carried_costs\]\n(?:[^\[].*\n|\n)*", "", release)
+
+
+def release_0_2_0(out: Path, release: Path) -> api.BuildMethodTableRequest:
+    boards = ROOT / "tests/data/router/release_0_2_0"
+    return api.BuildMethodTableRequest(
+        out=out, release=release, boards=[str(boards / "search_board.json"), str(boards / "research_board.json")]
+    )
+
+
 def test_release_0_2_0s_measured_boards_build_its_shipped_table_with_no_vendor_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     for name in ("OXYLABS_USERNAME", "OXYLABS_PASSWORD", "BRIGHTDATA_API_TOKEN", "BRIGHTDATA_ZONE"):
         monkeypatch.delenv(name, raising=False)
-    boards = ROOT / "tests/data/router/release_0_2_0"
-    req = api.BuildMethodTableRequest(
-        out=tmp_path / "out",
-        release=ROOT / "release.toml",
-        boards=[str(boards / "search_board.json"), str(boards / "research_board.json")],
-    )
-    result = api.build_method_table(ROOT, req)
+    release = tmp_path / "release.toml"
+    release.write_text(before_the_corrections((ROOT / "release.toml").read_text()))
+    result = api.build_method_table(ROOT, release_0_2_0(tmp_path / "out", release))
     shipped = json.loads(files("web_router").joinpath(*DATA_DRIVEN_DATA_DIR, METHOD_TABLE_FILE).read_bytes())
     assert json.loads(result.file.read_bytes()) == shipped
     assert (result.measured_rows, sum(result.carried.values())) == (33, 14)
+
+
+def test_the_repos_release_corrects_two_carried_extract_costs_and_leaves_every_other_byte(tmp_path: Path) -> None:
+    release = tmp_path / "release.toml"
+    release.write_text(before_the_corrections((ROOT / "release.toml").read_text()))
+    before = api.build_method_table(ROOT, release_0_2_0(tmp_path / "before", release)).file.read_bytes().splitlines()
+    after = (
+        api.build_method_table(ROOT, release_0_2_0(tmp_path / "after", ROOT / "release.toml"))
+        .file.read_bytes()
+        .splitlines()
+    )
+
+    costs = {row["arm"]: row["cost"] for row in json.loads(b"\n".join(after))["rows"]}
+    assert (costs["firecrawl.extract@base"], costs["tavily.extract@base"]) == (0.002, 0.0016)
+    assert [(old, new) for old, new in zip(before, after, strict=True) if old != new] == [
+        (b'      "cost": 0.005,', b'      "cost": 0.002,'),
+        (b'      "cost": 0.008,', b'      "cost": 0.0016,'),
+    ]
+
+
+def test_a_carried_cost_replaces_the_cost_alone(request_files: api.BuildMethodTableRequest) -> None:
+    req = request_files
+    assert req.previous
+    other = CARRIED | {"arm": "other.extract@base", "provider": "other"}
+    req.previous.write_text(json.dumps({"rows": [CARRIED, other]}))
+    req.release.write_text(
+        req.release.read_text() + '\n[method_table.carried_costs]\n"example.extract@base" = 0.0004\n'
+    )
+    rows = json.loads(api.build_method_table(ROOT, req).file.read_bytes())["rows"]
+    assert rows[-2:] == [CARRIED | {"cost": 0.0004}, other]
+
+
+@pytest.mark.parametrize(
+    ("correction", "reason"),
+    [
+        ('"gone.extract@base" = 0.001', "gone.extract@base"),
+        (f'"{SEARCH}" = 0.001', "not of a carried tool"),
+        ('"example.extract@base" = -1', "greater than 0"),
+        ('"example.extract@base" = 0', "greater than 0"),
+        ('"example.extract@base" = inf', "finite"),
+    ],
+)
+def test_a_carried_cost_that_cannot_apply_is_refused_before_writing(
+    request_files: api.BuildMethodTableRequest, correction: str, reason: str
+) -> None:
+    req = request_files
+    req.release.write_text(req.release.read_text() + f"\n[method_table.carried_costs]\n{correction}\n")
+    with pytest.raises(api.WebenchError, match=reason):
+        api.build_method_table(ROOT, req)
+    assert not (req.out / "candidate.json").exists()

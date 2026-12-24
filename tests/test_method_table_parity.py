@@ -55,7 +55,7 @@ def test_frozen_subset_reproduces_historical_rows_but_cannot_build_a_release(tmp
     release = read_release(request.release).method_table
     assert release is not None
     comparable = tuple(arm for arm in release.arms if arm != FIRECRAWL)  # site measured v1, current config uses v2
-    historical = release.model_copy(update={"arms": comparable})
+    historical = release.model_copy(update={"arms": comparable, "carried_costs": {}})  # 0.2.0 shipped the old costs
     measurements = Measurements(points, site["judge"], datetime.fromisoformat(site["frozen_at"]).date(), [])
     built = method_table(
         historical, load_vendor_configs(ROOT / "vendor_configs.toml"), measurements, previous_table(None)
