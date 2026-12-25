@@ -210,10 +210,13 @@ class Routers(Record):
 
     table: ToolTable
     depth: Stage2 | None = None
+    browse: bool = True
+    """Whether browse is ranked. WebRouter's own default holds it back: the row's next tool runs, and the depth model is
+    asked when that is search or research."""
 
     @cached_property
     def _router(self) -> DataDrivenRouter:
-        router = DataDrivenRouter(browse=True)
+        router = DataDrivenRouter(browse=self.browse)
         router.table = self.table
         router.stage2 = self.depth
         return router

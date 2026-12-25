@@ -5,10 +5,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from web_router.routing.data_driven.table import checked_table
 
 from tests.release_run_fakes import NEXT_DAY, attempt, written
 from tests.release_run_targets_fakes import STAGE2, TOOL_TABLE, FullBaseline, StoredOutside, make_full_root
-from tests.router_fakes import write_jsonl, write_manifest
+from tests.router_fakes import GOLDEN_TOOL_TABLE, write_jsonl, write_manifest
 from tests.storage_fakes import MemoryStore
 from webench.api.depth_check import CompareDepthRequest, DepthCheck, compare_depth
 from webench.api.router_build import BuildToolTableRequest, build_stage2
@@ -26,6 +27,7 @@ from webench.errors import (
 )
 from webench.hashing import file_sha256
 from webench.release import parse_release
+from webench.router.eval import pick_tool
 
 PAIRS = "v2/pairs/pairs.jsonl"
 RULE = f"""
@@ -143,6 +145,18 @@ def test_a_drop_the_interval_cannot_rule_out_fails_though_its_mean_is_within(roo
     quality = compared(root, shipping(model_that_always_says("search", root))).quality
     assert quality.diff.mean_diff == pytest.approx(-0.005)
     assert quality.diff.ci95[0] < -0.02 and not quality.passed
+
+
+def test_a_question_the_table_ranks_browse_first_for_is_asked_of_the_depth_model(root: Path) -> None:
+    questions = [f"Find the tallest building in city {i}" for i in range(40)]
+    table = checked_table("golden", json.loads(GOLDEN_TOOL_TABLE.read_bytes()))
+    assert {pick_tool(table, question) for question in questions} == {"browse"}
+    dearer = {**SAME, "cost_usd": 0.02}
+    save_pairs(root, [{**pair(i, SAME, dearer), "query": question} for i, question in enumerate(questions)])
+    trained(root)
+    replace_model(root, model_that_always_says("research", root))
+    check = compared(root, shipping(model_that_always_says("search", root)))
+    assert (check.rerouted, check.cost_usd.passed) == (40, False)
 
 
 def test_label_accuracy_is_reported_and_decides_nothing(root: Path) -> None:

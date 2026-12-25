@@ -277,10 +277,11 @@ uv run --extra train webench router compare-depth --candidate <plan-depth folder
   --datasets <folder or s3://bucket/prefix> [--baseline <version>] [--results <folder or s3://bucket/prefix>]
 ```
 
-- **The rule** (`[depth_check]` in `release.toml`): both models route the same questions, and each takes the judged answer
-  of the tool it picks. The new one passes when three paired 95% intervals all hold: quality above `-max_quality_drop`,
-  and cost and time below `max_cost_rise` and `max_latency_rise` of the released model's mean. A fail still exits 0: it
-  is a report, and nothing is replaced. Set the limits before scoring a model, never after seeing one.
+- **The rule** (`[depth_check]` in `release.toml`): both models route the same questions, with browse held back as
+  WebRouter does by default, and each takes the judged answer of the tool it picks. The new one passes when three paired
+  95% intervals all hold: quality above `-max_quality_drop`, and cost and time below `max_cost_rise` and
+  `max_latency_rise` of the released model's mean. A fail still exits 0: it is a report, and nothing is replaced. Set
+  the limits before scoring a model, never after seeing one.
 - **The answers** are the dataset's `[depth_check].pairs` files, pinned by its manifest. A row holds `prompt_id`, `query`,
   and for `search` and `research` the `quality` (0-1, the board's), `fully_correct`, `cost_usd` and `latency_s`, the fields
   `router e2e` scores. Keep one vendor, one judge version and questions neither model trained on.

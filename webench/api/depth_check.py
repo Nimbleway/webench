@@ -1,11 +1,12 @@
 """``webench router compare-depth``: a depth model against the released one, on the answers each leads to. No keys, no
 paid call.
 
-Both are asked behind the released tool table, as WebRouter runs them, so the depth model is all that differs. Each
-question has a saved, judged Search answer and Research answer; a model gets the one of the tool it picks. The rule is
-``[depth_check]``'s: paired 95% intervals must rule out a larger drop in quality, and a larger rise in cost and in time,
-than it allows. Label accuracy is reported and decides nothing: the tool a question was written for isn't always the
-one that answers it better. The result is ``depth_check.json`` beside the model; the released model isn't replaced here.
+Both are asked behind the released tool table with browse held back, as WebRouter runs them unless a caller turns
+browse on, so the depth model is all that differs. Each question has a saved, judged Search answer and Research answer;
+a model gets the one of the tool it picks. The rule is ``[depth_check]``'s: paired 95% intervals must rule out a larger
+drop in quality, and a larger rise in cost and in time, than it allows. Label accuracy is reported and decides nothing:
+the tool a question was written for isn't always the one that answers it better. The result is ``depth_check.json``
+beside the model; the released model isn't replaced here.
 """
 
 import json
@@ -191,7 +192,9 @@ def compare_depth(
     rows = labelled_set(rule.set, inputs, release.tool_table.labels).rows
     table = checked_table(baseline.release, json.loads((baseline.data / TOOL_TABLE_FILE).read_bytes()))
 
-    routers = [Routers(table=table, depth=checked_stage2(json.loads(data))) for data in (model.data, released)]
+    routers = [
+        Routers(table=table, depth=checked_stage2(json.loads(data)), browse=False) for data in (model.data, released)
+    ]
 
     def picks(router: Routers) -> dict[str, Side]:
         return {pair.prompt_id: side(router.route(pair.query)["two_stage"]) for pair in pairs}
