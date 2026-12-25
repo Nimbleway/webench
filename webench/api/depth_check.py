@@ -33,7 +33,7 @@ from webench.errors import (
 )
 from webench.hashing import sha256_hex
 from webench.models import Record
-from webench.release import read_release
+from webench.release import parse_release, read_release_bytes
 from webench.router.candidate import CANDIDATE_FILE, Artifact, candidate_lock, write_atomically
 from webench.router.e2e import side
 from webench.router.e2e_models import Answer, Pair, Side
@@ -111,8 +111,11 @@ class DepthCheck(Record):
     """The new model's stage2.json."""
     trained_at: date
     baseline: str
+    """The released WebRouter, which is also the installed one that did the routing."""
     baseline_sha256: str
     """The released model's stage2.json."""
+    release_sha256: str
+    """The release file the limits were read from."""
     datasets_manifest_sha256: str
     pairs: dict[str, str]
     """The files of judged answers, with their sha256."""
@@ -183,7 +186,8 @@ def compare_depth(
     request: CompareDepthRequest, baselines: BaselineSource | None = None, store: ObjectStore | None = None
 ) -> CompareDepthOutcome:
     """Score both models on ``[depth_check]``'s judged answers and say whether the new one passes its rule."""
-    release = read_release(request.release)
+    release_bytes = read_release_bytes(request.release)
+    release = parse_release(release_bytes, request.release)
     if release.depth_check is None or release.router_eval is None or release.tool_table is None:
         missing = next(name for name in ("depth_check", "router_eval", "tool_table") if getattr(release, name) is None)
         raise ReleaseTargetMissing(str(request.release), missing)
@@ -251,6 +255,7 @@ def compare_depth(
         trained_at=model.artifact.trained_at,
         baseline=baseline.version,
         baseline_sha256=sha256_hex(released),
+        release_sha256=sha256_hex(release_bytes),
         datasets_manifest_sha256=dataset.manifest_sha256,
         pairs={source.name: source.sha256 for source in answered},
         n=len(pairs),

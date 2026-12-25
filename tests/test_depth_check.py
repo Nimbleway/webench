@@ -116,6 +116,7 @@ def test_the_released_model_compared_with_itself_passes_with_no_difference(root:
     ] * 3
     assert (check.passed, check.n, check.rerouted, check.labels.diff.mean_diff) == (True, 40, 0, 0.0)
     assert check.sha256 == check.baseline_sha256 == file_sha256(root / "depth" / STAGE2)
+    assert check.release_sha256 == file_sha256(root / "release.toml")
     assert json.loads((root / "depth" / "depth_check.json").read_bytes()) == check.model_dump(mode="json")
 
 

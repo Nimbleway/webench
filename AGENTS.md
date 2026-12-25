@@ -295,8 +295,9 @@ uv run --extra train webench router compare-depth --candidate <plan-depth folder
   stops being a fair test. Replace the answers now and then.
 - **Label accuracy** (on `[depth_check].set`) is reported and decides nothing: the tool a question was written for isn't
   always the one that answers it better.
-- It writes `depth_check.json` beside the model: the three comparisons, the label accuracy, the verdict and both models'
-  sha256. `--results` uploads the folder to `<results>/<model sha256>`, so a model can be fetched by its sha256.
+- It writes `depth_check.json` beside the model: the three comparisons, the label accuracy, the verdict, both models'
+  sha256 and the release file's. `--results` uploads the folder to `<results>/<model sha256>`, so a model can be fetched
+  by its sha256.
 - `release run --depth-model <folder>` ships that exact file: see below.
 
 ### Evaluating a candidate
