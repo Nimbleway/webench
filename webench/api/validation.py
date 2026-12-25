@@ -4,11 +4,14 @@ Built here, beside ``Runtime``, so ``validation`` never imports ``api``: the val
 parameter, and only the CLI's facade knows which one is real.
 """
 
+import os
+import sys
 from pathlib import Path
 
 from webench.agent.models import missing_model_keys
 from webench.api.models import Env
 from webench.api.runtime import Runtime
+from webench.parity.check import UvProbe
 from webench.validation.candidate_build import BuildPorts
 from webench.validation.commands import ValidateOutcome, ValidatePlan, ValidationRuntime
 from webench.validation.commands import plan_validation as plan_stage
@@ -31,6 +34,8 @@ def validation_runtime(runtime: Runtime | None = None) -> ValidationRuntime:
         clock=production.clock,
         versions=production.versions,
         builds=BuildPorts(baseline=PyPI(), wheels=UvWheels()),
+        probe=lambda root: UvProbe(root, os.environ),
+        note=lambda line: print(line, file=sys.stderr),
         missing_model_keys=missing_model_keys,
     )
 

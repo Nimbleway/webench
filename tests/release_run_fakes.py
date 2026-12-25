@@ -21,7 +21,7 @@ from tests.router_fakes import (
     write_release,
 )
 from tests.test_validation_commands import CAPS, FOUR_PER_TOOL, PICKS, SETTINGS
-from tests.validation_fakes import FakeBaseline, FakeWheels, Workers, data_sets
+from tests.validation_fakes import RELEASES, FakeBaseline, FakeProbe, FakeWheels, Workers, data_sets
 from webench.api.release_run import ReleaseRunOutcome, ReleaseRunRequest, release_run
 from webench.hashing import sha256_hex
 from webench.scoring.web_evals import WebEvalsScorer
@@ -32,8 +32,7 @@ FIRST_DAY = datetime(2027, 3, 1, 12, 0, tzinfo=UTC)
 NEXT_DAY = datetime(2027, 3, 2, 12, 0, tzinfo=UTC)
 PAIRS = 48
 """Two test questions for each of four tools, asked by two models on each of three sides: base, candidate, alone."""
-RELEASES = {"0.17.0": "0.1.2", "0.18.0": "0.1.3", "0.19.0": "0.1.4"}
-"""The router release each released WebRouter logs."""
+
 ROUTER_EVAL = '\n[router_eval]\nbenchmark_test = "test.jsonl"\nseed = 0\nresamples = 50\n\n'
 RELEASE = GOLDEN_RELEASE_TOML + ROUTER_EVAL + CAPS
 TEST_ROWS = [
@@ -111,6 +110,7 @@ class Outside:
             clock=FakeClock(self.day),
             versions=lambda: {"webench": "0.1.0"},
             builds=BuildPorts(baseline=self.baseline, wheels=self.wheels),
+            probe=lambda root: FakeProbe(),
         )
 
     def asked(self) -> list[tuple[str, str]]:

@@ -7,10 +7,11 @@ import json
 import shutil
 import subprocess
 import tarfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 import web_router
 
@@ -24,6 +25,8 @@ from webench.datasets import Suite, load_suite
 from webench.errors import BaselineUnavailable
 from webench.hashing import agent_config_hash, sha256_hex
 from webench.models import AgentConfig, Response, Step
+from webench.parity.facts import ProbeAsk
+from webench.parity.rules import PARITY_RULES
 from webench.router.candidate import Artifact, Candidate
 from webench.scoring.web_evals import WebEvalsScorer
 from webench.store import RunFolder, append_jsonl, atomic_write
@@ -40,6 +43,7 @@ from webench.validation.replay import Build, Pick, price_table
 from webench.validation.run import ValidationTally
 
 HELLO = Hello("0.18.0", "data-driven")
+REPO_ROOT = Path(__file__).parents[1]
 ROWS = [
     {"id": "s1", "tool": "search", "query": "who?", "split": "test"},
     {"id": "e1", "tool": "extract", "query": "read https://example.com", "split": "test"},
@@ -159,11 +163,41 @@ class AgentApi:
         return api.judge_one_arm(folder, plan, env, scorer=scorer or make_scorer(self.judge))
 
 
+RELEASES = {"0.17.0": "0.1.2", "0.18.0": "0.1.3", "0.19.0": "0.1.4"}  # the router release in each WebRouter
+CHECKOUT_RELEASE = "0.2.0"
+
+
+def installed_release(install: Sequence[str]) -> str:
+    """The router release a build's install logs: a wheel's own (``FakeWheels``), a checkout's, or a version's."""
+    if wheels := [part for part in install if part.endswith(".whl")]:
+        return str(json.loads(Path(unquote(urlsplit(wheels[0].split(" @ ")[1]).path)).read_bytes())["version"])
+    if "--with-editable" in install:
+        return CHECKOUT_RELEASE
+    return next(release for version, release in RELEASES.items() if f"=={version}" in " ".join(install))
+
+
+class FakeProbe:
+    """A build's server as the parity check reads it, with ``of_run``'s facts when it is started as a run starts it
+    (without the ``mcp`` extra alone). Records what it was asked."""
+
+    def __init__(self, of_run: Mapping[str, str] | None = None) -> None:
+        self.of_run = of_run or {}
+        self.asked: list[tuple[list[str], ProbeAsk]] = []
+
+    def __call__(self, install: Sequence[str], ask: ProbeAsk) -> dict[str, str]:
+        self.asked.append((list(install), ask))
+        release = installed_release(install)
+        facts = {"tool.web_run": "served", "reply.max_chars": "8000", "router.release": f"data-driven {release}"}
+        users = any("[mcp]" in part for part in install)
+        return {**facts, **({} if users else self.of_run)}
+
+
 def data_sets(root: Path, rows: list[dict[str, str]] = ROWS) -> tuple[Path, Suite]:
     """``root/data_sets`` with one question file of ``rows``, its manifest, and a suite ``fresh`` naming it."""
     folder = root / "data_sets"
     (folder / "fresh").mkdir(parents=True, exist_ok=True)
     (folder / "suites").mkdir(exist_ok=True)
+    shutil.copy(REPO_ROOT / PARITY_RULES, root / PARITY_RULES)
     body = "".join(json.dumps(row) + "\n" for row in rows).encode()
     (folder / "fresh" / "questions.jsonl").write_bytes(body)
     tools = json.dumps(sorted({row["tool"] for row in rows}))

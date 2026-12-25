@@ -1,0 +1,34 @@
+# What a run's WebRouter server may differ in from a default installation of the same build
+# (`uvx --from "webrouter[mcp]" web-router-mcp`, no settings), each with the reason. `webench validate` and
+# `webench agent --harness` compare the two before any paid call, print every difference, and stop on one that isn't
+# here at its exact value. Write an entry before the run it is for.
+
+[[allowed]]
+run = "validate"
+difference = "client.max_calls"
+value = "10"
+reason = "a question stops buying after this many calls, so one runaway answer can't spend the stage; reading a result further and waiting for a job aren't counted"
+
+[[allowed]]
+run = "validate"
+difference = "client.max_turns"
+value = "30"
+reason = "a bound on an agent that never answers, above what answers take"
+
+[[allowed]]
+run = "validate"
+difference = "client.budget"
+value = "no new call that buys something once it is spent"
+reason = "the comparison is at one budget per question for both builds; the server itself is given no limit"
+
+[[allowed]]
+run = "validate"
+difference = "client.resources"
+value = "not offered"
+reason = "the agent loop passes on tools and instructions; the server's one resource is its own status report"
+
+[[allowed]]
+run = "validate"
+difference = "client.web_tool"
+value = "direct"
+reason = "--web-tool direct: our single web tool, kept to repeat the published comparisons; it says nothing about the MCP server"

@@ -508,6 +508,8 @@ class Commands:
             print(f"  kept from baseline: {name}")
         if plan.identical:
             print("  the candidate's files are the baseline's own: an A/A check")
+        for line in plan.parity:
+            print(line)
         print(f"{plan.questions} questions for each of {len(plan.agent_configs)} agent configs:")
         for name in plan.agent_configs:
             print(f"  {name}")

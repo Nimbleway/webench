@@ -15,6 +15,7 @@ from tests.validation_fakes import (
     ROWS,
     SHIPPED,
     FakeBaseline,
+    FakeProbe,
     FakeWheels,
     Workers,
     candidate_folder,
@@ -99,6 +100,7 @@ def runtime_of(workers: Workers | None = None, judging: FakeJudge | None = None,
         "clock": FakeClock(),
         "versions": lambda: {"webench": "0.1.0"},
         "builds": ports(),
+        "probe": lambda root: FakeProbe(),
     }
     return ValidationRuntime(**{**fields, **over})
 

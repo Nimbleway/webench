@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from tests.method_table_fakes import CARRIED, RESEARCH, ROOT, SEARCH, board_file, metric
-from tests.release_run_fakes import RELEASES, ROUTER_EVAL, Outside, ServedBaseline, make_root, release_request
+from tests.release_run_fakes import ROUTER_EVAL, Outside, ServedBaseline, make_root, release_request
 from tests.router_fakes import (
     GOLDEN_RELEASE_TOML,
     GOLDEN_TOOL_TABLE,
@@ -22,7 +22,7 @@ from tests.storage_fakes import MemoryStore
 from tests.test_router_eval import QUESTION_ROWS
 from tests.test_router_eval import STAGE2 as STAGE2_SECTION
 from tests.test_validation_commands import CAPS
-from tests.validation_fakes import Workers
+from tests.validation_fakes import RELEASES, Workers
 from webench.api.release_run import ReleaseRunPlan, plan_release_run
 from webench.validation.candidate_build import Baseline, BuildPorts
 from webench.validation.commands import ValidationRuntime
