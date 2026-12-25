@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from tests.test_cli import ROOT as CLI_ROOT
 from tests.test_cli import VALIDATE, ValidateApi, v3
 from tests.test_validation_commands import CAPS, FOUR_PER_TOOL, PICKS, SETTINGS, plan_of, request, runtime_of
-from tests.validation_fakes import ROWS, Workers, checkout, data_sets
+from tests.validation_fakes import ROWS, Workers, built_from_nothing, checkout, data_sets
 from webench.cli import commands, env
 from webench.errors import RunHashChanged
 from webench.hashing import sha256_hex
@@ -36,6 +36,7 @@ def root(tmp_path: Path) -> Path:
     (tmp_path / "agent_configs.toml").write_text(SETTINGS)
     (tmp_path / "release.toml").write_text(CAPS)
     checkout(tmp_path / "webrouter")
+    built_from_nothing(tmp_path)
     return tmp_path
 
 

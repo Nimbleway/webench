@@ -323,6 +323,9 @@ uv run webench judge --run runs/v3/<folder>
 uv run --extra train webench router e2e --run runs/v3/<folder> --candidate <folder>
 ```
 
+- **Which questions:** none that built the tool table or the depth model (`built_from.json`, as for `validate`
+  below). The provider table isn't checked, since these policies never ask it.
+
 - **The run:** a suite's `[pair_tools]` (`search = "<config>"`, `research = "<config>"`, one vendor) asks every
   question, whatever tool it was written for, of that tool's one config; run.json records the pair and a folder is
   never run the other way. Scoring needs shared questions with judged Search and Research answers from one vendor
@@ -395,6 +398,14 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
   router settings, providers, limits). It prints the providers each side can pick from, the keys that aren't set and
   every difference. One that `parity_rules.toml` doesn't allow at its exact value, with a reason, stops the run
   (`ServerDiffersFromDefault`).
+- **The overlap check** refuses a suite with a question that built the candidate (`SuiteBuiltTheCandidate`), by id, by
+  wording or by source page, in the dry run too. `built_from.json` in the candidate folder, or `--built-from <file>`
+  (a must for a checkout and for an `s3://` candidate), says what built each file that isn't the baseline's own:
+  `{"schema_version": 1, "files": {"method_table.json": {"questions": [{"id": ..., "wording_sha256": ...,
+  "page_sha256": [...]}]}}}`, hashes from `webench.built_from`'s functions, never a question's text; `checkout` is the
+  entry of a checkout. A file no question built says so in `none_because`; one the list leaves out is refused
+  (`QuestionListMissing`). It can't see a question close in wording, nor a page the suite or the list doesn't name:
+  the run prints those as not checked, and whoever chooses the suite leaves them out.
 - **The baseline** is `--baseline <version>`, the latest on PyPI when unset (printed and recorded); its router
   release is read from its own manifest. Pass `--baseline` explicitly after the first stage: a new release in
   between would change the agent configs, and the next stage would start over.

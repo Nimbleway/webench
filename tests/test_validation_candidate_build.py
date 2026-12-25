@@ -200,7 +200,7 @@ def test_a_warm_cache_cannot_supply_files_missing_from_the_current_index(tmp_pat
 
 def test_recorded_candidate_keeps_the_bytes_used_to_build_the_wheel(tmp_path: Path) -> None:
     folder = candidate_folder(tmp_path / "candidate")
-    original = {path.name: path.read_bytes() for path in folder.iterdir()}
+    original = {name: (folder / name).read_bytes() for name in ("candidate.json", "tool_table.json")}
     built = build(tmp_path, folder)
     for name in original:
         (folder / name).write_bytes(b"changed after build")

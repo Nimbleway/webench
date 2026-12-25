@@ -829,3 +829,15 @@ class ParityCheckFailed(WebenchError):
 
 class ServerDiffersFromDefault(WebenchError):
     """The server a run would test differs from a default installation in a way the run rules don't name."""
+
+
+class InvalidBuiltFrom(WebenchError):
+    """A candidate's list of the questions that built it can't be read."""
+
+
+class QuestionListMissing(WebenchError):
+    """Nothing says which questions built a candidate file, so nothing says the test's questions didn't."""
+
+
+class SuiteBuiltTheCandidate(WebenchError):
+    """Questions a candidate is tested on built it."""

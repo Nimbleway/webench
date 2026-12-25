@@ -21,8 +21,9 @@ from tests.router_fakes import (
     write_release,
 )
 from tests.test_validation_commands import CAPS, FOUR_PER_TOOL, PICKS, SETTINGS
-from tests.validation_fakes import RELEASES, FakeBaseline, FakeProbe, FakeWheels, Workers, data_sets
+from tests.validation_fakes import RELEASES, FakeBaseline, FakeProbe, FakeWheels, Workers, built_from_nothing, data_sets
 from webench.api.release_run import ReleaseRunOutcome, ReleaseRunRequest, release_run
+from webench.built_from import BUILT_FROM_FILE
 from webench.hashing import sha256_hex
 from webench.scoring.web_evals import WebEvalsScorer
 from webench.validation.candidate_build import Baseline, BuildPorts
@@ -125,6 +126,7 @@ def make_root(root: Path) -> Path:
     write_release(root / "release.toml", RELEASE)
     write_golden_datasets(root / "data")
     write_test_rows(root, TEST_ROWS)
+    built_from_nothing(root)
     return root
 
 
@@ -135,7 +137,9 @@ def write_test_rows(root: Path, rows: list[dict[str, Any]]) -> None:
 
 def release_request(root: Path, **over: Any) -> ReleaseRunRequest:
     fields: dict[str, Any] = {"datasets": str(root / "data"), "suite": "fresh", "out": root / "out"}
-    return ReleaseRunRequest.model_validate({**fields, "cache": root / ".cache", **over})
+    return ReleaseRunRequest.model_validate(
+        {**fields, "cache": root / ".cache", "built_from": root / BUILT_FROM_FILE, **over}
+    )
 
 
 def attempt(root: Path, outside: Outside, **over: Any) -> ReleaseRunOutcome:

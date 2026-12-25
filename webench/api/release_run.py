@@ -114,6 +114,7 @@ def _checked(root: Path, request: ReleaseRunRequest, ports: BuildPorts) -> _Chec
         stage="pilot",
         suite=request.suite,
         candidate=str(candidate),
+        built_from=request.built_from,
         baseline=request.baseline,
         models=request.models,
         out=out / VALIDATION_FOLDER,

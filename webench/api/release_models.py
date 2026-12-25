@@ -29,6 +29,8 @@ class ReleaseRunRequest(Record):
     benchmark: Path | None = None
     """A finished ``webench release benchmark`` folder: its boards build the provider table, and its cost and result
     are kept in the run folder. Not with ``boards``."""
+    built_from: Path | None = None
+    """The questions that built the candidate, which the pilot can't ask (``webench.built_from``)."""
     baseline: str | None = None
     """The released WebRouter compared against; the newest on PyPI when unset."""
     models: list[str] | None = None

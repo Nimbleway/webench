@@ -10,12 +10,14 @@ import pytest
 
 from tests.fixtures import SCORER, T0, manifest, prompt, response, verdict
 from tests.router_fakes import RELEASE_TOML, write_datasets, write_release
+from tests.validation_fakes import built_from
 from webench.api.router_build import BuildToolTableRequest, build_tool_table
+from webench.built_from import BUILT_FROM_FILE
 from webench.cli import __main__ as cli
-from webench.errors import NotAPairedRun
+from webench.errors import NotAPairedRun, SuiteBuiltTheCandidate
 from webench.hashing import sha256_hex
 from webench.models import Prompt, Response, RunManifest, Verdict
-from webench.report.board import RunData
+from webench.report.board import RunData, load_run
 from webench.router import e2e
 from webench.router.e2e import (
     ROUTER_E2E_FILE,
@@ -28,6 +30,7 @@ from webench.router.e2e import (
     router_e2e,
     score_policies,
 )
+from webench.router.tool_table import TOOL_TABLE_FILE
 from webench.rules import final_responses, fully_correct
 from webench.store import RunFolder, append_jsonl
 from webench.store.folder import write_prompts
@@ -288,6 +291,7 @@ def build_candidate(tmp_path: Path, settings: str = ROUTER_E2E) -> tuple[Path, P
         trained_at=date(2026, 12, 1),
     )
     build_tool_table(tmp_path, request)
+    built_from(tmp_path / "candidate" / BUILT_FROM_FILE, [TOOL_TABLE_FILE])
     return tmp_path / "candidate", release
 
 
@@ -535,3 +539,15 @@ def test_cli_prints_the_policy_table(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert "always_search" in output and "vs random" in output
     assert "both costs known" not in output  # every answer here has a cost
     assert f"wrote {run / ROUTER_E2E_FILE}" in output
+
+
+def test_a_question_that_built_the_tool_table_is_refused_before_a_score_is_written(tmp_path: Path) -> None:
+    candidate, release = build_candidate(tmp_path)
+    run = write_run(tmp_path / "run")
+    request = RouterE2ERequest(run=run, candidate=candidate, release=release)
+    asked = [{"id": each.id, "query": each.text} for each in load_run(RunFolder(run)).prompts]
+    built_from(candidate / BUILT_FROM_FILE, [TOOL_TABLE_FILE], asked)
+    with pytest.raises(SuiteBuiltTheCandidate, match=TOOL_TABLE_FILE):
+        router_e2e(request)
+    built_from(candidate / BUILT_FROM_FILE, [TOOL_TABLE_FILE])
+    assert router_e2e(request).result

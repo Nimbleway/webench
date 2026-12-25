@@ -293,6 +293,11 @@ class RouterE2E(BaseModel):
 
     run: Path = Field(description="A run folder with a Search and a Research config of one vendor, judged.")
     candidate: Path = Field(description="A candidate folder `webench router build` wrote.")
+    built_from: Path | None = Field(
+        default=None,
+        description="The JSON file of the questions that built the candidate, which can't test it; built_from.json in "
+        "the candidate folder when unset.",
+    )
     release: Path = Field(default=Path("release.toml"), description="The release settings.")
     scorer_version: str | None = Field(default=None, description="Whose verdicts count, when the run has several.")
     search_config: str | None = Field(default=None, description="The pair's Search config, when the run has several.")
@@ -343,6 +348,11 @@ class Validate(EvidenceFlags):
     )
     candidate_release: str | None = Field(
         default=None, description="With --candidate-checkout: the router release it logs, e.g. 0.2.0."
+    )
+    built_from: Path | None = Field(
+        default=None,
+        description="The JSON file of the questions that built the candidate, which can't test it; built_from.json in "
+        "the candidate folder when unset.",
     )
     baseline: str | None = Field(
         default=None, description="The released WebRouter compared against, e.g. 0.18.0; the latest on PyPI if unset."
@@ -409,6 +419,11 @@ class ReleaseRun(BaseModel):
         default=None,
         description="A finished `release benchmark` folder: build the provider table from its boards (not with "
         "--boards).",
+    )
+    built_from: Path | None = Field(
+        default=None,
+        description="The JSON file of the questions that built the candidate, which can't test it; built_from.json in "
+        "the candidate folder when unset.",
     )
     baseline: str | None = Field(
         default=None, description="The released WebRouter compared against, e.g. 0.18.0; the latest on PyPI if unset."

@@ -7,7 +7,7 @@ import json
 import shutil
 import subprocess
 import tarfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -21,6 +21,7 @@ from webench import api
 from webench.agent.loop import Attempt, Call, Turn
 from webench.agent.wire import AnswerLine, BadReply, Hello, Job
 from webench.api.one_arm import OneArmJudge, OneArmPlan
+from webench.built_from import BUILT_FROM_FILE, CHECKOUT, page_sha256, wording_sha256
 from webench.datasets import Suite, load_suite
 from webench.errors import BaselineUnavailable
 from webench.hashing import agent_config_hash, sha256_hex
@@ -28,6 +29,9 @@ from webench.models import AgentConfig, Response, Step
 from webench.parity.facts import ProbeAsk
 from webench.parity.rules import PARITY_RULES
 from webench.router.candidate import Artifact, Candidate
+from webench.router.method_table import METHOD_TABLE_FILE
+from webench.router.stage2 import STAGE2_FILE
+from webench.router.tool_table import TOOL_TABLE_FILE
 from webench.scoring.web_evals import WebEvalsScorer
 from webench.store import RunFolder, append_jsonl, atomic_write
 from webench.validation.candidate_build import (
@@ -381,6 +385,28 @@ def candidate_folder(path: Path, files: dict[str, bytes] | None = None) -> Path:
         )
     candidate = Candidate(artifacts=artifacts, files={name: sha256_hex(data) for name, data in files.items()})
     (path / "candidate.json").write_bytes(candidate.to_bytes())
+    built_from(path / BUILT_FROM_FILE, files)
+    return path
+
+
+def built_from_nothing(root: Path) -> None:
+    """The ``built_from.json`` in ``root`` saying no question built any router file, nor a checkout."""
+    built_from(root / BUILT_FROM_FILE, [CHECKOUT, METHOD_TABLE_FILE, STAGE2_FILE, TOOL_TABLE_FILE])
+
+
+def built_from(path: Path, names: Iterable[str], questions: Sequence[Mapping[str, str]] = ()) -> Path:
+    """The list at ``path`` saying ``questions`` (``id``, ``query``, maybe ``url``) built each of ``names``,
+    or that none did."""
+    behind = [
+        {
+            "id": each["id"],
+            "wording_sha256": wording_sha256(each["query"]),
+            "page_sha256": [page_sha256(each["url"])] if "url" in each else [],
+        }
+        for each in questions
+    ]
+    entry = {"questions": behind} if behind else {"none_because": "made up for a test"}
+    path.write_text(json.dumps({"schema_version": 1, "files": dict.fromkeys(names, entry)}))
     return path
 
 

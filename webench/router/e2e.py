@@ -24,6 +24,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from webench.built_from import BUILT_FROM_FILE, refuse_overlap
 from webench.errors import NotAPairedRun, ReportOverwritesInput
 from webench.hashing import sha256_hex
 from webench.metrics import total_cost_usd
@@ -42,6 +43,7 @@ from webench.router.e2e_models import (
     Side,
 )
 from webench.router.eval import ROUTER_EVAL_FILE, RouterName, load_routers
+from webench.router.method_table import METHOD_TABLE_FILE
 from webench.rules import fully_correct, response_quality
 from webench.stats import PairedDiff, paired_bootstrap
 from webench.store import RunFolder
@@ -284,6 +286,12 @@ def router_e2e(request: RouterE2ERequest) -> RouterE2EOutcome:
     release = parse_release(release_bytes, request.release)
     settings = release.router_e2e
     routers, candidate_files = load_routers(request.candidate, release, request.release)
+    asked_in_pairs = {pair.prompt_id for pair in pairs}
+    overlap = refuse_overlap(
+        request.built_from or request.candidate / BUILT_FROM_FILE,
+        {name: sha256 for name, sha256 in candidate_files.items() if name != METHOD_TABLE_FILE},  # it asks no provider
+        [prompt for prompt in run.prompts if prompt.id in asked_in_pairs],
+    )
     out = request.out or request.run / ROUTER_E2E_FILE
     routed: dict[str, dict[str, Side]] = {}
     for p in pairs:
@@ -311,4 +319,4 @@ def router_e2e(request: RouterE2ERequest) -> RouterE2EOutcome:
     with candidate_lock(request.candidate):
         _check_report_path(out, request, folder)
         write_atomically(out, result.to_bytes())
-    return RouterE2EOutcome(file=out, result=result)
+    return RouterE2EOutcome(file=out, result=result, overlap=overlap)

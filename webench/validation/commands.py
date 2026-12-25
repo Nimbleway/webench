@@ -73,6 +73,7 @@ class ValidatePlan(Record):
     replaced: list[str] = []  # the candidate's files that replace the baseline's
     kept: list[str] = []  # the baseline's files kept, the candidate having none of its own
     identical: bool = False  # the candidate's files are the baseline's own: an A/A check
+    overlap: list[str] = []  # what the check for questions that built the candidate couldn't see
     parity: list[str] = []  # how the servers to test differ from default installations, each with its reason
 
     @property
@@ -208,6 +209,7 @@ def plan_validation(
         replaced=sorted(built.build.replaced) if built else [],
         kept=built.build.kept if built else [],
         identical=built.build.identical if built else False,
+        overlap=setup.overlap,
         parity=parity.lines,
     )
 
@@ -327,7 +329,7 @@ def validate(
     with uploaded_on_error(
         lambda: _upload(folder, request, runtime, complete=False), f"{folder.root} to {request.results}"
     ):
-        for line in parity.lines:
+        for line in [*setup.overlap, *parity.lines]:
             runtime.note(line)
         if to_make:  # a rerun that only judges keeps the check its answers were made under
             written = parity.model_dump_json(indent=2) + "\n"

@@ -9,7 +9,7 @@ import pytest
 
 from tests.judge_fakes import FakeJudge
 from tests.test_validation_commands import CAPS, FOUR_PER_TOOL, PICKS, SETTINGS, request, runtime_of
-from tests.validation_fakes import FakeWorker, Workers, checkout, data_sets
+from tests.validation_fakes import FakeWorker, Workers, built_from_nothing, checkout, data_sets
 from webench.api import validation as validation_api
 from webench.cli.__main__ import run as run_cli
 from webench.errors import SpendCapMissing, UnreadableRelease, WebenchError
@@ -28,6 +28,7 @@ def make_root(path: Path) -> Path:
     (path / "agent_configs.toml").write_text(SETTINGS)
     (path / "release.toml").write_text(CAPS)
     checkout(path / "webrouter")
+    built_from_nothing(path)
     return path
 
 

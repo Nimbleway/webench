@@ -480,6 +480,7 @@ class Commands:
         request = self.api.RouterE2ERequest(
             run=resolve(self.root, cmd.run),
             candidate=resolve(self.root, cmd.candidate),
+            built_from=None if cmd.built_from is None else resolve(self.root, cmd.built_from),
             release=resolve(self.root, cmd.release),
             scorer_version=cmd.scorer_version,
             search_config=cmd.search_config,
@@ -487,7 +488,7 @@ class Commands:
             out=resolve(self.root, cmd.out) if cmd.out is not None else None,
         )
         out = self.api.router_e2e(request)
-        for line in router_e2e_lines(out.result):
+        for line in [*out.overlap, *router_e2e_lines(out.result)]:
             print(line)
         print(f"wrote {out.file}")
         return 0
@@ -508,7 +509,7 @@ class Commands:
             print(f"  kept from baseline: {name}")
         if plan.identical:
             print("  the candidate's files are the baseline's own: an A/A check")
-        for line in plan.parity:
+        for line in [*plan.overlap, *plan.parity]:
             print(line)
         print(f"{plan.questions} questions for each of {len(plan.agent_configs)} agent configs:")
         for name in plan.agent_configs:
@@ -610,6 +611,7 @@ class Commands:
             depth=sub.depth,
             boards=tuple(resolve_location(self.root, uri) for uri in sub.boards or ()),
             benchmark=None if sub.benchmark is None else _local_out(self.root, sub.benchmark),
+            built_from=None if sub.built_from is None else resolve(self.root, sub.built_from),
             baseline=sub.baseline,
             models=_names(sub.models),
             release=None if sub.release is None else resolve(self.root, sub.release),
@@ -736,6 +738,7 @@ class Commands:
             candidate=None if cmd.candidate is None else resolve_location(self.root, cmd.candidate),
             candidate_checkout=None if cmd.candidate_checkout is None else resolve(self.root, cmd.candidate_checkout),
             candidate_release=cmd.candidate_release,
+            built_from=None if cmd.built_from is None else resolve(self.root, cmd.built_from),
             baseline=cmd.baseline,
             allow_identical=cmd.allow_identical,
             results=None if cmd.results is None else resolve_location(self.root, cmd.results),

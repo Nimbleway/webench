@@ -10,6 +10,7 @@ from tests.judge_fakes import dims
 from tests.release_run_fakes import NEXT_DAY, Outside, attempt, make_root, written
 from tests.validation_fakes import Workers
 from webench.api import release_report, validate
+from webench.built_from import BUILT_FROM_FILE
 from webench.errors import OldRunFolder, RunReportSourceMissing, StageMismatch, StagesOutOfOrder, UploadOntoItself
 from webench.validation.commands import ValidateOutcome
 from webench.validation.report import latest_report
@@ -25,6 +26,7 @@ def stage(root: Path, name: str, outside: Outside, **over: Any) -> ValidateOutco
     """``validate --stage <name>`` into the run's validation folder, as the release workflow runs it."""
     fields: dict[str, Any] = {"stage": name, "suite": "fresh", "candidate": str(root / "out" / "candidate")}
     fields |= {"baseline": "0.18.0", "out": root / "out" / "validation", "cache": root / ".cache"}
+    fields |= {"built_from": root / BUILT_FROM_FILE}
     return validate(root, ValidateRequest.model_validate({**fields, **over}), {}, outside.runtime())
 
 
