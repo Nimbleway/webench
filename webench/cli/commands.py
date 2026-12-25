@@ -834,6 +834,7 @@ class Commands:
             codex_auth=codex_auth,
             environment=self.api.UvEnvironment(self.root, self.env),
             skip_provider_check=cmd.skip_provider_check,
+            note=lambda line: print(line, file=sys.stderr),
         )
         return self._answered(asked.folder, asked.tally, asked.plan, ready)
 
@@ -882,6 +883,7 @@ class Commands:
                 "provider check: runs before asking; paid submissions: unknown until the build is installed (one per "
                 "research and browse backend of its method table)"
             )
+        print("parity check: runs before asking, once the build is installed; it costs nothing")
         code: int = self.api.exit_code_for_dry_run(checks)
         if not cmd.answers_only:
             missing = self.api.missing_judge_keys(self.env)

@@ -12,19 +12,22 @@ from webench.parity.facts import Difference
 from webench.toml_files import load_toml_model
 
 PARITY_RULES = "parity_rules.toml"  # at the repo root
+ANY_VALUE = "*"
 RunKind = Literal["validate", "harness"]
 
 
 class Allowed(Record):
-    """One difference a run of kind ``run`` may have: this one, at this value."""
+    """One difference a run of kind ``run``, with its server set up as one of ``setups``, may have: this one, at this
+    value, or at any (``ANY_VALUE``, for a text each build words anew)."""
 
     run: RunKind
+    setups: tuple[str, ...] = ("default",)
     difference: str
     value: str
     reason: str = Field(min_length=1)
 
     def covers(self, difference: Difference) -> bool:
-        return (self.difference, self.value) == (difference.name, difference.run)
+        return self.difference == difference.name and self.value in (ANY_VALUE, difference.run)
 
 
 class _Rules(Record):
@@ -42,10 +45,11 @@ class Judged(Record):
         return f"{self.subject}: {self.difference}: {self.reason or 'NOT IN THE RUN RULES'}"
 
 
-def load_parity_rules(path: Path, run: RunKind) -> list[Allowed]:
-    """The differences ``path`` allows a run of kind ``run``. InvalidParityRules when it can't be read as rules."""
+def load_parity_rules(path: Path, run: RunKind, setup: str = "default") -> list[Allowed]:
+    """The differences ``path`` allows a run of kind ``run`` with that server ``setup``. InvalidParityRules when it
+    can't be read as rules."""
     rules = load_toml_model(path, _Rules, lambda reason: InvalidParityRules(f"{path}: {reason}; fix those rules"))
-    return [allowed for allowed in rules.allowed if allowed.run == run]
+    return [allowed for allowed in rules.allowed if allowed.run == run and setup in allowed.setups]
 
 
 def judged(subject: str, found: Sequence[Difference], rules: Sequence[Allowed]) -> list[Judged]:

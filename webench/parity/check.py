@@ -56,7 +56,14 @@ class UvProbe:
         self._set_names = sorted(name for name in env if is_set(name, env))
 
     def __call__(self, install: Sequence[str], ask: ProbeAsk) -> Facts:
-        command = ["uv", "run", "--no-project", "--isolated", *install, "python", "-m", PROBE_MODULE]
+        return self._facts(["uv", "run", "--no-project", "--isolated", *install, "python"], ask)
+
+    def in_environment(self, python: Path, ask: ProbeAsk) -> Facts:
+        """The same, in an environment that has the build already."""
+        return self._facts([str(python)], ask)
+
+    def _facts(self, python: Sequence[str], ask: ProbeAsk) -> Facts:
+        command = [*python, "-m", PROBE_MODULE]
         named = ask.model_copy(update={"set_names": self._set_names})
         return run_probe(command, named, {**self._env, "PYTHONPATH": str(self._root)})
 

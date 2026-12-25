@@ -20,6 +20,7 @@ from webench.harness.budgets import BudgetsFile, BudgetSources
 from webench.harness.build_check import CheckedBuild, checked_build, model_keys, server_keys
 from webench.harness.environment import PROXY_REQUIREMENTS, BuildEnvironment, programs
 from webench.harness.launch import inherited_env
+from webench.harness.parity import check_harness_parity
 from webench.harness.plan import cli_version, harness_config, redo
 from webench.harness.providers import submitted
 from webench.harness.session import HarnessPlan, HarnessSession, RunProcess, run_process
@@ -30,7 +31,7 @@ from webench.rules import final_responses, unanswered
 from webench.scoring.policy import EvidencePolicy
 from webench.secrets import redactor
 from webench.spend import SpendMeter
-from webench.store import RunFolder, folder_name, read_jsonl
+from webench.store import RunFolder, atomic_write, folder_name, read_jsonl
 from webench.validation.candidate_build import BUILT
 from webench.validation.config import SideBuild
 from webench.validation.environments import GIT_BUILD
@@ -40,6 +41,7 @@ from webench.vendors.keys import require_keys, secret_values
 
 ANSWER_MARGIN_S = 120.0  # past a run's own time limit, how long its killed process gets before the answer is lost
 
+PARITY_FILE = "parity.json"  # in the run folder, beside validation.json
 NIMBLE_ONLY_BASE = "planned-methods"  # the setup the nimble-only arm's own settings go over
 
 
@@ -49,6 +51,7 @@ class HarnessRunPlan(Record):
     config: AgentConfig
     arm: HarnessArm
     settings: HarnessSettings
+    setup: str  # how the WebRouter server is set up: a name the run rules for parity go by
     suite: Suite
     prompts: tuple[Prompt, ...]
     budgets: dict[str, QuestionBudget]
@@ -121,6 +124,7 @@ def plan_harness(
         config=config,
         arm=arm,
         settings=settings,
+        setup=arm.server if nimble_only else server_setup,
         suite=loaded,
         prompts=prompts,
         budgets={} if stored is None else arm_budgets(stored, prompts, arm),
@@ -211,6 +215,7 @@ def ask_harness(
     run: RunProcess = run_process,
     runtime: Runtime | None = None,
     skip_provider_check: bool = False,
+    note: Callable[[str], None] = lambda line: None,
 ) -> HarnessAsked:
     """Ask the plan's questions that need asking, each with one run, ``concurrency`` at once, until ``max_usd``
     (the provider check's calls at list price, then model and web spend; an unknown cost is counted apart). With
@@ -222,6 +227,22 @@ def ask_harness(
 
     def again(response: Response) -> bool:
         return redo(response, retry_failed=retry_failed)
+
+    def verify(installed: Path, key_names: list[str]) -> None:
+        report = check_harness_parity(
+            root,
+            config,
+            plan.arm,
+            plan.settings,
+            plan.setup,
+            environment=environment,
+            installed=installed,
+            key_names=key_names,
+        )
+        RunFolder(plan.folder).root.mkdir(parents=True, exist_ok=True)
+        atomic_write(plan.folder / PARITY_FILE, (report.model_dump_json(indent=2) + "\n").encode())
+        for line in report.lines:
+            note(line)
 
     stored = _as_stored(plan, again)
     if not _to_ask(stored, again):
@@ -240,6 +261,7 @@ def ask_harness(
             codex_auth=codex_auth,
             skip_provider_check=skip_provider_check,
             clock=production.clock,
+            verify=verify,
         )
         opened = open_validation(
             plan.folder,

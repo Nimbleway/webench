@@ -11,6 +11,8 @@ from webench.errors import HarnessEnvironmentFailed, ProviderCheckDidNotFinish
 from webench.harness.launch import Programs, inherited_env
 from webench.harness.providers import RESULTS, ProviderResult
 from webench.harness.settings import HARNESS_SETTINGS
+from webench.parity.check import UvProbe, default_install
+from webench.parity.facts import Facts, ProbeAsk
 
 MCP_REQUIREMENT = "mcp==2.3.0"
 """The MCP library the proxy and the nimble-only launcher are written against; pyproject.toml pins the same."""
@@ -29,6 +31,14 @@ class BuildEnvironment(Protocol):
 
     def key_names(self, environment: Path) -> tuple[str, ...]:
         """The env names of the build's provider keys (``python -m webench.harness.providers --key-names``)."""
+        ...
+
+    def server_facts(self, environment: Path, ask: ProbeAsk) -> Facts:
+        """The facts of the server ``ask`` describes, started in ``environment``."""
+        ...
+
+    def default_facts(self, webrouter: str) -> Facts:
+        """The facts of ``webrouter`` as a user installs it, in an environment of its own."""
         ...
 
     def check_providers(
@@ -61,6 +71,7 @@ class UvEnvironment:
     def __init__(self, root: Path, env: Mapping[str, str]) -> None:
         self._root = root
         self._inherited = inherited_env(env)
+        self._probe = UvProbe(root, env)
 
     def _run(self, argv: Sequence[str], *, timeout_s: float, what: str) -> str:
         """``argv``'s stdout, with this repo's root on the path; its stderr shows as it runs."""
@@ -89,6 +100,12 @@ class UvEnvironment:
             what="reading the build's key names",
         )
         return tuple(line.strip() for line in printed.splitlines() if line.strip())
+
+    def server_facts(self, environment: Path, ask: ProbeAsk) -> Facts:
+        return self._probe.in_environment(_python(environment), ask)
+
+    def default_facts(self, webrouter: str) -> Facts:
+        return self._probe(["--with", default_install(webrouter)], ProbeAsk())
 
     def check_providers(
         self, environment: Path, keys: Mapping[str, str], only: str | None, out: Path

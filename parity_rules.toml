@@ -32,3 +32,126 @@ run = "validate"
 difference = "client.web_tool"
 value = "direct"
 reason = "--web-tool direct: our single web tool, kept to repeat the published comparisons; it says nothing about the MCP server"
+
+# --- agent --harness: any setup --------------------------------------------------------------------------------------
+
+[[allowed]]
+run = "harness"
+setups = ["default", "planned-methods", "webrouter-nimble-only"]
+difference = "client.own_web_tools"
+value = "off"
+reason = "the arm's MCP server is the web access being measured; a user's agent may keep its own beside it"
+
+[[allowed]]
+run = "harness"
+setups = ["default", "planned-methods", "webrouter-nimble-only"]
+difference = "client.resources"
+value = "not offered"
+reason = "our proxy passes on tools and instructions; the server's one resource is its own status report"
+
+[[allowed]]
+run = "harness"
+setups = ["default", "planned-methods", "webrouter-nimble-only"]
+difference = "client.timeout_s"
+value = "1800"
+reason = "a bound on a run that never ends, above what research takes"
+
+[[allowed]]
+run = "harness"
+setups = ["default", "planned-methods", "webrouter-nimble-only"]
+difference = "routing.ceiling"
+value = "each question's budget"
+reason = "an arm with a budget sets it as the server's limit, as an operator would; an arm without one has none"
+
+[[allowed]]
+run = "harness"
+setups = ["default", "planned-methods", "webrouter-nimble-only"]
+difference = "setting.WEB_ROUTER_MCP_MAX_COST_USD"
+value = "each question's budget"
+reason = "an arm with a budget sets it as the server's limit, as an operator would; an arm without one has none"
+
+[[allowed]]
+run = "harness"
+setups = ["default", "planned-methods", "webrouter-nimble-only"]
+difference = "setting.WEB_ROUTER_MCP_TIME_LIMIT_S"
+value = "each question's budget"
+reason = "an arm with a budget sets it as the server's limit, as an operator would; an arm without one has none"
+
+# --- agent --harness: the setups that aren't a default installation -------------------------------------------------
+
+[[allowed]]
+run = "harness"
+setups = ["planned-methods", "webrouter-nimble-only"]
+difference = "setting.WEB_ROUTER_MCP_ROUTER"
+value = "data-driven"
+reason = "how earlier runs were set up, kept to repeat them; its results aren't a default installation's"
+
+[[allowed]]
+run = "harness"
+setups = ["planned-methods", "webrouter-nimble-only"]
+difference = "setting.WEB_ROUTER_MCP_TOOLS"
+value = "web_run,search,extract,research,research_status,browse,browse_status"
+reason = "how earlier runs were set up, kept to repeat them; its results aren't a default installation's"
+
+[[allowed]]
+run = "harness"
+setups = ["planned-methods"]
+difference = "setting.WEB_ROUTER_MCP_ROUTER_CONFIG"
+value = '{"browse": true}'
+reason = "how earlier runs were set up, kept to repeat them; its results aren't a default installation's"
+
+[[allowed]]
+run = "harness"
+setups = ["webrouter-nimble-only"]
+difference = "setting.WEB_ROUTER_MCP_ROUTER_CONFIG"
+value = '{"browse": false}'
+reason = "how earlier runs were set up, kept to repeat them; its results aren't a default installation's"
+
+[[allowed]]
+run = "harness"
+setups = ["planned-methods", "webrouter-nimble-only"]
+difference = "tool.browse_status"
+value = "served"
+reason = "how earlier runs were set up, kept to repeat them; its results aren't a default installation's"
+
+[[allowed]]
+run = "harness"
+setups = ["planned-methods", "webrouter-nimble-only"]
+difference = "tool.fetch_raw"
+value = "none"
+reason = "how earlier runs were set up, kept to repeat them; its results aren't a default installation's"
+
+[[allowed]]
+run = "harness"
+setups = ["planned-methods", "webrouter-nimble-only"]
+difference = "tool.web_run.argument.max_cost_usd"
+value = "none"
+reason = "how earlier runs were set up, kept to repeat them; its results aren't a default installation's"
+
+[[allowed]]
+run = "harness"
+setups = ["planned-methods", "webrouter-nimble-only"]
+difference = "tool.web_run.argument.time_limit_s"
+value = "none"
+reason = "how earlier runs were set up, kept to repeat them; its results aren't a default installation's"
+
+[[allowed]]
+run = "harness"
+setups = ["planned-methods", "webrouter-nimble-only"]
+difference = "tool.web_run.description"
+value = "*"
+reason = "how earlier runs were set up, kept to repeat them; its results aren't a default installation's: the text names the served tools"
+
+[[allowed]]
+run = "harness"
+setups = ["planned-methods", "webrouter-nimble-only"]
+difference = "tools.profile"
+value = "allowlist"
+reason = "how earlier runs were set up, kept to repeat them; its results aren't a default installation's"
+
+[[allowed]]
+run = "harness"
+setups = ["webrouter-nimble-only"]
+difference = "client.providers"
+value = "nimble only"
+reason = "the arm holds the vendors to Nimble's, to ask what routing adds"
