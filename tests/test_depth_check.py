@@ -175,10 +175,11 @@ def test_label_accuracy_is_reported_and_decides_nothing(root: Path) -> None:
     ("rows", "field"),
     [
         ([pair(1), pair(1)], "prompt_id"),
+        ([pair(1), {**pair(2), "query": "how tall is  mountain 1"}], "query"),
         ([pair(1, {**SAME, "quality": 80.0})], "search.quality"),
         ([pair(1, SAME, {"quality": 0.8, "latency_s": 1.0})], "research.cost_usd"),
     ],
-    ids=["a-question-twice", "quality-on-0-100", "no-cost"],
+    ids=["an-id-twice", "a-question-under-two-ids", "quality-on-0-100", "no-cost"],
 )
 def test_an_answer_the_rule_cannot_use_is_refused(root: Path, rows: list[dict[str, Any]], field: str) -> None:
     save_pairs(root, rows)

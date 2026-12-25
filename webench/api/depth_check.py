@@ -39,6 +39,7 @@ from webench.router.e2e_models import Answer, Pair, Side
 from webench.router.eval import STAGE2_ARTIFACT, Routers, labelled_set, unusable_when_unreadable
 from webench.router.rows import TrainingInput, parse_row, pinned_inputs, read_lines
 from webench.router.stage2 import STAGE2_FILE
+from webench.router.stage2_rows import same_question
 from webench.router.tool_table import TOOL_TABLE_FILE
 from webench.stats import PairedDiff, paired_bootstrap
 from webench.storage import fetch_dataset
@@ -151,16 +152,19 @@ def read_depth_model(folder: Path) -> DepthModel:
 
 
 def answered_pairs(inputs: Sequence[TrainingInput]) -> list[AnsweredPair]:
-    """The files' rows; UnreadableTrainingRow for a bad row or a question given twice."""
+    """The files' rows; UnreadableTrainingRow for a bad row, or a question given twice, whatever its ids: each question
+    counts once in the intervals."""
     pairs: dict[str, AnsweredPair] = {}
+    questions: set[str] = set()
     for source in inputs:
         for number, line in read_lines(source):
             pair = parse_row(line, source.path, number, AnsweredPair)
-            if pair.prompt_id in pairs:
-                raise UnreadableTrainingRow(
-                    path=str(source.path), line=number, field="prompt_id", error_type="duplicate"
-                )
+            question = same_question(pair.query)
+            repeated = {"prompt_id": pair.prompt_id in pairs, "query": question in questions}
+            if field := next((name for name, seen in repeated.items() if seen), None):
+                raise UnreadableTrainingRow(path=str(source.path), line=number, field=field, error_type="duplicate")
             pairs[pair.prompt_id] = pair
+            questions.add(question)
     if not pairs:
         raise NoRowsToScore("depth_check.pairs")
     return list(pairs.values())
