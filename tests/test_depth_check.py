@@ -1,6 +1,8 @@
 """``router compare-depth``, and ``release run --depth-model``: the rule, the record, and the exact file shipped."""
 
+import fcntl
 import json
+import os
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
@@ -17,6 +19,7 @@ from webench.api.router_build import BuildToolTableRequest, build_stage2
 from webench.cli.commands import depth_check_lines
 from webench.errors import (
     BaselineCannotRead,
+    CandidateFileChanged,
     CandidateFolderUnusable,
     DepthAndDepthModel,
     DepthModelOutdated,
@@ -30,6 +33,7 @@ from webench.errors import (
 from webench.hashing import file_sha256
 from webench.release import parse_release
 from webench.router.eval import pick_tool
+from webench.validation.candidate_build import Baseline
 
 PAIRS = "v2/pairs/pairs.jsonl"
 RULE = f"""
@@ -208,6 +212,53 @@ def test_results_get_the_model_under_its_own_sha256(root: Path) -> None:
     folder = f"models/{check.sha256}"
     names = {key for _, key in store.objects}
     assert names == {f"{folder}/{name}" for name in (STAGE2, "candidate.json", "depth_check.json", "index.json")}
+
+
+class RebuiltMeanwhile(FullBaseline):
+    """A baseline during whose download a build replaces the candidate's model."""
+
+    def __init__(self, root: Path) -> None:
+        super().__init__(latest=INSTALLED)
+        self.root = root
+        self.served[STAGE2] = (root / "depth" / STAGE2).read_bytes()
+
+    def fetch(self, version: str, cache: Path) -> Baseline:
+        replace_model(self.root, model_that_always_says("research", self.root))
+        return super().fetch(version, cache)
+
+
+def test_a_model_rebuilt_during_the_comparison_gets_no_verdict_and_no_upload(root: Path) -> None:
+    store = MemoryStore()
+    with pytest.raises(CandidateFileChanged, match=STAGE2):
+        compared(root, RebuiltMeanwhile(root), store=store, results="s3://bucket/models")
+    assert not (root / "depth" / "depth_check.json").exists()
+    assert store.written == store.deleted == []
+
+
+class LockedFolderStore(MemoryStore):
+    """A store that records whether ``folder`` was locked at each put."""
+
+    def __init__(self, folder: Path) -> None:
+        super().__init__()
+        self.folder = folder
+        self.locked: list[bool] = []
+
+    def put(self, bucket: str, key: str, data: bytes) -> None:
+        directory = os.open(self.folder, os.O_RDONLY)
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.locked.append(False)
+        except BlockingIOError:
+            self.locked.append(True)
+        finally:
+            os.close(directory)
+        super().put(bucket, key, data)
+
+
+def test_no_build_can_change_the_folder_while_it_is_uploaded(root: Path) -> None:
+    store = LockedFolderStore(root / "depth")
+    compared(root, shipping((root / "depth" / STAGE2).read_bytes()), store=store, results="s3://bucket/models")
+    assert store.locked == [True] * 4
 
 
 def test_a_changed_model_file_is_refused(root: Path) -> None:

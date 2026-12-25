@@ -24,6 +24,7 @@ from web_router.routing.data_driven.table import checked_table
 
 from webench.api.router_build import web_router_version
 from webench.errors import (
+    CandidateFileChanged,
     CandidateFolderUnusable,
     NoRowsToScore,
     OtherWebRouterInstalled,
@@ -33,7 +34,7 @@ from webench.errors import (
 from webench.hashing import sha256_hex
 from webench.models import Record
 from webench.release import read_release
-from webench.router.candidate import CANDIDATE_FILE, Artifact, write_atomically
+from webench.router.candidate import CANDIDATE_FILE, Artifact, candidate_lock, write_atomically
 from webench.router.e2e import side
 from webench.router.e2e_models import Answer, Pair, Side
 from webench.router.eval import STAGE2_ARTIFACT, Routers, labelled_set, unusable_when_unreadable
@@ -266,9 +267,12 @@ def compare_depth(
         ),
     )
     file = request.candidate / DEPTH_CHECK_FILE
-    write_atomically(file, (check.model_dump_json(indent=2) + "\n").encode())
     uploaded = None if request.results is None else f"{request.results.rstrip('/')}/{check.sha256}"
-    if uploaded is not None:
-        names = (CANDIDATE_FILE, STAGE2_FILE, DEPTH_CHECK_FILE)
-        upload_folder(request.candidate, uploaded, store=store, names=names)
+    with candidate_lock(request.candidate):  # no build can put another model beside this verdict
+        if read_depth_model(request.candidate) != model:
+            raise CandidateFileChanged(str(request.candidate / STAGE2_FILE), "the compared model")
+        write_atomically(file, (check.model_dump_json(indent=2) + "\n").encode())
+        if uploaded is not None:
+            names = (CANDIDATE_FILE, STAGE2_FILE, DEPTH_CHECK_FILE)
+            upload_folder(request.candidate, uploaded, store=store, names=names)
     return CompareDepthOutcome(file=file, uploaded=uploaded, check=check)
