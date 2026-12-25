@@ -387,6 +387,9 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
   a user's client does, offers the tools it lists under their own names, descriptions and arguments, and hands each
   reply over unchanged. `--web-tool direct` keeps the single `web` tool of the earlier comparisons; it says nothing
   about the MCP server.
+- **Its limits** (60 calls, reading on not counted, 60 turns, $5: `[server]` in `agent_configs.toml`) only catch
+  runaways, since a user's agent has none. A model's `budget_usd` is then what the dry run prices an answer at, not a
+  limit. The gate prints how many answers of each side reached one, beside the result, and says so past 2%.
 - **The parity check** runs before anything is asked: each build's server is started without a key that works and
   compared with a default installation of the same build (tools, instructions, reply limit, versions and data files,
   router settings, providers, limits). It prints the providers each side can pick from, the keys that aren't set and

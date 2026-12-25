@@ -63,7 +63,7 @@ def test_validate_reads_each_side_as_it_runs_and_as_a_user_installs_it(root: Pat
     assert len(probe.asked) == 4 and sum("[mcp]" in " ".join(install) for install, _ in probe.asked) == 2
     assert all(ask == ProbeAsk() for _, ask in probe.asked)
     assert "the candidate changes: router.release" in plan.parity
-    assert sum("client.max_calls: 10" in line for line in plan.parity) == 2
+    assert sum("client.max_calls: 60" in line for line in plan.parity) == 2
     assert sum(line.startswith("providers of ") for line in plan.parity) == 2
 
 

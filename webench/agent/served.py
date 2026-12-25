@@ -27,3 +27,9 @@ class Served:
 
 DIRECT = Served((ServedTool(TOOL_NAME, TOOL_DESCRIPTION, TOOL_SCHEMA),))
 """Our own ``web`` tool over the WebRouter library (``web.py``)."""
+
+
+def is_follow_up(tool: str) -> bool:
+    """Whether a tool only reads what an earlier call already bought: such a call is free, so it needs no budget
+    left."""
+    return tool == "fetch_raw" or tool.endswith("_status")

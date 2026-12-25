@@ -137,6 +137,21 @@ def test_agent_costs_split_model_and_web_over_asked_questions_failed_ones_includ
     assert (r.web_spend_of_budget, r.calls_per_question) == pytest.approx((0.06 / 0.36, 1.5))
 
 
+def test_answers_that_reached_a_limit_are_counted_once_each_and_per_limit() -> None:
+    config = AGENT.model_copy(update={"max_calls": 2, "max_turns": 3, "budget_usd": 1.0})
+    under = agent_response("q1", AGENT, steps=[model_turn(0.5), web_call(cost=0.4)])
+    calls = agent_response("q2", AGENT, steps=[model_turn(0.1), web_call(cost=0.5), web_call(cost=0.5)])
+    turns = agent_response("q3", AGENT, steps=[model_turn(0.1)] * 3)
+    r = agent_config_result(
+        [prompt("q1"), prompt("q2"), prompt("q3")],
+        final_responses([under, calls, turns]),
+        verdicts={},
+        config=config,
+        config_hash=agent_config_hash(AGENT),
+    )
+    assert (r.n_stopped, r.stopped) == (2, {"budget": 1, "calls": 1, "turns": 1})
+
+
 def test_agent_latency_is_per_answer() -> None:
     fast = agent_response("q1", AGENT, steps=[model_turn(latency_s=1.0), web_call(latency_s=2.0)])
     slow = agent_response("q2", AGENT, steps=[model_turn(latency_s=4.0), web_call(latency_s=5.0)])

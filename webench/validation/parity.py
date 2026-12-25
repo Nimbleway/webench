@@ -19,7 +19,7 @@ def _client(config: AgentConfig) -> Facts:
     return {
         "client.max_calls": str(config.max_calls),
         "client.max_turns": str(config.max_turns),
-        "client.budget": "no new call that buys something once it is spent",
+        "client.budget": f"no new call that buys something past ${config.budget_usd:g}",
         "client.resources": "not offered",
     }
 

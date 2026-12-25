@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from statistics import fmean
 from typing import Any, Literal, Protocol
 
+from webench.agent.served import is_follow_up
 from webench.agent.web import REQUEST_CHARS
 from webench.errors import InvalidManifest
 from webench.models import Record, Response
@@ -39,7 +40,7 @@ class LoggedCall(Record):
 
     agent_config: str
     prompt_id: str
-    n: int  # its place among its answer's web calls, from 0
+    n: int  # its place among its answer's web calls that bought something, from 0
     request: str | None
     budget_left_usd: float
 
@@ -204,7 +205,7 @@ def logged_calls(folder: RunFolder, *, models: Sequence[str] | None = None) -> l
         if config is None or (models is not None and config.model not in models):
             continue
         spent = 0.0
-        web = (step for step in response.steps if step.kind == "web_call")
+        web = (step for step in response.steps if step.kind == "web_call" and not is_follow_up(step.method or ""))
         for n, step in enumerate(web):
             left = max(config.budget_usd - spent, 0.0)
             spent += step.cost_usd or 0.0

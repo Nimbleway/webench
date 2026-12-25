@@ -3,8 +3,9 @@
 - A **vendor config's hash** covers its vendor, tool, tier and exact params, plus the answer writer when it
   writes the config's response (``VendorConfig.uses_answer_writer``). Its
   name and ``timeout_s`` aren't hashed: renaming keeps its responses, a new param doesn't.
-- An **agent config's hash** covers every field but its name: the model, side, budget, token prices, WebRouter build,
-  router and release, limits, prompt and loop version. Each one changes what the agent answers or what it's held to.
+- An **agent config's hash** covers every field but its name and its expected cost: the model, side, budget, token
+  prices, WebRouter build, router and release, limits, prompt and loop version. Each one changes what the agent
+  answers or what it's held to.
 - A **validation folder's hash** covers the suite's file sha256s, the agent's prompt and loop version, and the
   pinned packages of every worker environment.
 - The **run hash** covers the suite's file sha256s (not their paths), the ids file's sha256 and the answer writer.
@@ -31,7 +32,7 @@ if TYPE_CHECKING:
 HASH_SCHEME = 1  # in every hashed body, so a later scheme can't collide with an old folder
 HASH_HEX_CHARS = 16
 ANSWER_WRITER_FIELDS = ("vendor", "model", "prompt_sha256", "temperature", "max_tokens", "results_chars")
-AGENT_CONFIG_NOT_HASHED = frozenset({"name"})  # a label: renaming an agent config keeps its answers
+AGENT_CONFIG_NOT_HASHED = frozenset({"name", "expected_usd"})  # a label and a guide: neither changes an answer
 # Fields added after agent configs were first hashed, with the value every config had before them. A field holding
 # that value is left out of the hash, so answers stored before it existed stay its config's.
 AGENT_CONFIG_HASHED_UNLESS: Mapping[str, object] = MappingProxyType(

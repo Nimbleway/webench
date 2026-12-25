@@ -53,8 +53,8 @@ NOT_UPLOADED = ("logs", "locks")  # raw worker stderr, and the folder's own lock
 
 
 class ValidatePlan(Record):
-    """What a stage would ask. ``budget_bound_usd`` is every answer still to make at its model's whole budget, once.
-    It is a guide, not a cap: a question may take three attempts, and a model's last turns may run past its budget.
+    """What a stage would ask. ``budget_bound_usd`` is every answer still to make at its model's budget, once.
+    It is a guide, not a cap: a question may take three attempts, and on the server's tools the budget isn't a limit.
     ``--max-usd`` is the cap."""
 
     run_dir: Path
@@ -169,7 +169,7 @@ def _estimate(setup: Setup) -> float:
     """What the questions the stage adds to the one before cost, at each model's whole budget and judging: the same
     on every attempt, as the cap it is set against."""
     own = len(own_prompts(setup.inputs.prompts, setup.stage))
-    per_question = sum(config.budget_usd + setup.inputs.judge_usd_per_answer for config in setup.configs.values())
+    per_question = sum(config.guide_usd() + setup.inputs.judge_usd_per_answer for config in setup.configs.values())
     return round(own * per_question, 6)
 
 
@@ -196,7 +196,7 @@ def plan_validation(
         questions=len(setup.staged),
         agent_configs=[config.name for config in setup.configs.values()],
         answers_to_make=len(to_make),
-        budget_bound_usd=sum(config.budget_usd for config in to_make),
+        budget_bound_usd=sum(config.guide_usd() for config in to_make),
         judge_bound_usd=len(to_make) * setup.inputs.judge_usd_per_answer,
         spent=total(_spent(setup, setup.inputs.folder).values()),
         max_usd=setup.inputs.max_usd,

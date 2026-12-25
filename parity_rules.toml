@@ -6,20 +6,20 @@
 [[allowed]]
 run = "validate"
 difference = "client.max_calls"
-value = "10"
-reason = "a question stops buying after this many calls, so one runaway answer can't spend the stage; reading a result further and waiting for a job aren't counted"
+value = "60"
+reason = "a stop for a runaway answer, far above what answers take; the report counts those that reach it"
 
 [[allowed]]
 run = "validate"
 difference = "client.max_turns"
-value = "30"
-reason = "a bound on an agent that never answers, above what answers take"
+value = "60"
+reason = "a stop for a runaway answer, far above what answers take; the report counts those that reach it"
 
 [[allowed]]
 run = "validate"
 difference = "client.budget"
-value = "no new call that buys something once it is spent"
-reason = "the comparison is at one budget per question for both builds; the server itself is given no limit"
+value = "no new call that buys something past $5"
+reason = "a stop for a runaway answer, far above what answers cost; the server itself is given no limit, and the report counts those that reach it"
 
 [[allowed]]
 run = "validate"

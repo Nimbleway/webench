@@ -514,8 +514,9 @@ class Commands:
         for name in plan.agent_configs:
             print(f"  {name}")
         print(
-            f"{plan.answers_to_make} answers to make, about ${plan.budget_bound_usd:.2f} at each model's whole "
-            f"budget once, and ${plan.judge_bound_usd:.2f} to judge them: ${plan.remaining_usd:.2f}"
+            f"{plan.answers_to_make} answers to make, about ${plan.budget_bound_usd:.2f} at each model's "
+            f"budget once (a guide, not a limit), and ${plan.judge_bound_usd:.2f} to judge them: "
+            f"${plan.remaining_usd:.2f}"
         )
         print(
             f"cap ${plan.max_usd:.2f} on this stage's own questions, answers and judging over every attempt; "
@@ -761,6 +762,7 @@ class Commands:
         if out.a_a_check:
             print("A/A check: the candidate's files are the baseline's own, so any difference is noise")
         print(f"gate ({out.gate.stage}): {'passed' if out.gate.passed else 'FAILED'}")
+        print(f"  {out.gate.result}")
         for failure in out.gate.failures:
             print(f"  {failure}")
         code: int = out.exit_code

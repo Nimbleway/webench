@@ -286,6 +286,7 @@ class AgentConfig(Record):
     model: str
     side: Side | None = None  # validate's sides; None outside a comparison of builds
     budget_usd: float = Field(gt=0)  # per question; model tokens and web fees both count against it
+    expected_usd: float | None = Field(default=None, gt=0)  # what an answer is priced at beforehand; None: its budget
     price_in_per_m: float = Field(ge=0)  # USD per 1M tokens: what the budget rule prices the model's tokens at
     price_out_per_m: float = Field(ge=0)
     webrouter: str | None = None  # the build behind the tool: a pinned requirement, or "git:<commit>" for a checkout
@@ -300,6 +301,10 @@ class AgentConfig(Record):
     tool_source: ToolSource = "direct"  # configs from before the MCP server's tools all had our own
     server_settings: tuple[tuple[str, str], ...] = ()  # the MCP server's (name, value), over a default installation's
     harness: HarnessSetup | None = None  # a coding-agent CLI instead of the agent loop; its build prices the calls
+
+    def guide_usd(self) -> float:
+        """What one answer is priced at before it is asked."""
+        return self.budget_usd if self.expected_usd is None else self.expected_usd
 
     def web_tool(self) -> WebToolBuild:
         """The build behind the web tool. ValueError on an arm that has none."""

@@ -13,6 +13,7 @@ agent alone to ``min_lift``, when the release file sets one; when it doesn't, th
 """
 
 import math
+from collections import Counter
 
 from webench.metrics import UNKNOWN, AgentConfigResult
 from webench.models import AgentConfig, Record
@@ -22,6 +23,7 @@ from webench.validation.stages import FULL, PILOT, Stage
 from webench.validation.thresholds import Thresholds
 
 POINTS = 100  # a quality difference of 0.01 is one point
+STOPPED_SHARE = 0.02  # past this share of answers that reached a limit, the result says so
 
 
 def percent(share: float) -> str:
@@ -53,6 +55,7 @@ class GateResult(Record):
     passed: bool
     failures: list[str]
     thresholds: Thresholds
+    result: str = ""  # the difference, and the answers that reached a limit
     notes: list[str] = []  # what the gate didn't check, and why
 
 
@@ -95,6 +98,25 @@ def _config_failures(
 def _interval(diff: PairedDiff) -> str:
     low, high = (diff.ci95[0] * POINTS, diff.ci95[1] * POINTS)
     return f"{diff.mean_diff * POINTS:.1f} points (95% interval {low:.1f} to {high:.1f}) over {diff.n} pairs"
+
+
+def _stopped(report: ValidationReport) -> str:
+    """How many answers of each side reached a limit users don't have, and whether that is too many to ignore."""
+    parts, most = [], 0.0
+    for side in ("base", "candidate"):
+        results: list[AgentConfigResult] = [getattr(model, side) for model in report.models]
+        reached, asked = sum(each.n_stopped for each in results), sum(each.n_asked for each in results)
+        which = sum((Counter(each.stopped) for each in results), Counter[str]())
+        named = f" ({', '.join(f'{limit} {n}' for limit, n in sorted(which.items()))})" if which else ""
+        parts.append(f"{reached} of {asked} {side} answers{named}")
+        most = max(most, reached / asked if asked else 0.0)
+    warning = f", more than {percent(STOPPED_SHARE)}: the limits may have shaped it" if most > STOPPED_SHARE else ""
+    return f"{' and '.join(parts)} reached a limit{warning}"
+
+
+def _result(report: ValidationReport) -> str:
+    found = "no question was judged on both sides" if report.pooled is None else _interval(report.pooled)
+    return f"candidate minus base: {found}; {_stopped(report)}"
 
 
 def _lift_notes(report: ValidationReport, thresholds: Thresholds) -> list[str]:
@@ -153,4 +175,11 @@ def gate(report: ValidationReport, thresholds: Thresholds) -> GateResult:
         failures.append(f"{report.stage}: candidate minus base is {_interval(report.pooled)}, wholly below 0")
     failures += _lift_failures(report, thresholds)
     notes = _lift_notes(report, thresholds)
-    return GateResult(stage=report.stage, passed=not failures, failures=failures, thresholds=thresholds, notes=notes)
+    return GateResult(
+        stage=report.stage,
+        passed=not failures,
+        failures=failures,
+        thresholds=thresholds,
+        result=_result(report),
+        notes=notes,
+    )

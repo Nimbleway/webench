@@ -229,6 +229,21 @@ def test_the_gate(
     assert gate(made, thresholds).failures == failures and gate(made, thresholds).passed == (not failures)
 
 
+def test_the_result_counts_the_answers_that_reached_a_limit_and_says_when_they_are_many(tmp_path: Path) -> None:
+    loose, tight = (
+        report(tmp_path / "a", answers(BASE), answers(CANDIDATE)),
+        CANDIDATE.model_copy(update={"max_calls": 1}),
+    )
+    assert gate(loose, Thresholds()).result.endswith(
+        "over 4 pairs; 0 of 4 base answers and 0 of 4 candidate answers reached a limit"
+    )
+    stopped = report(tmp_path / "b", answers(BASE), answers(tight), configs=(BASE, tight))
+    assert gate(stopped, Thresholds()).result.endswith(
+        "0 of 4 base answers and 4 of 4 candidate answers (calls 4) reached a limit, more than 2%: "
+        "the limits may have shaped it"
+    )
+
+
 def test_replay_uses_the_builds_in_the_completed_report_after_switching_back(tmp_path: Path) -> None:
     other = CANDIDATE.model_copy(update={"webrouter": "built:other"})
     current = {agent_config_hash(BASE), agent_config_hash(CANDIDATE)}

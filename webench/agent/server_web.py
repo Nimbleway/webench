@@ -23,7 +23,7 @@ from mcp.types import CallToolResult, TextContent, Tool
 from web_router.prices import estimate
 
 from webench.agent.loop import Call, ToolRequest, as_is
-from webench.agent.served import Served, ServedTool
+from webench.agent.served import Served, ServedTool, is_follow_up
 from webench.agent.web import BUDGET_USED, CALL_LIMIT, ERROR_CHARS, REASON_CHARS, REQUEST_CHARS, router_release
 from webench.harness.calls import CallRecord
 from webench.harness.providers import key_names_of_installed_build
@@ -32,12 +32,6 @@ from webench.harness.proxy.server import UPSTREAM_READ_TIMEOUT_S, PricedUpstream
 
 START_SERVER = "from web_router.mcp_cli import main; main()"  # what the web-router-mcp command runs
 NOT_JSON = "The arguments of this call aren't a JSON object. Call the tool again with valid arguments."
-
-
-def is_follow_up(tool: str) -> bool:
-    """Whether a tool only reads what an earlier call already bought: such a call is free, so it is under neither the
-    call limit nor the budget."""
-    return tool == "fetch_raw" or tool.endswith("_status")
 
 
 def server_env(env: Mapping[str, str], settings: Mapping[str, str], home: Path) -> dict[str, str]:
@@ -62,8 +56,8 @@ def _reads_only(tool: Tool) -> bool:
 
 
 class ServerWeb:
-    """The web over one server's tools (``loop.Web``). Past the call limit, or with no budget left, a call that buys
-    something is answered with the same words as our own tool's; a follow-up still goes through."""
+    """The web over one server's tools (``loop.Web``). Past the call limit, or with no budget left, one
+    that buys something is answered with the same words as our own tool's."""
 
     def __init__(
         self,

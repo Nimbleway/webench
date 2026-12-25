@@ -38,7 +38,10 @@ class ModelSettings(Record):
 class ServerSettings(Record):
     """The webrouter arm on the build's own MCP server."""
 
-    max_turns: int = Field(default=30, ge=1)  # reading on and waiting for a job take turns of their own
+    # Stops for a runaway answer: a user's agent has none, so no usual answer should reach one.
+    max_calls: int = Field(default=60, ge=1)
+    max_turns: int = Field(default=60, ge=1)
+    budget_usd: float = Field(default=5.0, gt=0)
     settings: dict[str, str] = Field(default_factory=dict)  # its variables; none is a default installation
 
 
@@ -125,8 +128,9 @@ def one_config(settings: AgentSettings, model_name: str, arm: str, *, build: Sid
 def arm_config(
     settings: AgentSettings, model: ModelSettings, arm: str, *, side: Side | None = None, build: SideBuild | None = None
 ) -> AgentConfig:
-    """``model`` on ``arm``: its budget and prices, the file's limits, that arm's prompt and search fee, and on the
-    webrouter arm ``build`` behind its tool. Named ``<model>@<side>`` on a side, else ``<model>.<arm>``."""
+    """``model`` on ``arm``: its prices, the file's limits (the server's on its tools), that arm's prompt and
+    search fee, and on the webrouter arm ``build`` behind its tool. Named ``<model>@<side>`` on a side,
+    else ``<model>.<arm>``."""
     checked = arms.check_arm(model.name, arm)
     fee = model.search_fee_usd if model.search_fee_usd is not None else arms.search_fee_usd(model.name, checked)
     on_webrouter = checked == "webrouter"
@@ -135,13 +139,14 @@ def arm_config(
         name=f"{model.name}@{side}" if side is not None else f"{model.name}.{checked}",
         model=model.name,
         side=side,
-        budget_usd=model.budget_usd,
+        budget_usd=settings.server.budget_usd if on_server else model.budget_usd,
+        expected_usd=model.budget_usd,
         price_in_per_m=model.price_in_per_m,
         price_out_per_m=model.price_out_per_m,
         webrouter=build.webrouter if build is not None and on_webrouter else None,
         router=settings.router if on_webrouter else None,
         release=build.release if build is not None and on_webrouter else None,
-        max_calls=settings.max_calls,
+        max_calls=settings.server.max_calls if on_server else settings.max_calls,
         max_turns=settings.server.max_turns if on_server else settings.max_turns,
         prompt_sha256=prompt.prompt_sha256(checked, server_tools=on_server),
         loop=prompt.LOOP_VERSION,
