@@ -14,9 +14,10 @@ from web_router.routing.attempts import Attempt
 from web_router.routing.contract import Budget, Candidate
 from web_router.routing.entry_names import candidate_id
 from web_router.routing.pricing import attempt_cost, measured_costs
-from web_router.types import ResearchRequest
+from web_router.types import ExtractRequest, ResearchRequest
 
 from tests.helpers import WireRouter as DataDrivenRouter
+from webrouter_data_driven.constants import DATA_DRIVEN_LONG_PAGE_USD
 from webrouter_data_driven.methods import checked_row, checked_rows, shipped_methods
 from webrouter_data_driven.stage2 import checked_stage2
 
@@ -252,13 +253,15 @@ def test_a_cost_p90_is_required_for_browse_rows_at_or_above_the_mean_and_refused
 
 def test_every_shipped_browse_tier_is_priced_at_the_delivered_90th_percentile_cost() -> None:
     """Against the shipped file itself: each browse tier's measured cost is its delivered ``cost_p90``, over its mean,
-    each search row's and each research effort's its mean, and no other method is priced by the router."""
+    each search row's and each research effort's its mean, and no extract is priced by the router but one billed by
+    the page's length."""
     raw = json.loads(SHIPPED.joinpath("method_table.json").read_bytes())["rows"]
     delivered = {("browse", row["provider"], row["mode"]): row for row in raw if row["method"] == "browse"}
     searched = {("search", row["provider"], row["mode"]): row for row in raw if row["method"] == "search"}
     researched = {("research", row["provider"], row["effort"]): row for row in raw if row["method"] == "research"}
     costs = shipped_methods().measured_costs
-    assert delivered and researched and set(costs) == set(delivered) | set(searched) | set(researched)
+    by_length = {("extract", provider, None) for provider in DATA_DRIVEN_LONG_PAGE_USD}
+    assert delivered and researched and set(costs) == set(delivered) | set(searched) | set(researched) | by_length
     assert all(costs[key] == row["cost_p90"] > row["cost"] for key, row in delivered.items())
     assert all(costs[key] == row["cost"] for key, row in (*searched.items(), *researched.items()))
 
@@ -272,6 +275,34 @@ def test_a_research_backend_the_list_cannot_price_is_priced_at_its_measured_effo
     assert attempt_cost(attempt) is None
     with measured_costs(measured):
         assert attempt_cost(attempt) == measured[("research", provider, "low")] > 0
+
+
+PAGES = ["https://example.com/a", "https://example.com/b"]
+
+
+def test_a_page_billed_by_its_length_is_priced_per_page_above_its_mean() -> None:
+    """Jina bills by token, so the price list has no price for it and a cost cap dropped it."""
+    attempt = Attempt(tool="extract", provider="jina", request=ExtractRequest(urls=PAGES))
+    [row] = [row for row in shipped_methods().of("extract") if row.provider == "jina"]
+    assert attempt_cost(attempt) is None
+    with measured_costs(shipped_methods().measured_costs):
+        assert attempt_cost(attempt) == pytest.approx(2 * DATA_DRIVEN_LONG_PAGE_USD["jina"])
+    assert row.budget_cost == DATA_DRIVEN_LONG_PAGE_USD["jina"] > row.cost
+
+
+@pytest.mark.parametrize("prefer", [None, "cheap"])
+def test_a_budget_leaves_the_order_of_page_readers_alone(prefer: str | None) -> None:
+    router, ask = DataDrivenRouter(prefer=prefer), f"extract the table from {PAGES[0]}"
+    unlimited = router.route(_req(ask, urls=(PAGES[0],)))
+    limited = router.route(_req(ask, budget=1000.0, urls=(PAGES[0],)))
+    assert limited.providers == unlimited.providers
+    assert limited.providers and limited.providers["extract"][0] == "jina"
+
+
+def test_a_budget_under_a_long_pages_cost_never_reads_with_a_backend_billed_by_length() -> None:
+    ask = _req(f"extract the table from {PAGES[0]}", budget=0.0015, urls=(PAGES[0],))
+    decision = DataDrivenRouter().route(ask)  # over the mean the ranking reads, under what a long page costs
+    assert decision.providers and "jina" not in decision.providers["extract"]
 
 
 def test_two_rows_for_one_browse_tier_are_refused() -> None:

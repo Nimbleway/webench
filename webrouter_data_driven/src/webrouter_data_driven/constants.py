@@ -62,6 +62,10 @@ DATA_DRIVEN_CI95 = 3.3
 provider table's search rows measured 3.0 to 3.6. A method table's rows are ranked best first, so it only shapes
 ``prefer``'s lines."""
 
+DATA_DRIVEN_LONG_PAGE_USD = {"jina": 0.002}
+"""What a budget holds one page to, in US dollars, on a backend that bills by the page's length and so has no list
+price. It is set well above the measured mean, which the ranking reads. A very long page can still cost more."""
+
 DATA_DRIVEN_BIG_CALL_SHARE = 0.5
 """A research or browse call may cost at most this share of the budget left; a pricier one runs a cheaper method."""
 

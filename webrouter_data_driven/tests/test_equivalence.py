@@ -36,6 +36,7 @@ from web_router.routing.wire import decision_from_wire, decision_to_wire, reques
 
 from tests.helpers import ALL_BACKENDS, built_in_reads_this_release, clear_keys, set_keys
 from webrouter_data_driven import DataDrivenRouter
+from webrouter_data_driven.constants import DATA_DRIVEN_LONG_PAGE_USD
 
 GOLDEN = Path(__file__).parent / "data" / "golden.jsonl.gz"
 CONFIGS = [{}, {"browse": True}, {"prefer": "cheap"}, {"prefer": "accurate"}]
@@ -151,9 +152,10 @@ def test_only_a_browse_or_a_researched_extract_with_no_url_may_differ(prompt: st
 
 
 @pytest.mark.parametrize("config", CONFIGS, ids=json.dumps)
-def test_it_describes_the_same_modes_and_costs(config: dict[str, Any]) -> None:
+def test_it_describes_the_same_modes_and_costs_but_for_pages_billed_by_length(config: dict[str, Any]) -> None:
     adapted, native = PluginRouter("data-driven", DataDrivenRouter(**config)), BuiltIn(**config)
-    assert dict(adapted.measured_costs) == native.measured_costs  # type: ignore[attr-defined]
+    by_length = {("extract", backend, None): usd for backend, usd in DATA_DRIVEN_LONG_PAGE_USD.items()}
+    assert dict(adapted.measured_costs) == native.measured_costs | by_length  # type: ignore[attr-defined]
     assert {k: tuple(v) for k, v in adapted.extra_modes.items()} == {  # type: ignore[attr-defined]
         k: tuple(v) for k, v in native.extra_modes.items()
     }
