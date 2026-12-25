@@ -7,6 +7,7 @@ import pytest
 from webench.agent import prompt
 from webench.errors import InvalidAgentConfigs
 from webench.hashing import agent_config_hash
+from webench.models import AgentConfig
 from webench.validation.config import SideBuild, agent_configs, arm_config, load_agent_settings
 
 REPO_SETTINGS = Path(__file__).resolve().parents[1] / "agent_configs.toml"
@@ -54,8 +55,18 @@ def test_each_model_gets_a_config_on_each_side_and_alone(tmp_path: Path) -> None
     assert (sonnet_base.webrouter, sonnet_base.release) == ("webrouter[all]==0.18.0", "0.1.3")
     assert (sonnet_candidate.webrouter, sonnet_candidate.release) == ("git:0123abc", "0.2.0")
     assert (sol_base.budget_usd, sol_base.price_in_per_m, sol_base.price_out_per_m) == (0.083, 2.0, 10.0)
-    assert {(c.router, c.max_calls, c.max_turns) for c in configs} == {("data-driven", 10, 14)}
-    assert {(c.prompt_sha256, c.loop) for c in configs} == {(prompt.prompt_sha256(), prompt.LOOP_VERSION)}
+    assert {(c.router, c.max_calls, c.max_turns) for c in configs} == {("data-driven", 10, 30)}
+    assert {(c.tool_source, c.server_settings) for c in configs} == {("mcp", ())}
+    told = prompt.prompt_sha256(server_tools=True)
+    assert {(c.prompt_sha256, c.loop) for c in configs} == {(told, prompt.LOOP_VERSION)}
+
+
+def test_our_own_web_tool_keeps_the_config_hash_it_had_before_the_server(tmp_path: Path) -> None:
+    settings = load_agent_settings(settings_file(tmp_path)).model_copy(update={"web_tool": "direct"})
+    base, *_ = agent_configs(settings, base=BASE, candidate=CANDIDATE)
+    assert (base.max_turns, base.tool_source, base.prompt_sha256) == (14, "direct", prompt.prompt_sha256())
+    before = base.model_dump(exclude={"tool_source", "server_settings"})
+    assert agent_config_hash(AgentConfig.model_validate(before)) == agent_config_hash(base)
 
 
 def test_the_repos_settings_are_the_three_models_of_the_published_comparison() -> None:

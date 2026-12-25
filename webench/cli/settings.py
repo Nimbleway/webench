@@ -15,7 +15,7 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
-from webench.models import Server
+from webench.models import Server, ToolSource
 from webench.scoring.checks import closed_book, pairwise, planted_errors
 from webench.scoring.policy import EvidencePolicy
 from webench.validation.stages import Replay, Stage
@@ -354,6 +354,11 @@ class Validate(EvidenceFlags):
         default=None, description="A folder or s3:// location to upload the run folder to (worker logs aside)."
     )
     cache: Path = Field(default=Path(".cache"), description="Where the baseline, candidate and datasets are kept.")
+    web_tool: ToolSource | None = Field(
+        default=None,
+        description="mcp: the agent gets the tools of the build's own MCP server, as a user's agent does. direct: one "
+        "`web` tool over the WebRouter library. web_tool in agent_configs.toml if unset.",
+    )
     models: list[str] | None = Field(
         default=None, description="Only these models of agent_configs.toml; all of them if unset."
     )

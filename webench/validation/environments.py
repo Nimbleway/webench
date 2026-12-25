@@ -8,6 +8,7 @@ code answered), or from the wheel ``candidate_build`` made of a candidate folder
 alone, or a ``webrouter-data-driven`` wheel beside the baseline WebRouter release that pins it.
 """
 
+import json
 import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -98,6 +99,8 @@ def worker_command(
     if config.arm == "webrouter":
         tool = config.web_tool()
         router = ["--router", tool.router]
+        if config.tool_source == "mcp":
+            router += ["--server", json.dumps(dict(config.server_settings))]
         build = build_args(config.name, tool.webrouter, install=install)
     packages = [part for requirement in requirements for part in ("--with", requirement)]
     worker = [*("python", "-m", WORKER_MODULE), *router, *("--concurrency", str(concurrency))]

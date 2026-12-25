@@ -35,7 +35,7 @@ AGENT_CONFIG_NOT_HASHED = frozenset({"name"})  # a label: renaming an agent conf
 # Fields added after agent configs were first hashed, with the value every config had before them. A field holding
 # that value is left out of the hash, so answers stored before it existed stay its config's.
 AGENT_CONFIG_HASHED_UNLESS: Mapping[str, object] = MappingProxyType(
-    {"arm": "webrouter", "search_fee_usd": 0.0, "harness": None}
+    {"arm": "webrouter", "search_fee_usd": 0.0, "harness": None, "tool_source": "direct", "server_settings": ()}
 )
 
 

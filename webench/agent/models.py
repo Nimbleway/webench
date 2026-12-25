@@ -27,7 +27,8 @@ from typing import Any
 
 from webench.agent.arms import BEDROCK_MODELS, BEDROCK_REGION, Arm, check_arm, model_vendor, openai_base_model
 from webench.agent.loop import ModelReply, ModelSession, ToolRequest, ToolResult, TurnFailed
-from webench.agent.prompt import TOOL_ARGUMENT, TOOL_DESCRIPTION, TOOL_NAME, TOOL_SCHEMA
+from webench.agent.prompt import TOOL_ARGUMENT
+from webench.agent.served import DIRECT, Served
 
 CLAUDE_MAX_TOKENS = 16_000
 CLAUDE_ALONE_MAX_TOKENS = 4_000  # alone, except the models in CLAUDE_ALONE_LONG, which get CLAUDE_MAX_TOKENS
@@ -73,11 +74,6 @@ BEDROCK_MAX_TOKENS = 16_000
 BEDROCK_MAX_TOKENS_BY_MODEL = {"nova-pro": 10_000, "gemma-3-27b": 8_000, "minimax-m2.5": 8_000, "qwen3-235b": 8_000}
 BEDROCK_READ_TIMEOUT_S = 600
 BEDROCK_RETRIES = {"max_attempts": 6, "mode": "adaptive"}
-CLAUDE_TOOL = {"name": TOOL_NAME, "description": TOOL_DESCRIPTION, "input_schema": TOOL_SCHEMA}
-GPT_TOOL = {"type": "function", "name": TOOL_NAME, "description": TOOL_DESCRIPTION, "parameters": TOOL_SCHEMA}
-BEDROCK_TOOLS = {
-    "tools": [{"toolSpec": {"name": TOOL_NAME, "description": TOOL_DESCRIPTION, "inputSchema": {"json": TOOL_SCHEMA}}}]
-}
 GPT_NATIVE_TOOLS = [{"type": "web_search"}]
 GPT_SEARCH_CALL = "web_search_call"
 GPT_BILLED_ACTIONS = (None, "search")  # of a web search call: a search is billed; open_page and find_in_page aren't
@@ -109,10 +105,31 @@ def claude_native_tools(model: str) -> list[dict[str, Any]]:
     ]
 
 
-def claude_settings(model: str, arm: Arm) -> tuple[list[dict[str, Any]], int]:
+def claude_tools(served: Served) -> list[dict[str, Any]]:
+    return [{"name": tool.name, "description": tool.description, "input_schema": tool.schema} for tool in served.tools]
+
+
+def gpt_tools(served: Served) -> list[dict[str, Any]]:
+    """A server's tools are sent as not strict: strict, which OpenAI assumes, would make every argument required."""
+    strict = {} if served == DIRECT else {"strict": False}
+    return [
+        {"type": "function", "name": tool.name, "description": tool.description, "parameters": tool.schema, **strict}
+        for tool in served.tools
+    ]
+
+
+def bedrock_tools(served: Served) -> dict[str, Any]:
+    specs = [
+        {"name": tool.name, "description": tool.description, "inputSchema": {"json": tool.schema}}
+        for tool in served.tools
+    ]
+    return {"tools": [{"toolSpec": spec} for spec in specs]}
+
+
+def claude_settings(model: str, arm: Arm, served: Served = DIRECT) -> tuple[list[dict[str, Any]], int]:
     """Claude's tools and ``max_tokens`` on ``arm``."""
     if arm == "webrouter":
-        return [CLAUDE_TOOL], CLAUDE_MAX_TOKENS
+        return claude_tools(served), CLAUDE_MAX_TOKENS
     if arm == "native":
         return claude_native_tools(model), CLAUDE_MAX_TOKENS
     long = any(name in model for name in CLAUDE_ALONE_LONG)
@@ -127,10 +144,13 @@ def _tools(tools: Sequence[Any]) -> dict[str, Any]:
 class ClaudeSession:
     """A conversation over ``client.messages.create``: the whole message list is sent each turn."""
 
-    def __init__(self, client: Any, model: str, prompt: str, *, arm: Arm = "webrouter") -> None:
+    def __init__(
+        self, client: Any, model: str, prompt: str, *, arm: Arm = "webrouter", served: Served = DIRECT
+    ) -> None:
         self.client = client
         self.model = model
-        self.tools, self.max_tokens = claude_settings(model, arm)
+        self.tools, self.max_tokens = claude_settings(model, arm, served)
+        self.told = {"system": served.instructions} if served.instructions else {}
         self.messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
 
     async def turn(self, results: Sequence[ToolResult] | None) -> ModelReply:
@@ -142,7 +162,7 @@ class ClaudeSession:
         for _ in range(PAUSE_TURNS):
             try:
                 reply = await self.client.messages.create(
-                    model=self.model, max_tokens=self.max_tokens, messages=sent, **_tools(self.tools)
+                    model=self.model, max_tokens=self.max_tokens, messages=sent, **self.told, **_tools(self.tools)
                 )
             except Exception as error:
                 if tokens_in or tokens_out or searches:  # the paused calls before this one were billed
@@ -163,7 +183,7 @@ class ClaudeSession:
         text = "".join(block.text for block in reply.content if getattr(block, "type", "") == "text")
         uses = [block for block in reply.content if getattr(block, "type", "") == "tool_use"]
         requests = [
-            ToolRequest(id=block.id, request=str((block.input or {}).get(TOOL_ARGUMENT, "")))
+            _tool_request(block.id, getattr(block, "name", ""), block.input or {})
             for block in (uses if reply.stop_reason == "tool_use" else [])
         ]
         if requests:
@@ -175,12 +195,20 @@ class GptSession:
     """A conversation over ``client.responses.create``: each turn sends only the tool results, chained to the turn
     before by its response id."""
 
-    def __init__(self, client: Any, model: str, prompt: str, *, arm: Arm = "webrouter") -> None:
+    def __init__(
+        self, client: Any, model: str, prompt: str, *, arm: Arm = "webrouter", served: Served = DIRECT
+    ) -> None:
         self.client = client
         self.model = model
         self.prompt = prompt
-        tools: dict[Arm, list[dict[str, Any]]] = {"webrouter": [GPT_TOOL], "native": GPT_NATIVE_TOOLS, "alone": []}
+        tools: dict[Arm, list[dict[str, Any]]] = {
+            "webrouter": gpt_tools(served),
+            "native": GPT_NATIVE_TOOLS,
+            "alone": [],
+        }
         self.tools = tools[arm]
+        # sent every turn: a response chained to the one before doesn't carry its instructions over
+        self.told = {"instructions": served.instructions} if served.instructions else {}
         base = re.sub(r"-\d{4}-\d{2}-\d{2}$", "", openai_base_model(model))
         self.low_effort = base in GPT_LOW_EFFORT_MODELS
         self.previous_id: str | None = None
@@ -195,13 +223,14 @@ class GptSession:
             model=self.model,
             max_output_tokens=GPT_MAX_OUTPUT_TOKENS,
             **({"reasoning": {"effort": "low"}} if self.low_effort else {}),
+            **self.told,
             **_tools(self.tools),
             **sent,
         )
         self.previous_id = reply.id
         calls = [item for item in reply.output if getattr(item, "type", "") == "function_call"]
         searches = _billable_searches(reply)
-        requests = [ToolRequest(id=call.call_id, request=_request(call.arguments)) for call in calls]
+        requests = [_gpt_request(call) for call in calls]
         return ModelReply(reply.output_text, requests, reply.usage.input_tokens, reply.usage.output_tokens, searches)
 
 
@@ -210,22 +239,26 @@ class BedrockSession:
     each turn. On the webrouter arm the web tool goes in ``toolConfig`` (``arms.check_arm`` lets only the models
     that can call a tool this way onto that arm); Bedrock models have no built-in search."""
 
-    def __init__(self, client: Any, model: str, prompt: str, *, arm: Arm = "webrouter") -> None:
+    def __init__(
+        self, client: Any, model: str, prompt: str, *, arm: Arm = "webrouter", served: Served = DIRECT
+    ) -> None:
         self.client = client
         self.model = model
-        self.tool_config = BEDROCK_TOOLS if arm == "webrouter" else None
+        self.tool_config = bedrock_tools(served) if arm == "webrouter" else None
+        self.told: dict[str, Any] = {"system": [{"text": served.instructions}]} if served.instructions else {}
         self.messages: list[dict[str, Any]] = [{"role": "user", "content": [{"text": prompt}]}]
 
     async def turn(self, results: Sequence[ToolResult] | None) -> ModelReply:
         if results is not None:
             content = [{"toolResult": {"toolUseId": r.id, "content": [{"text": r.text}]}} for r in results]
             self.messages.append({"role": "user", "content": content})
-        extra = {"toolConfig": self.tool_config} if self.tool_config else {}
+        extra: dict[str, Any] = {"toolConfig": self.tool_config} if self.tool_config else {}
         reply = await asyncio.to_thread(
             self.client.converse,
             modelId=BEDROCK_MODELS[self.model],
             messages=list(self.messages),
             inferenceConfig={"maxTokens": BEDROCK_MAX_TOKENS_BY_MODEL.get(self.model, BEDROCK_MAX_TOKENS)},
+            **self.told,
             **extra,
         )
         blocks = reply["output"]["message"]["content"]
@@ -235,10 +268,7 @@ class BedrockSession:
             if reply.get("stopReason") == "tool_use"
             else []
         )
-        requests = [
-            ToolRequest(id=use["toolUseId"], request=str((use.get("input") or {}).get(TOOL_ARGUMENT, "")))
-            for use in uses
-        ]
+        requests = [_tool_request(use["toolUseId"], use.get("name", ""), use.get("input") or {}) for use in uses]
         if requests:
             self.messages.append({"role": "assistant", "content": blocks})
         usage = reply["usage"]
@@ -266,25 +296,35 @@ def _billed_search(item: Any) -> bool:
     return kind in GPT_BILLED_ACTIONS
 
 
-def _request(arguments: str) -> str:
-    """The ``request`` argument of a function call; the raw arguments when they aren't a JSON object."""
+def _tool_request(call_id: str, tool: str, arguments: Mapping[str, Any]) -> ToolRequest:
+    return ToolRequest(call_id, str(arguments.get(TOOL_ARGUMENT, "")), tool, arguments)
+
+
+def _gpt_request(call: Any) -> ToolRequest:
+    """A function call's request; its raw arguments as the request when they aren't a JSON object."""
+    tool = getattr(call, "name", "")
     try:
-        parsed = json.loads(arguments)
+        parsed = json.loads(call.arguments)
     except json.JSONDecodeError:
-        return arguments
-    return str(parsed.get(TOOL_ARGUMENT, "")) if isinstance(parsed, dict) else arguments
+        parsed = None
+    return (
+        _tool_request(call.call_id, tool, parsed)
+        if isinstance(parsed, dict)
+        else ToolRequest(call.call_id, call.arguments, tool)
+    )
 
 
-def new_session(clients: Mapping[str, Any], model: str, arm: str, prompt: str) -> ModelSession:
-    """Start a conversation on the model's arm. Reject unsupported providers and arms before opening a client."""
+def new_session(clients: Mapping[str, Any], model: str, arm: str, prompt: str, served: Served = DIRECT) -> ModelSession:
+    """Start a conversation on the model's arm, with ``served``'s tools on the webrouter one. Reject unsupported
+    providers and arms before opening a client."""
     checked = check_arm(model, arm)
     vendor = model_vendor(model)
     if vendor == "anthropic":
-        return ClaudeSession(clients[vendor], model, prompt, arm=checked)
+        return ClaudeSession(clients[vendor], model, prompt, arm=checked, served=served)
     if vendor == "bedrock":
-        return BedrockSession(clients[vendor], model, prompt, arm=checked)
+        return BedrockSession(clients[vendor], model, prompt, arm=checked, served=served)
     assert vendor == "openai"  # check_arm has resolved a supported provider
-    return GptSession(clients[vendor], model, prompt, arm=checked)
+    return GptSession(clients[vendor], model, prompt, arm=checked, served=served)
 
 
 def missing_model_keys(models: Iterable[str], env: Mapping[str, str]) -> tuple[str, ...]:

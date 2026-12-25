@@ -12,8 +12,9 @@ import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any
 
-from webench.agent.loop import Call, as_is, described
+from webench.agent.loop import Call, ToolRequest, as_is, described
 from webench.agent.prompt import HIT_CHARS, RESULT_CHARS
+from webench.agent.served import DIRECT
 
 CALL_LIMIT = "Tool limit reached: answer now with what you have."
 BUDGET_USED = "Budget used: answer now with what you have."
@@ -140,6 +141,9 @@ class WebTool:
     waits nothing and is never retried. The backoff recorded is the time it took by the clock, not the time asked
     for: a sleep that ends late is still our own wait."""
 
+    served = DIRECT
+    side_by_side = False
+
     def __init__(
         self,
         run: Run,
@@ -182,16 +186,16 @@ class WebTool:
             made.wait_s += self.clock() - paused
         raise AssertionError("unreachable: the last try returns or raises")
 
-    async def call(self, request: str, left_usd: float, calls: list[Call]) -> str:
+    async def call(self, request: ToolRequest, left_usd: float, calls: list[Call]) -> str:
         if len(calls) >= self.max_calls:
             return CALL_LIMIT
         if left_usd <= 0:
             return BUDGET_USED
-        made = Call(request=request[:REQUEST_CHARS])
+        made = Call(request=request.request[:REQUEST_CHARS])
         text, ok = "", False
         started = self.clock()
         try:
-            response = await self._run(request, left_usd, made)
+            response = await self._run(request.request, left_usd, made)
             _describe(made, response)
             text = as_text(response, redact=self.redact)
             ok = bool(text.strip())

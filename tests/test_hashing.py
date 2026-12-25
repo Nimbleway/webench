@@ -25,6 +25,8 @@ OTHER_VALUES: dict[str, Any] = {
     "loop": "1",
     "arm": "native",
     "search_fee_usd": 0.01,
+    "tool_source": "mcp",
+    "server_settings": (("WEB_ROUTER_MCP_MAX_CHARS", "4000"),),
     "harness": HarnessSetup(
         harness="claude-code", server="nimble-mcp", cli_version="2.1.341 (Claude Code)", settings_sha256="3" * 64
     ),

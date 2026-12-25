@@ -10,11 +10,20 @@
 # A model may list its arms (`arms = ["alone", "native", "webrouter"]`; default `["webrouter"]`): validate runs the
 # webrouter arm only. `native` needs a model with a built-in web search (Claude, GPT).
 router = "data-driven"
-max_calls = 10
+# Who serves the webrouter arm's tools. "mcp": the build's own MCP server (`web-router-mcp`), one per question, with
+# its tools, instructions and replies unchanged: what a user's agent gets. "direct": our one `web` tool over the
+# WebRouter library, which the published comparisons were made with.
+web_tool = "mcp"
+max_calls = 10     # with "mcp", reading a result further and polling a job aren't counted
 max_turns = 14
 
 # Every worker environment gets these beside its WebRouter build. Pinned, so two runs call the models the same way.
-requirements = ["anthropic==2.18.0", "openai==3.66.0", "tavily-python==0.8.5"]
+requirements = ["anthropic==2.18.0", "openai==3.66.0", "tavily-python==0.8.5", "mcp==2.3.0"]
+
+[server]
+# The webrouter arm with web_tool = "mcp".
+max_turns = 30     # reading on and waiting for a job take turns of their own
+settings = {}      # WEB_ROUTER_MCP_* variables; none: a default installation
 
 [[model]]
 name = "claude-sonnet-5-5"

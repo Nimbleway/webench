@@ -59,12 +59,15 @@ def arm_prompt(arm: Arm) -> str:
     return {"alone": ALONE_PROMPT, "native": NATIVE_PROMPT, "webrouter": AGENT_PROMPT}[arm]
 
 
-def prompt_sha256(arm: Arm = DEFAULT_ARM) -> str:
+def prompt_sha256(arm: Arm = DEFAULT_ARM, *, server_tools: bool = False) -> str:
     """An agent config's ``prompt_sha256``: one hash over what the model is told on ``arm``. On ``webrouter`` that is
     the prompt, the tool and its schema; on the others, the prompt (their tools are the vendor's, set in
-    ``models.py`` and covered by ``LOOP_VERSION``)."""
+    ``models.py`` and covered by ``LOOP_VERSION``). ``server_tools``: the build's own MCP server words the tools, so
+    only the prompt is ours, and the config names the build and its settings."""
     told: list[object] = [AGENT_PROMPT, TOOL_NAME, TOOL_DESCRIPTION, TOOL_SCHEMA]
-    if arm != "webrouter":
+    if server_tools:
+        told = ["mcp", AGENT_PROMPT]
+    elif arm != "webrouter":
         told = [arm, arm_prompt(arm)]
     body = json.dumps(told, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(body.encode("utf-8")).hexdigest()

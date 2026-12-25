@@ -15,7 +15,7 @@ from pydantic import Field, model_validator
 
 from webench.agent import arms, prompt
 from webench.errors import InvalidAgentConfigs
-from webench.models import AgentConfig, Record, Side
+from webench.models import AgentConfig, Record, Side, ToolSource
 from webench.toml_files import load_toml_model
 
 BEDROCK_PACKAGE = "boto3"  # what a worker calls Bedrock models with; no package of webench's own
@@ -35,7 +35,16 @@ class ModelSettings(Record):
     search_fee_usd: float | None = Field(default=None, ge=0)
 
 
+class ServerSettings(Record):
+    """The webrouter arm on the build's own MCP server."""
+
+    max_turns: int = Field(default=30, ge=1)  # reading on and waiting for a job take turns of their own
+    settings: dict[str, str] = Field(default_factory=dict)  # its variables; none is a default installation
+
+
 class AgentSettings(Record):
+    web_tool: ToolSource = "mcp"
+    server: ServerSettings = ServerSettings()
     router: str = "data-driven"
     max_calls: int = Field(default=10, ge=1)
     max_turns: int = Field(default=14, ge=1)
@@ -121,6 +130,7 @@ def arm_config(
     checked = arms.check_arm(model.name, arm)
     fee = model.search_fee_usd if model.search_fee_usd is not None else arms.search_fee_usd(model.name, checked)
     on_webrouter = checked == "webrouter"
+    on_server = on_webrouter and settings.web_tool == "mcp"
     return AgentConfig(
         name=f"{model.name}@{side}" if side is not None else f"{model.name}.{checked}",
         model=model.name,
@@ -132,11 +142,13 @@ def arm_config(
         router=settings.router if on_webrouter else None,
         release=build.release if build is not None and on_webrouter else None,
         max_calls=settings.max_calls,
-        max_turns=settings.max_turns,
-        prompt_sha256=prompt.prompt_sha256(checked),
+        max_turns=settings.server.max_turns if on_server else settings.max_turns,
+        prompt_sha256=prompt.prompt_sha256(checked, server_tools=on_server),
         loop=prompt.LOOP_VERSION,
         arm=checked,
         search_fee_usd=fee if checked == "native" else 0.0,
+        tool_source="mcp" if on_server else "direct",
+        server_settings=tuple(sorted(settings.server.settings.items())) if on_server else (),
     )
 
 

@@ -14,7 +14,7 @@ from pydantic import Field, model_validator
 from webench import datasets, hashing
 from webench.agent import prompt as agent_prompt
 from webench.errors import BaseNotPinned, CandidateCheckoutMismatch, CandidateSourceAmbiguous, SpendCapMissing
-from webench.models import AgentConfig, Prompt, Record
+from webench.models import AgentConfig, Prompt, Record, ToolSource
 from webench.release import RELEASE_FILE, StageCaps, read_validation_release
 from webench.scoring.policy import EvidencePolicy
 from webench.storage.results import check_results_destination
@@ -56,6 +56,7 @@ class ValidateRequest(CandidateInputs):
     stage: Stage
     suite: str  # a suite in data_sets/suites/, or a dataset location (a folder or s3://) with a manifest.toml
     results: str | None = None  # a folder or s3:// location the run folder is uploaded to at the end
+    web_tool: ToolSource | None = None  # who serves the webrouter arm's tools; the settings file's when unset
     models: list[str] | None = None  # only these models of the settings file; all of them if unset
     name: str | None = None
     out: Path | None = None  # the validation folder; runs/validation/<suite>-<hash> when unset
@@ -178,6 +179,8 @@ def stage_inputs(
     path = root / AGENT_SETTINGS_FILE
     settings_data = path.read_bytes() if path.is_file() else None  # load_agent_settings refuses one that isn't there
     settings = load_agent_settings(path, models=request.models, data=settings_data)
+    if request.web_tool is not None:
+        settings = settings.model_copy(update={"web_tool": request.web_tool})
     webrouter_models(settings)  # a cheap check: none is refused here, before either build
     release = root / (request.release or RELEASE_FILE)
     validation = read_validation_release(release, required=request.release is not None, data=release_data)

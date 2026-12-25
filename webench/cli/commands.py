@@ -737,6 +737,7 @@ class Commands:
             allow_identical=cmd.allow_identical,
             results=None if cmd.results is None else resolve_location(self.root, cmd.results),
             cache=resolve(self.root, cmd.cache),
+            web_tool=cmd.web_tool,
             models=_names(cmd.models),
             evidence=cmd.policy(),
             out=None if cmd.out is None else _local_out(self.root, cmd.out),

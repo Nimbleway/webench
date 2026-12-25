@@ -90,6 +90,10 @@ def test_the_command_installs_the_build_its_packages_and_runs_the_worker(tmp_pat
         "--with", "anthropic==2.18.0",
         "python", "-m", WORKER_MODULE, "--router", "data-driven", "--concurrency", "6",
     ]  # fmt: skip
+    served = agent_config(side="base", tool_source="mcp", server_settings=(("WEB_ROUTER_MCP_MAX_CHARS", "4000"),))
+    assert worker_command(served, requirements=[], concurrency=6)[-4:] == [
+        "--server", '{"WEB_ROUTER_MCP_MAX_CHARS": "4000"}', "--concurrency", "6",
+    ]  # fmt: skip
     commit = checkout(tmp_path / "webrouter")
     config = agent_config(side="candidate", webrouter=f"git:{commit[:8]}")
     command = worker_command(
