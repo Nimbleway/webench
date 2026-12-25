@@ -282,6 +282,9 @@ uv run --extra train webench router compare-depth --candidate <plan-depth folder
   95% intervals all hold: quality above `-max_quality_drop`, and cost and time below `max_cost_rise` and
   `max_latency_rise` of the released model's mean. A fail still exits 0: it is a report, and nothing is replaced. Set
   the limits before scoring a model, never after seeing one.
+- **The versions:** the installed WebRouter's code routes for both models, so the baseline (the newest release on PyPI
+  unless `--baseline` names one) and the WebRouter the model was trained with must both be the installed version. Any
+  other is refused (`OtherWebRouterInstalled`): once PyPI has a newer release, update the `webrouter` pin first.
 - **The answers** are the dataset's `[depth_check].pairs` files, pinned by its manifest. A row holds `prompt_id`, `query`,
   and for `search` and `research` the `quality` (0-1, the board's), `fully_correct`, `cost_usd` and `latency_s`, the fields
   `router e2e` scores. Keep one vendor, one judge version and questions neither model trained on.

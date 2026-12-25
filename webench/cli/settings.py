@@ -299,7 +299,8 @@ class CompareDepth(BaseModel):
         default=None, description="The sha256 the dataset's manifest.toml must have; unchecked if unset."
     )
     baseline: str | None = Field(
-        default=None, description="The released WebRouter compared against, e.g. 0.18.0; the latest on PyPI if unset."
+        default=None,
+        description="The released WebRouter compared against, the installed one; the latest on PyPI if unset.",
     )
     release: Path = Field(default=Path("release.toml"), description="The release settings.")
     results: str | None = Field(

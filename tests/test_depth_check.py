@@ -1,6 +1,7 @@
 """``router compare-depth``, and ``release run --depth-model``: the rule, the record, and the exact file shipped."""
 
 import json
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from webench.errors import (
     DepthAndDepthModel,
     DepthModelOutdated,
     NoRowsToScore,
+    OtherWebRouterInstalled,
     ReleaseInputsChanged,
     ReleaseTargetMissing,
     UnreadableRelease,
@@ -38,6 +40,7 @@ max_cost_rise = 0.1
 max_latency_rise = 0.1
 set = "held"
 """
+INSTALLED = version("webrouter")
 SAME = {"quality": 0.8, "cost_usd": 0.01, "latency_s": 10.0}
 
 
@@ -80,15 +83,15 @@ def model_that_always_says(tool: str, root: Path) -> bytes:
     return (json.dumps({**model, **fixed}) + "\n").encode()
 
 
-def compared(root: Path, baseline: FullBaseline, **over: Any) -> DepthCheck:
+def compared(root: Path, baselines: FullBaseline, **over: Any) -> DepthCheck:
     store = over.pop("store", None)
     fields: dict[str, Any] = {"candidate": root / "depth", "datasets": str(root / "data"), "cache": root / ".cache"}
     request = CompareDepthRequest.model_validate({**fields, "release": root / "release.toml", **over})
-    return compare_depth(request, baseline, store).check
+    return compare_depth(request, baselines, store).check
 
 
 def shipping(stage2: bytes) -> FullBaseline:
-    baseline = FullBaseline()
+    baseline = FullBaseline(latest=INSTALLED)
     baseline.served[STAGE2] = stage2
     return baseline
 
@@ -181,14 +184,14 @@ def test_an_answer_the_rule_cannot_use_is_refused(root: Path, rows: list[dict[st
     save_pairs(root, rows)
     trained(root)
     with pytest.raises(UnreadableTrainingRow, match=field):
-        compared(root, FullBaseline())
+        compared(root, FullBaseline(latest=INSTALLED))
 
 
 def test_a_dataset_with_no_answers_is_refused(root: Path) -> None:
     save_pairs(root, [])
     trained(root)
     with pytest.raises(NoRowsToScore, match="depth_check.pairs"):
-        compared(root, FullBaseline())
+        compared(root, FullBaseline(latest=INSTALLED))
 
 
 def test_the_command_prints_each_limit_and_the_verdict(root: Path) -> None:
@@ -209,19 +212,52 @@ def test_results_get_the_model_under_its_own_sha256(root: Path) -> None:
 def test_a_changed_model_file_is_refused(root: Path) -> None:
     (root / "depth" / STAGE2).write_bytes(b"{}")
     with pytest.raises(CandidateFolderUnusable, match="not the file"):
-        compared(root, FullBaseline())
+        compared(root, FullBaseline(latest=INSTALLED))
+
+
+def test_a_model_the_installed_webrouter_cannot_read_is_refused(root: Path) -> None:
+    replace_model(root, b"{}")
+    with pytest.raises(CandidateFolderUnusable, match="can't read it"):
+        compared(root, FullBaseline(latest=INSTALLED))
+
+
+@pytest.mark.parametrize(
+    ("newest", "named", "refused"),
+    [("9.9.9", None, "9.9.9"), (INSTALLED, "0.18.0", "0.18.0")],
+    ids=["the-newest", "one-named"],
+)
+def test_a_baseline_that_is_not_the_installed_webrouter_is_refused_before_it_is_fetched(
+    root: Path, newest: str, named: str | None, refused: str
+) -> None:
+    baselines = FullBaseline(latest=newest)
+    with pytest.raises(OtherWebRouterInstalled, match=f"{refused}.*{INSTALLED}"):
+        compared(root, baselines, baseline=named)
+    assert baselines.fetched == []
+
+
+def test_the_installed_webrouter_can_be_named_when_a_newer_one_is_out(root: Path) -> None:
+    assert compared(root, FullBaseline(latest="9.9.9"), baseline=INSTALLED).baseline == INSTALLED
+
+
+def test_a_model_trained_with_another_webrouter_is_refused(root: Path) -> None:
+    index = root / "depth" / "candidate.json"
+    record = json.loads(index.read_bytes())
+    record["artifacts"]["stage2"]["web_router_version"] = "0.18.0"
+    index.write_text(json.dumps(record))
+    with pytest.raises(OtherWebRouterInstalled, match=f"0.18.0.*{INSTALLED}"):
+        compared(root, FullBaseline(latest=INSTALLED))
 
 
 def test_a_baseline_without_a_depth_model_is_refused(root: Path) -> None:
     with pytest.raises(BaselineCannotRead):
-        compared(root, FullBaseline(ships=(TOOL_TABLE,)))
+        compared(root, FullBaseline(latest=INSTALLED, ships=(TOOL_TABLE,)))
 
 
 def test_a_release_without_the_rule_is_refused(root: Path) -> None:
     release = root / "release.toml"
     release.write_text(release.read_text().replace(RULE, ""))
     with pytest.raises(ReleaseTargetMissing, match="depth_check"):
-        compared(root, FullBaseline())
+        compared(root, FullBaseline(latest=INSTALLED))
 
 
 def test_the_rule_must_name_a_scored_set() -> None:

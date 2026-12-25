@@ -721,6 +721,17 @@ class BoardsAndBenchmark(WebenchError):
     """``release run`` was given boards and a benchmark: the provider table is built from one or the other."""
 
 
+class OtherWebRouterInstalled(WebenchError):
+    """``router compare-depth`` was given a release or a depth model of another WebRouter than the installed one, whose
+    code does the routing: its picks may not be the ones that WebRouter makes."""
+
+    def __init__(self, what: str, version: str, installed: str) -> None:
+        super().__init__(
+            f"{what} is webrouter {version}'s, but the installed {installed} would route it and may pick other tools; "
+            f"run this where webrouter {version} is installed"
+        )
+
+
 class DepthAndDepthModel(WebenchError):
     """``release run`` was asked to train a depth model and given one: the candidate has one or the other."""
 

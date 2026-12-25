@@ -7,6 +7,9 @@ a model gets the one of the tool it picks. The rule is ``[depth_check]``'s: pair
 drop in quality, and a larger rise in cost and in time, than it allows. Label accuracy is reported and decides nothing:
 the tool a question was written for isn't always the one that answers it better. The result is ``depth_check.json``
 beside the model; the released model isn't replaced here.
+
+The installed WebRouter's code does the routing, so the released WebRouter and the one the model was trained with must
+both be that version: another's table and model could be read by code that picks other tools than it does.
 """
 
 import json
@@ -19,14 +22,21 @@ from pydantic import Field
 from web_router.routing.data_driven.stage2 import checked_stage2
 from web_router.routing.data_driven.table import checked_table
 
-from webench.errors import CandidateFolderUnusable, NoRowsToScore, ReleaseTargetMissing, UnreadableTrainingRow
+from webench.api.router_build import web_router_version
+from webench.errors import (
+    CandidateFolderUnusable,
+    NoRowsToScore,
+    OtherWebRouterInstalled,
+    ReleaseTargetMissing,
+    UnreadableTrainingRow,
+)
 from webench.hashing import sha256_hex
 from webench.models import Record
 from webench.release import read_release
 from webench.router.candidate import CANDIDATE_FILE, Artifact, write_atomically
 from webench.router.e2e import side
 from webench.router.e2e_models import Answer, Pair, Side
-from webench.router.eval import Routers, labelled_set
+from webench.router.eval import Routers, labelled_set, unusable_when_unreadable
 from webench.router.rows import TrainingInput, parse_row, pinned_inputs, read_lines
 from webench.router.stage2 import STAGE2_FILE
 from webench.router.tool_table import TOOL_TABLE_FILE
@@ -48,7 +58,8 @@ class CompareDepthRequest(Record):
     datasets: str
     datasets_manifest_sha256: str | None = None
     baseline: str | None = None
-    """The released WebRouter compared against; the newest on PyPI when unset."""
+    """The released WebRouter compared against; the newest on PyPI when unset. OtherWebRouterInstalled unless it's the
+    installed one."""
     release: Path
     cache: Path
     results: str | None = None
@@ -177,7 +188,16 @@ def compare_depth(
     rule, scoring, drawing = release.depth_check, release.router_eval, release.router_e2e
     model = read_depth_model(request.candidate)
     baselines = baselines or PyPI()
-    baseline = baselines.fetch(request.baseline or baselines.latest(), request.cache / BASELINES)
+    version, installed = request.baseline or baselines.latest(), web_router_version()
+    for what, needed in (
+        (f"the model in {request.candidate}", model.artifact.web_router_version),
+        ("the released one", version),
+    ):
+        if needed != installed:
+            raise OtherWebRouterInstalled(what, needed, installed)
+    with unusable_when_unreadable(request.candidate / STAGE2_FILE):
+        new_model = checked_stage2(json.loads(model.data))
+    baseline = baselines.fetch(version, request.cache / BASELINES)
     check_baseline_reads(baseline, [TOOL_TABLE_FILE, STAGE2_FILE])
     released = (baseline.data / STAGE2_FILE).read_bytes()
     dataset = fetch_dataset(
@@ -193,7 +213,7 @@ def compare_depth(
     table = checked_table(baseline.release, json.loads((baseline.data / TOOL_TABLE_FILE).read_bytes()))
 
     routers = [
-        Routers(table=table, depth=checked_stage2(json.loads(data)), browse=False) for data in (model.data, released)
+        Routers(table=table, depth=depth, browse=False) for depth in (new_model, checked_stage2(json.loads(released)))
     ]
 
     def picks(router: Routers) -> dict[str, Side]:

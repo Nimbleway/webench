@@ -101,6 +101,7 @@ __all__ = [
     "load_routers",
     "pick_tool",
     "tool_table_from_rows",
+    "unusable_when_unreadable",
 ]
 
 ROUTER_EVAL_FILE = "router_eval.json"
@@ -329,7 +330,7 @@ def _refuse_other_settings(path: Path, built: dict[str, object], release: dict[s
 
 
 @contextmanager
-def _unusable_when_unreadable(path: Path) -> Iterator[None]:
+def unusable_when_unreadable(path: Path) -> Iterator[None]:
     """CandidateFolderUnusable when the installed web_router can't read ``path``: a file can have the sha256 recorded
     for it and still be one this web_router has no reader for."""
     try:
@@ -342,7 +343,7 @@ def _unusable_when_unreadable(path: Path) -> Iterator[None]:
 
 def _table(folder: Path, candidate: Candidate, config: ToolTableRelease) -> ToolTable:
     path, data = _recorded_file(folder, candidate, TOOL_TABLE_ARTIFACT)
-    with _unusable_when_unreadable(path):
+    with unusable_when_unreadable(path):
         table = checked_table(candidate.artifacts[TOOL_TABLE_ARTIFACT].version, json.loads(data))
     _refuse_other_settings(
         path,
@@ -354,7 +355,7 @@ def _table(folder: Path, candidate: Candidate, config: ToolTableRelease) -> Tool
 
 def _depth(folder: Path, candidate: Candidate, config: Stage2Release) -> Stage2:
     path, data = _recorded_file(folder, candidate, STAGE2_ARTIFACT)
-    with _unusable_when_unreadable(path):
+    with unusable_when_unreadable(path):
         depth = checked_stage2(json.loads(data))
     _refuse_other_settings(
         path,
