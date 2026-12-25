@@ -43,7 +43,8 @@ class ReleaseInputs(Record):
 class ReleaseRecord(Record):
     schema_version: Literal[1] = 1
     trained_at: date
-    """The training date of the tool table and the depth model: a later day's would make another candidate. The
+    """The training date of the files the run trains, the tool table and the depth model: a later day's would make
+    another candidate. A depth model given with ``--depth-model`` keeps its own date, in ``candidate.json``, and the
     provider table is dated by its boards."""
     baseline: str
     inputs: ReleaseInputs

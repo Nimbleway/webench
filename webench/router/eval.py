@@ -90,6 +90,7 @@ from webench.storage import Dataset, fetch_dataset
 # fit_depth and tool_table_from_rows are named here so a test can swap the builders it calls.
 __all__ = [
     "ROUTER_EVAL_FILE",
+    "STAGE2_ARTIFACT",
     "LabelledSet",
     "RouterEval",
     "RouterEvalOutcome",

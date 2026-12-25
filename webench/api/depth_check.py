@@ -36,7 +36,7 @@ from webench.release import read_release
 from webench.router.candidate import CANDIDATE_FILE, Artifact, write_atomically
 from webench.router.e2e import side
 from webench.router.e2e_models import Answer, Pair, Side
-from webench.router.eval import Routers, labelled_set, unusable_when_unreadable
+from webench.router.eval import STAGE2_ARTIFACT, Routers, labelled_set, unusable_when_unreadable
 from webench.router.rows import TrainingInput, parse_row, pinned_inputs, read_lines
 from webench.router.stage2 import STAGE2_FILE
 from webench.router.tool_table import TOOL_TABLE_FILE
@@ -49,7 +49,6 @@ from webench.validation.pypi import PyPI
 from webench.validation.setup import BASELINES
 
 DEPTH_CHECK_FILE = "depth_check.json"
-STAGE2_ARTIFACT = "stage2"
 
 
 class CompareDepthRequest(Record):
