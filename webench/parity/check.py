@@ -26,16 +26,18 @@ WEB_TOOL = "client.web_tool"
 class ParityReport(Record):
     """What the check found: each difference with its reason, and what the candidate changes for its users."""
 
+    providers: dict[str, str] = {}  # per agent config: what its server can pick from, since a missing key changes it
     judged: list[Judged] = []
     candidate_changes: list[Difference] = []
 
     @property
     def lines(self) -> list[str]:
-        """The report as printed: the run's differences, then the candidate's."""
-        return [
+        """The report as printed: each server's providers, the run's differences, then the candidate's."""
+        found = [
             *(f"differs from a default installation: {line}" for line in self.judged),
             *(f"the candidate changes: {change.name}" for change in self.candidate_changes),
         ] or ["the same as a default installation"]
+        return [*(f"providers of {name}: {line}" for name, line in self.providers.items()), *found]
 
 
 class Probe(Protocol):
@@ -89,12 +91,15 @@ def default_install(build: str) -> str:
     return re.sub(r"\[all\]$", DEFAULT_EXTRA, named)
 
 
-def wrong_release(facts: Facts, config: AgentConfig) -> list[Difference]:
+def wrong_release(run: Facts, default: Facts, config: AgentConfig) -> list[Difference]:
     """The router and release the server plans with, when the config names others: its answers would be refused at the
     gate, once they are paid for."""
     tool = config.web_tool()
-    named, planned = f"{tool.router} {tool.release}", facts["router.release"]
-    return [] if planned == named else [Difference(name="router and release", run=planned, default=named)]
+    named = f"{tool.router} {tool.release}"
+    if run["router.release"] == named:
+        return []
+    name = f"the run names {named}, but web_run plans with"
+    return [Difference(name=name, run=run["router.release"], default=default["router.release"])]
 
 
 def refuse_unnamed(report: ParityReport, rules_file: Path) -> None:
@@ -111,5 +116,5 @@ def judge_server(
     config: AgentConfig, run: Facts, default: Facts, rules: Sequence[Allowed], client: Facts
 ) -> list[Judged]:
     """``config``'s differences: its server's, and its ``client``'s, which a user's agent has none of."""
-    release = [Judged(subject=config.name, difference=d, reason=None) for d in wrong_release(run, config)]
+    release = [Judged(subject=config.name, difference=d, reason=None) for d in wrong_release(run, default, config)]
     return release + judged(config.name, differences({**run, **client}, default), rules)

@@ -9,6 +9,7 @@ MODULES = (
     "webench.agent.loop",
     "webench.agent.web",
     "webench.agent.prompt",
+    "webench.agent.served",
     "webench.agent.models",
     "webench.agent.wire",
     "webench.agent.worker",

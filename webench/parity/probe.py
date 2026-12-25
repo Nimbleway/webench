@@ -23,8 +23,9 @@ from web_router.mcp.shaping import max_response_chars
 from webench.agent.server_web import START_SERVER, server_env
 from webench.agent.web import router_release
 from webench.harness.launch import UPSTREAM_STARTS_WITH
+from webench.harness.providers import key_names_of_installed_build
 from webench.harness.proxy.server import result_body
-from webench.parity.facts import NONE, ProbeAsk
+from webench.parity.facts import KEYS_NOT_SET, NONE, PROVIDERS, ProbeAsk
 
 CAPABILITIES = "web-router://capabilities"
 NOT_A_KEY = "webench-parity-check"
@@ -77,7 +78,7 @@ def _own_report(report: Mapping[str, Any]) -> dict[str, str]:
     """The facts in the server's report on itself: its providers per method, its routing and its tool profile."""
     routing = report.get("routing", {})
     facts = {
-        f"providers.{method}": ", ".join(sorted(providers)) or NONE
+        f"{PROVIDERS}{method}": ", ".join(sorted(providers)) or NONE
         for method, providers in report.items()
         if isinstance(providers, list)
     }
@@ -117,6 +118,8 @@ async def facts_of(ask: ProbeAsk) -> dict[str, str]:
         env |= {name: os.environ[name] for name in UPSTREAM_STARTS_WITH if ask.server and name in os.environ}
         facts = _build_facts() | {f"setting.{name}": value for name, value in ask.settings.items()}
         facts["reply.max_chars"] = _reply_limit(ask.settings)
+        missing = sorted(set(key_names_of_installed_build()) - set(ask.set_names))
+        facts[KEYS_NOT_SET] = ", ".join(missing) or NONE
         async with _connected(ask.server or [sys.executable, "-c", START_SERVER], env, home) as direct:
             tools = (await direct.list_tools()).tools
             report = (await direct.read_resource(CAPABILITIES)).contents[0]

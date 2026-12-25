@@ -7,7 +7,7 @@ from pathlib import Path
 
 from webench.models import AgentConfig
 from webench.parity.check import WEB_TOOL, ParityReport, Probe, default_install, judge_server, refuse_unnamed
-from webench.parity.facts import Difference, Facts, ProbeAsk, differences
+from webench.parity.facts import Difference, Facts, ProbeAsk, differences, providers_line
 from webench.parity.rules import PARITY_RULES, judged, load_parity_rules
 from webench.validation.environments import CandidateInstall, build_args
 
@@ -51,15 +51,16 @@ def check_parity(
     ]
     with ThreadPoolExecutor(SIDES * 2) as pool:
         facts = list(pool.map(lambda ask: probe(*ask), asks))
-    found = []
+    found, providers = [], {}
     defaults = dict(zip(served, facts[1::2], strict=True))
     for (side, config), run in zip(served.items(), facts[::2], strict=True):
+        providers[config.name] = providers_line(run)
         found += judge_server(config, run, defaults[side], rules, _client(config))
     for config in by_side.values():
         if config.tool_source == "direct":
             ours = Difference(name=WEB_TOOL, run="direct", default="web-router-mcp")
             found += judged(config.name, [ours], rules)
     changes = differences(defaults["candidate"], defaults["base"]) if len(defaults) == SIDES else []
-    report = ParityReport(judged=found, candidate_changes=changes)
+    report = ParityReport(providers=providers, judged=found, candidate_changes=changes)
     refuse_unnamed(report, path)
     return report

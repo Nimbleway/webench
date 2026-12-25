@@ -383,6 +383,15 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
   - `--candidate-checkout` with `--candidate-release`: a WebRouter checkout with nothing uncommitted or untracked,
     for a release that changes router code. Its commit goes into the agent config, and so into which answers count
     as its.
+- **The web tool** is the build's own MCP server by default (`--web-tool mcp`): the worker starts `web-router-mcp` as
+  a user's client does, offers the tools it lists under their own names, descriptions and arguments, and hands each
+  reply over unchanged. `--web-tool direct` keeps the single `web` tool of the earlier comparisons; it says nothing
+  about the MCP server.
+- **The parity check** runs before anything is asked: each build's server is started without a key that works and
+  compared with a default installation of the same build (tools, instructions, reply limit, versions and data files,
+  router settings, providers, limits). It prints the providers each side can pick from, the keys that aren't set and
+  every difference. One that `parity_rules.toml` doesn't allow at its exact value, with a reason, stops the run
+  (`ServerDiffersFromDefault`).
 - **The baseline** is `--baseline <version>`, the latest on PyPI when unset (printed and recorded); its router
   release is read from its own manifest. Pass `--baseline` explicitly after the first stage: a new release in
   between would change the agent configs, and the next stage would start over.
@@ -510,7 +519,7 @@ An agent config names its **arm**: how the model gets to the web (`webench/agent
 |---|---|---|
 | `alone` | no tool | Claude, OpenAI GPT and o-series, and models in `BEDROCK_MODELS` |
 | `native` | its vendor's built-in web search and web fetch, run on the vendor's side | Claude and OpenAI models listed in `arms.NATIVE_MODELS` |
-| `webrouter` | one `web` tool backed by WebRouter (what `validate` runs, next to `alone`) | Claude, GPT and Bedrock models in `BEDROCK_TOOL_CALLING` |
+| `webrouter` | WebRouter's own MCP server in `validate`, next to `alone`; one `web` tool of ours in `webench agent` and with `--web-tool direct` | Claude, GPT and Bedrock models in `BEDROCK_TOOL_CALLING` |
 
 - **`webench agent`** runs one model on one arm over a suite's test questions and judges the answers unless
   `--answers-only`. Judging needs `VALAR_API_KEY` and the evidence vendors' keys; `--dry-run` exits 1 naming any
@@ -695,6 +704,7 @@ answer reaches the file. Fields, rows left off and refusals: `docs/site-export.m
 | `vendor_configs.toml` | Vendor configs (one vendor at one tier, fixed params) and the answer writer |
 | `agent_configs.toml` | The agent models: budgets, token prices, arms, worker packages |
 | `harness_configs.toml`, `harness_rules.toml` | Coding-agent harness settings, and the rule sets `check --rules` runs |
+| `parity_rules.toml` | How a tested WebRouter server may differ from a default installation, each with its reason |
 | `data_sets/` | `suites/` and the question files, one `.toml` manifest per file, pinned by sha256 |
 | `docs/` | Public methodology, limitations, and the run-rules template |
 | `judge/` | web-evals, the judge, developed here (its own uv project and `AGENTS.md`) |

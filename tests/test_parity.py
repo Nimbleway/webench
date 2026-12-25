@@ -64,6 +64,7 @@ def test_validate_reads_each_side_as_it_runs_and_as_a_user_installs_it(root: Pat
     assert all(ask == ProbeAsk() for _, ask in probe.asked)
     assert "the candidate changes: router.release" in plan.parity
     assert sum("client.max_calls: 10" in line for line in plan.parity) == 2
+    assert sum(line.startswith("providers of ") for line in plan.parity) == 2
 
 
 @pytest.mark.parametrize("dry", [True, False])
@@ -76,7 +77,7 @@ def test_a_difference_the_rules_dont_name_stops_the_run_before_a_question(root: 
 
 def test_a_server_planning_with_another_release_is_never_allowed(root: Path) -> None:  # noqa: F811
     runtime = runtime_of(probe=lambda root: FakeProbe({"router.release": "none"}))
-    with pytest.raises(ServerDiffersFromDefault, match="router and release: none"):
+    with pytest.raises(ServerDiffersFromDefault, match="names data-driven 0.1.3, but web_run plans with: none"):
         plan_validation(root, request(root), runtime)
 
 
@@ -85,7 +86,7 @@ def test_the_check_is_kept_beside_the_answers_and_noted_before_them(root: Path) 
     outcome = validate(root, request(root), {}, runtime_of(note=noted.append))
     kept = json.loads((outcome.run_dir / "stages" / "pilot" / "parity.json").read_text())
     assert {each["difference"]["name"] for each in kept["judged"]} >= {"client.max_calls", "client.max_turns"}
-    assert len(noted) == len(kept["judged"]) + len(kept["candidate_changes"])
+    assert len(noted) == len(kept["providers"]) + len(kept["judged"]) + len(kept["candidate_changes"])
 
 
 def test_our_own_web_tool_reads_no_server_and_says_what_it_is(root: Path) -> None:  # noqa: F811

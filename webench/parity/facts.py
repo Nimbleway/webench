@@ -7,6 +7,8 @@ from webench.models import Record
 Facts = Mapping[str, str]
 """A server's facts by dotted name: ``tool.web_run.description``, ``providers.search``, ``setting.<variable>``."""
 NONE = "none"  # a fact one of the two doesn't have
+PROVIDERS = "providers."
+KEYS_NOT_SET = "keys.not_set"
 SHOWN_CHARS = 100  # of each side of a difference
 
 
@@ -36,6 +38,14 @@ class Difference(Record):
 def _shown(value: str) -> str:
     line = " ".join(value.split())
     return line if len(line) <= SHOWN_CHARS else f"{line[:SHOWN_CHARS]}... ({len(value)} characters)"
+
+
+def providers_line(facts: Facts) -> str:
+    """The providers a server can pick from, per method, and the provider keys that aren't set."""
+    methods = [
+        f"{name.removeprefix(PROVIDERS)}: {value}" for name, value in facts.items() if name.startswith(PROVIDERS)
+    ]
+    return f"{'; '.join(methods) or NONE}; keys not set: {facts.get(KEYS_NOT_SET, NONE)}"
 
 
 def differences(run: Facts, default: Facts) -> list[Difference]:
