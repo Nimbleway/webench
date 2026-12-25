@@ -13,6 +13,7 @@ from webench.harness.providers import RESULTS, ProviderResult
 from webench.harness.settings import HARNESS_SETTINGS
 from webench.parity.check import UvProbe, default_install
 from webench.parity.facts import Facts, ProbeAsk
+from webench.validation.environments import CandidateInstall, build_args
 
 MCP_REQUIREMENT = "mcp==2.3.0"
 """The MCP library the proxy and the nimble-only launcher are written against; pyproject.toml pins the same."""
@@ -26,7 +27,7 @@ class BuildEnvironment(Protocol):
     """The seam to the build's environment."""
 
     def install(self, webrouter: str, into: Path) -> Path:
-        """Makes the environment with ``webrouter`` (a requirement) at ``into``; returns its folder."""
+        """Makes the environment with ``webrouter`` (a requirement or a candidate build) at ``into``; its folder."""
         ...
 
     def key_names(self, environment: Path) -> tuple[str, ...]:
@@ -68,10 +69,15 @@ class UvEnvironment:
     """The build's environment made with uv. Every process gets ``inherited_env`` of the command's env, and only the
     provider check gets keys."""
 
-    def __init__(self, root: Path, env: Mapping[str, str]) -> None:
+    def __init__(self, root: Path, env: Mapping[str, str], candidate: CandidateInstall | None = None) -> None:
+        """``candidate``: where a ``git:`` or ``built:`` build is installed from."""
         self._root = root
         self._inherited = inherited_env(env)
         self._probe = UvProbe(root, env)
+        self._candidate = candidate
+
+    def _build_args(self, webrouter: str) -> list[str]:
+        return build_args(webrouter, webrouter, install=self._candidate)
 
     def _run(self, argv: Sequence[str], *, timeout_s: float, what: str) -> str:
         """``argv``'s stdout, with this repo's root on the path; its stderr shows as it runs."""
@@ -86,8 +92,10 @@ class UvEnvironment:
 
     def install(self, webrouter: str, into: Path) -> Path:
         self._run(("uv", "venv", "--quiet", str(into)), timeout_s=INSTALL_TIMEOUT_S, what="`uv venv`")
+        build = ["--editable" if arg == "--with-editable" else arg for arg in self._build_args(webrouter)]
+        build = [arg for arg in build if arg != "--with"]
         self._run(
-            ("uv", "pip", "install", "--quiet", "--python", str(_python(into)), webrouter, *PROXY_REQUIREMENTS),
+            ("uv", "pip", "install", "--quiet", "--python", str(_python(into)), *build, *PROXY_REQUIREMENTS),
             timeout_s=INSTALL_TIMEOUT_S,
             what=f"installing {webrouter}",
         )
@@ -105,7 +113,7 @@ class UvEnvironment:
         return self._probe.in_environment(_python(environment), ask)
 
     def default_facts(self, webrouter: str) -> Facts:
-        return self._probe(["--with", default_install(webrouter)], ProbeAsk())
+        return self._probe([default_install(arg) for arg in self._build_args(webrouter)], ProbeAsk())
 
     def check_providers(
         self, environment: Path, keys: Mapping[str, str], only: str | None, out: Path

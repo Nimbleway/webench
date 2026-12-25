@@ -20,7 +20,7 @@ from webench.validation.process import process_workers
 from webench.validation.pypi import PyPI
 from webench.validation.replay_command import SRC, ReplayOutcome, ReplayRequest, ReplayRuntime, replay_stage
 from webench.validation.replay_planner import planner_env
-from webench.validation.setup import ValidateRequest
+from webench.validation.setup import CandidateInputs, Sides, ValidateRequest, check_inputs, sides_of
 from webench.validation.wheels import UvWheels
 
 
@@ -38,6 +38,12 @@ def validation_runtime(runtime: Runtime | None = None) -> ValidationRuntime:
         note=lambda line: print(line, file=sys.stderr),
         missing_model_keys=missing_model_keys,
     )
+
+
+def candidate_sides(request: CandidateInputs) -> Sides:
+    """A candidate built, or its checkout checked, as ``validate`` does: what ``agent --harness`` installs."""
+    check_inputs(request)
+    return sides_of(request, BuildPorts(baseline=PyPI(), wheels=UvWheels()))
 
 
 def plan_validation(root: Path, request: ValidateRequest, runtime: ValidationRuntime | None = None) -> ValidatePlan:

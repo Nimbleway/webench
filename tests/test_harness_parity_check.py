@@ -5,11 +5,15 @@ from pathlib import Path
 import pytest
 
 from tests.harness_fakes import KEYS, NIMBLE, FakeAgent, FakeEnvironment, make_root, plan_for
-from webench.api.harness_run import PARITY_FILE, HarnessAsked, HarnessRunPlan, ask_harness
+from tests.validation_fakes import checkout
+from webench.api.harness_run import PARITY_FILE, HarnessAsked, HarnessRunPlan, ask_harness, plan_harness
 from webench.errors import InvalidAgentConfigs, InvalidHarnessSettings, ServerDiffersFromDefault
 from webench.harness.arms import HarnessArm
+from webench.harness.environment import UvEnvironment
 from webench.harness.parity import PER_QUESTION
 from webench.parity.check import ParityReport
+from webench.validation.config import SideBuild
+from webench.validation.environments import CandidateInstall
 
 WEBROUTER = HarnessArm(harness="claude-code", server="webrouter-mcp")
 NIMBLE_ONLY = HarnessArm(harness="claude-code", server="webrouter-nimble-only")
@@ -96,3 +100,22 @@ def test_an_earlier_setup_is_picked_by_name_and_changes_the_config(tmp_path: Pat
         plan_for(root, WEBROUTER, limit=1, server_setup="nope")
     with pytest.raises(InvalidAgentConfigs, match="has its own"):
         plan_for(root, NIMBLE_ONLY, limit=1, server_setup="planned-methods")
+
+
+def test_a_candidate_checkout_can_be_planned_and_installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = make_root(tmp_path)
+    commit = checkout(tmp_path / "wr")[:12]
+    build = SideBuild(webrouter=f"git:{commit}", release="0.2.0")
+    plan = plan_harness(
+        root, model="claude-sonnet-5-5", arm=WEBROUTER, suite="fresh", build=build,
+        candidate=CandidateInstall(checkout=tmp_path / "wr"),
+        version=lambda harness: "2.1.341 (Claude Code)",
+    )  # fmt: skip
+    ran: list[tuple[str, ...]] = []
+    environment = UvEnvironment(root, {}, plan.candidate)
+    monkeypatch.setattr(environment, "_run", lambda command, **_: ran.append(tuple(command)))
+
+    environment.install(build.webrouter, tmp_path / "env")
+
+    assert any(f"{tmp_path / 'wr'}[all]" in part for part in ran[-1])
+    assert "--editable" in ran[-1]

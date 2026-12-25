@@ -34,7 +34,7 @@ from webench.spend import SpendMeter
 from webench.store import RunFolder, atomic_write, folder_name, read_jsonl
 from webench.validation.candidate_build import BUILT
 from webench.validation.config import SideBuild
-from webench.validation.environments import GIT_BUILD
+from webench.validation.environments import GIT_BUILD, CandidateInstall
 from webench.validation.manifest import open_validation, read_validation
 from webench.validation.run import ValidationTally, WorkerSession, run_validation
 from webench.vendors.keys import require_keys, secret_values
@@ -52,6 +52,7 @@ class HarnessRunPlan(Record):
     arm: HarnessArm
     settings: HarnessSettings
     setup: str  # how the WebRouter server is set up: a name the run rules for parity go by
+    candidate: CandidateInstall  # where a candidate build is installed from
     suite: Suite
     prompts: tuple[Prompt, ...]
     budgets: dict[str, QuestionBudget]
@@ -76,6 +77,7 @@ def plan_harness(
     arm: HarnessArm,
     suite: str,
     build: SideBuild,
+    candidate: CandidateInstall | None = None,
     server_setup: str = DEFAULT_SETUP,
     limit: int = 0,
     ids: list[str] | None = None,
@@ -90,12 +92,13 @@ def plan_harness(
     """The config (with the CLI's version, from ``version``, default ``plan.cli_version``), the test-split questions
     (``ids`` first, then the first ``limit``), the folder ``runs/agent/<suite>-<hash>-<config name>[-<name>]``, and
     each question's budgets, set over the whole test split so every stage gets the same ones (``resolve_budgets``
-    with the budget options), writing nothing. InvalidAgentConfigs for a ``git:`` or ``built:`` build: a harness run
-    installs its build by requirement. The nimble-only arm has a server setup of its own."""
-    if build.webrouter.startswith((GIT_BUILD, BUILT)):
+    with the budget options), writing nothing. ``candidate`` is where a ``git:`` or ``built:`` build is installed
+    from: InvalidAgentConfigs for one without it. The nimble-only arm has a server setup of its own."""
+    if build.webrouter.startswith((GIT_BUILD, BUILT)) and candidate is None:
         raise InvalidAgentConfigs(
-            f"--webrouter {build.webrouter} can't be installed by a harness run; pass a pinned requirement such as "
-            "webrouter[all]==0.18.0, or a commit as webrouter @ git+https://github.com/<org>/webrouter@<commit>"
+            f"--webrouter {build.webrouter} names a candidate build: pass --candidate or --candidate-checkout, or a "
+            "pinned requirement such as webrouter[all]==0.18.0, or a commit as webrouter @ "
+            "git+https://github.com/<org>/webrouter@<commit>"
         )
     nimble_only = arm.server == "webrouter-nimble-only"
     if nimble_only and server_setup != DEFAULT_SETUP:
@@ -125,6 +128,7 @@ def plan_harness(
         arm=arm,
         settings=settings,
         setup=arm.server if nimble_only else server_setup,
+        candidate=candidate or CandidateInstall(),
         suite=loaded,
         prompts=prompts,
         budgets={} if stored is None else arm_budgets(stored, prompts, arm),

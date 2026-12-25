@@ -634,6 +634,20 @@ class AgentRun(BaseModel):
         "(exit 1 if any is missing); no paid call.",
     )
     answers_only: bool = Field(default=False, description="Ask only; run again without it to judge.")
+    candidate: str | None = Field(
+        default=None,
+        description="With --harness, instead of --webrouter/--release: a candidate folder (or s3://), built over "
+        "--baseline as validate builds it.",
+    )
+    candidate_checkout: Path | None = Field(
+        default=None,
+        description="With --harness, instead of --webrouter: a clean WebRouter checkout at the candidate's commit. "
+        "--release is then the release its router logs.",
+    )
+    baseline: str | None = Field(
+        default=None, description="With --candidate: the released WebRouter it is built over (default: the latest)."
+    )
+    cache: Path = Field(default=Path(".cache"), description="With --candidate: where builds are kept.")
     server_setup: str = Field(
         default="default",
         description="With --harness on webrouter-mcp: default (a default installation), or a "
@@ -737,6 +751,10 @@ HARNESS_ONLY_FLAGS = frozenset(
         "time_budgets_file",
         "codex_auth",
         "skip_provider_check",
+        "candidate",
+        "candidate_checkout",
+        "baseline",
+        "cache",
         "server_setup",
     }
 )

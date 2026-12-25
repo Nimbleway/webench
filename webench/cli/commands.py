@@ -46,12 +46,13 @@ from webench.cli.settings import (
 )
 from webench.errors import HarnessCliMissing, InvalidAgentConfigs, NotARunFolder, SiteExportRefused, StageNeedsInput
 from webench.harness.arms import HarnessArm
-from webench.models import Vertical
+from webench.models import Record, Vertical
 from webench.release import RELEASE_FILE
 from webench.router.candidate import CANDIDATE_FILE
 from webench.scoring.protocol import Scorer
 from webench.storage.locations import S3Location, parse_location
 from webench.validation.config import SideBuild
+from webench.validation.environments import CandidateInstall
 from webench.validation.gate import POINTS, decimal, percent
 from webench.validation.run import ValidationTally
 from webench.validation.stages import FULL, ORDER, PILOT, REPLAY
@@ -150,6 +151,13 @@ def _names(given: list[str] | None) -> list[str] | None:
     if not given:
         return None
     return [name.strip() for part in given for name in part.split(",") if name.strip()]
+
+
+class HarnessBuild(Record):
+    """The WebRouter build a harness run tests, and where a candidate is installed from."""
+
+    build: SideBuild
+    candidate: CandidateInstall | None = None
 
 
 class Commands:
@@ -798,16 +806,13 @@ class Commands:
 
     def _harness(self, cmd: AgentRun) -> int:
         """``agent --harness``: a coding-agent CLI answers through one MCP server; the dry run prints its checks."""
-        if not cmd.webrouter or not cmd.release:
-            raise InvalidAgentConfigs(
-                "--harness needs --webrouter and --release: the WebRouter build that runs the server and prices calls"
-            )
+        given = self._harness_build(cmd)
         arm = self.api.HarnessArm(
             harness=cmd.harness, server=cmd.arm, cost_budget=cmd.cost_budget, time_budget=cmd.time_budget
         )
         codex_auth = resolve(self.root, cmd.codex_auth) if cmd.codex_auth else None
         try:
-            plan = self._harness_plan(cmd, arm, SideBuild(webrouter=cmd.webrouter, release=cmd.release))
+            plan = self._harness_plan(cmd, arm, given)
         except HarnessCliMissing as missing:
             if not cmd.dry_run:
                 raise
@@ -832,13 +837,35 @@ class Commands:
             concurrency=cmd.concurrency,
             retry_failed=cmd.retry_failed,
             codex_auth=codex_auth,
-            environment=self.api.UvEnvironment(self.root, self.env),
+            environment=self.api.UvEnvironment(self.root, self.env, plan.candidate),
             skip_provider_check=cmd.skip_provider_check,
             note=lambda line: print(line, file=sys.stderr),
         )
         return self._answered(asked.folder, asked.tally, asked.plan, ready)
 
-    def _harness_plan(self, cmd: AgentRun, arm: HarnessArm, build: SideBuild) -> HarnessRunPlan:
+    def _harness_build(self, cmd: AgentRun) -> HarnessBuild:
+        """The build a harness run installs: a pinned requirement, or a candidate built or checked as validate's."""
+        if cmd.candidate is None and cmd.candidate_checkout is None:
+            if not cmd.webrouter or not cmd.release:
+                raise InvalidAgentConfigs(
+                    "--harness needs --webrouter and --release (the WebRouter build that runs the server and prices "
+                    "calls), or a candidate: --candidate, or --candidate-checkout with --release"
+                )
+            return HarnessBuild(build=SideBuild(webrouter=cmd.webrouter, release=cmd.release))
+        if cmd.webrouter is not None:
+            raise InvalidAgentConfigs("give --webrouter or a candidate, not both")
+        sides = self.api.candidate_sides(
+            self.api.CandidateInputs(
+                candidate=None if cmd.candidate is None else resolve_location(self.root, cmd.candidate),
+                candidate_checkout=cmd.candidate_checkout and resolve(self.root, cmd.candidate_checkout),
+                candidate_release=cmd.release,
+                baseline=cmd.baseline,
+                cache=resolve(self.root, cmd.cache),
+            )
+        )
+        return HarnessBuild(build=sides.candidate, candidate=sides.install)
+
+    def _harness_plan(self, cmd: AgentRun, arm: HarnessArm, given: HarnessBuild) -> HarnessRunPlan:
         """The plan of ``agent --harness``, its budgets set as the run sets them."""
 
         def path(given: Path | None) -> Path | None:
@@ -849,7 +876,8 @@ class Commands:
             model=cmd.model,
             arm=arm,
             suite=cmd.suite,
-            build=build,
+            build=given.build,
+            candidate=given.candidate,
             server_setup=cmd.server_setup,
             limit=cmd.limit,
             ids=_names(cmd.ids),

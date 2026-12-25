@@ -61,7 +61,7 @@ from webench.api.router_build_providers import BuildMethodTableRequest, MethodTa
 from webench.api.runtime import Runtime, ToolsFactory
 from webench.api.setup import read_ids, validate_request
 from webench.api.site_export import SiteExportOutcome, SiteExportRequest, export_site
-from webench.api.validation import plan_validation, replay, validate, validation_runtime
+from webench.api.validation import candidate_sides, plan_validation, replay, validate, validation_runtime
 from webench.errors import WebenchError
 from webench.harness.arms import HarnessArm
 from webench.harness.build_check import CHECKED_SERVERS
@@ -73,7 +73,7 @@ from webench.secrets import redactor
 from webench.validation.commands import ValidateOutcome, ValidatePlan
 from webench.validation.replay import summary as replay_summary
 from webench.validation.replay_command import ReplayOutcome, ReplayRequest
-from webench.validation.setup import ValidateRequest
+from webench.validation.setup import CandidateInputs, ValidateRequest
 from webench.vendors.keys import missing_judge_keys, secret_values
 
 __all__ = [
@@ -122,7 +122,9 @@ __all__ = [
     "OneArmPlan",
     "ValidateOutcome",
     "ValidatePlan",
+    "CandidateInputs",
     "ValidateRequest",
+    "candidate_sides",
     "VendorConfigOutcome",
     "VendorConfigPlan",
     "WebenchError",
