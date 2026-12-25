@@ -14,7 +14,7 @@ from tests.release_run_fakes import NEXT_DAY, attempt, written
 from tests.release_run_targets_fakes import STAGE2, TOOL_TABLE, FullBaseline, StoredOutside, make_full_root
 from tests.router_fakes import GOLDEN_TOOL_TABLE, write_jsonl, write_manifest
 from tests.storage_fakes import MemoryStore
-from webench.api.depth_check import CompareDepthRequest, DepthCheck, compare_depth
+from webench.api.depth_check import AnsweredPair, Changes, CompareDepthRequest, DepthCheck, compare_depth, rule_changes
 from webench.api.router_build import BuildToolTableRequest, build_stage2
 from webench.cli.commands import depth_check_lines
 from webench.errors import (
@@ -31,7 +31,8 @@ from webench.errors import (
     UnreadableTrainingRow,
 )
 from webench.hashing import file_sha256
-from webench.release import parse_release
+from webench.release import DepthCheckRelease, RouterE2ERelease, parse_release
+from webench.router.e2e_models import Side
 from webench.router.eval import pick_tool
 from webench.validation.candidate_build import Baseline
 
@@ -44,6 +45,7 @@ max_cost_rise = 0.1
 max_latency_rise = 0.1
 set = "held"
 """
+LIMITS = DepthCheckRelease(pairs=(PAIRS,), max_quality_drop=0.02, max_cost_rise=0.1, max_latency_rise=0.1, set="held")
 INSTALLED = version("webrouter")
 SAME = {"quality": 0.8, "cost_usd": 0.01, "latency_s": 10.0}
 
@@ -127,6 +129,13 @@ def all_to_research(root: Path, search: dict[str, float], research: dict[str, fl
     return compared(root, shipping(model_that_always_says("search", root)))
 
 
+def all_moved_to_research(rows: list[dict[str, Any]]) -> Changes:
+    pairs = [AnsweredPair.model_validate(row) for row in rows]
+    new: dict[str, Side] = {row.prompt_id: "research" for row in pairs}
+    released: dict[str, Side] = {row.prompt_id: "search" for row in pairs}
+    return rule_changes(pairs, new, released, LIMITS, RouterE2ERelease())
+
+
 @pytest.mark.parametrize(
     ("research", "failing"),
     [
@@ -138,21 +147,25 @@ def all_to_research(root: Path, search: dict[str, float], research: dict[str, fl
     ],
     ids=["all-within", "worse-answers", "better-but-dearer", "better-but-slower", "better-cheaper-faster"],
 )
-def test_every_limit_must_hold(root: Path, research: dict[str, float], failing: list[str]) -> None:
-    check = all_to_research(root, SAME, {**SAME, **research})
-    assert [name for name in ("quality", "cost_usd", "latency_s") if not getattr(check, name).passed] == failing
-    assert check.passed == (not failing)
-    assert check.rerouted == 40
+def test_every_limit_must_hold(research: dict[str, float], failing: list[str]) -> None:
+    changes = all_moved_to_research([pair(i, SAME, {**SAME, **research}) for i in range(40)])
+    assert [name for name in ("quality", "cost_usd", "latency_s") if not getattr(changes, name).passed] == failing
+    assert changes.passed == (not failing)
 
 
-def test_a_drop_the_interval_cannot_rule_out_fails_though_its_mean_is_within(root: Path) -> None:
+def test_a_drop_the_interval_cannot_rule_out_fails_though_its_mean_is_within() -> None:
     rows = [pair(i, SAME, {**SAME, "quality": 0.99 if i % 2 else 0.6}) for i in range(40)]
-    save_pairs(root, rows)
-    trained(root)
-    replace_model(root, model_that_always_says("research", root))
-    quality = compared(root, shipping(model_that_always_says("search", root))).quality
+    quality = all_moved_to_research(rows).quality
     assert quality.diff.mean_diff == pytest.approx(-0.005)
     assert quality.diff.ci95[0] < -0.02 and not quality.passed
+
+
+def test_a_question_both_models_send_to_the_same_tool_changes_nothing() -> None:
+    pairs = [AnsweredPair.model_validate(pair(i, SAME, {**SAME, "quality": 0.0})) for i in range(4)]
+    released: dict[str, Side] = {row.prompt_id: "search" for row in pairs}
+    changes = rule_changes(pairs, {**released, "q0": "research"}, released, LIMITS, RouterE2ERelease())
+    assert changes.quality.diff.mean_diff == pytest.approx(-0.2)
+    assert changes.cost_usd.diff.mean_diff == changes.latency_s.diff.mean_diff == 0
 
 
 def test_a_question_the_table_ranks_browse_first_for_is_asked_of_the_depth_model(root: Path) -> None:

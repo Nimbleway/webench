@@ -33,11 +33,11 @@ from webench.errors import (
 )
 from webench.hashing import sha256_hex
 from webench.models import Record
-from webench.release import parse_release, read_release_bytes
+from webench.release import DepthCheckRelease, RouterE2ERelease, RouterEvalRelease, parse_release, read_release_bytes
 from webench.router.candidate import CANDIDATE_FILE, Artifact, candidate_lock, write_atomically
 from webench.router.e2e import side
 from webench.router.e2e_models import Answer, Pair, Side
-from webench.router.eval import STAGE2_ARTIFACT, Routers, labelled_set, unusable_when_unreadable
+from webench.router.eval import STAGE2_ARTIFACT, LabelledSet, Routers, labelled_set, unusable_when_unreadable
 from webench.router.rows import TrainingInput, parse_row, pinned_inputs, read_lines
 from webench.router.stage2 import STAGE2_FILE
 from webench.router.stage2_rows import same_question
@@ -92,6 +92,19 @@ class Change(Record):
     limit: float
     """The largest change for the worse the interval may reach, in the same unit."""
     passed: bool
+
+
+class Changes(Record):
+    """The rule's three comparisons."""
+
+    quality: Change
+    cost_usd: Change
+    latency_s: Change
+
+    @property
+    def passed(self) -> bool:
+        """All three stay in their limits."""
+        return self.quality.passed and self.cost_usd.passed and self.latency_s.passed
 
 
 class LabelAccuracy(Record):
@@ -174,12 +187,92 @@ def answered_pairs(inputs: Sequence[TrainingInput]) -> list[AnsweredPair]:
     return list(pairs.values())
 
 
+def _picks(router: Routers, pairs: Sequence[AnsweredPair]) -> dict[str, Side]:
+    return {pair.prompt_id: side(router.route(pair.query)["two_stage"]) for pair in pairs}
+
+
 def _values(
     pairs: Sequence[AnsweredPair], picks: Mapping[str, Side], value: Callable[[PairedAnswer], float]
 ) -> dict[str, float]:
     return {
         pair.prompt_id: value(pair.research if picks[pair.prompt_id] == "research" else pair.search) for pair in pairs
     }
+
+
+def _fall_within(
+    limit: float, new: Mapping[str, float], released: Mapping[str, float], drawing: RouterE2ERelease
+) -> Change:
+    """The change, passed when its interval rules out a fall of ``limit``."""
+    diff = paired_bootstrap(new, released, seed=drawing.seed, resamples=drawing.resamples)
+    means = statistics.fmean(new.values()), statistics.fmean(released.values())
+    return Change(new=means[0], released=means[1], diff=diff, limit=limit, passed=diff.ci95[0] > -limit)
+
+
+def _rise_within(
+    share: float, new: Mapping[str, float], released: Mapping[str, float], drawing: RouterE2ERelease
+) -> Change:
+    """The change, passed when its interval rules out a rise of ``share`` of the released mean."""
+    diff = paired_bootstrap(new, released, seed=drawing.seed, resamples=drawing.resamples)
+    means = statistics.fmean(new.values()), statistics.fmean(released.values())
+    limit = share * means[1]
+    return Change(new=means[0], released=means[1], diff=diff, limit=limit, passed=diff.ci95[1] < limit)
+
+
+def rule_changes(
+    pairs: Sequence[AnsweredPair],
+    new: Mapping[str, Side],
+    released: Mapping[str, Side],
+    rule: DepthCheckRelease,
+    drawing: RouterE2ERelease,
+) -> Changes:
+    """The rule's three comparisons, on the judged answers of the tools each model picks."""
+
+    def both(value: Callable[[PairedAnswer], float]) -> tuple[dict[str, float], dict[str, float]]:
+        return _values(pairs, new, value), _values(pairs, released, value)
+
+    return Changes(
+        quality=_fall_within(rule.max_quality_drop, *both(lambda answer: answer.quality), drawing),
+        cost_usd=_rise_within(rule.max_cost_rise, *both(lambda answer: answer.cost_usd), drawing),
+        latency_s=_rise_within(rule.max_latency_rise, *both(lambda answer: answer.latency_s), drawing),
+    )
+
+
+def _label_accuracy(
+    labelled: LabelledSet, new: Routers, released: Routers, scoring: RouterEvalRelease
+) -> LabelAccuracy:
+    new_correct, released_correct = (
+        {row.query: float(router.route(row.query)["two_stage"] == row.label) for row in labelled.rows}
+        for router in (new, released)
+    )
+    return LabelAccuracy(
+        set=labelled.name,
+        new=statistics.fmean(new_correct.values()),
+        released=statistics.fmean(released_correct.values()),
+        diff=paired_bootstrap(new_correct, released_correct, seed=scoring.seed, resamples=scoring.resamples),
+    )
+
+
+def _refuse_another_webrouter(folder: Path, model: DepthModel, baseline: str) -> None:
+    """OtherWebRouterInstalled unless the model was trained with, and ``baseline`` is, the installed WebRouter."""
+    installed = web_router_version()
+    if (trained_with := model.artifact.web_router_version) != installed:
+        raise OtherWebRouterInstalled(f"the model in {folder}", trained_with, installed)
+    if baseline != installed:
+        raise OtherWebRouterInstalled("the released one", baseline, installed)
+
+
+def _save(request: CompareDepthRequest, model: DepthModel, check: DepthCheck, store: ObjectStore | None) -> str | None:
+    """Write depth_check.json beside the model and upload both; where to, if anywhere. CandidateFileChanged when a
+    build has replaced the model since it was read: the verdict isn't about that one."""
+    uploaded = None if request.results is None else f"{request.results.rstrip('/')}/{check.sha256}"
+    with candidate_lock(request.candidate):
+        if read_depth_model(request.candidate) != model:
+            raise CandidateFileChanged(str(request.candidate / STAGE2_FILE), "the compared model")
+        write_atomically(request.candidate / DEPTH_CHECK_FILE, (check.model_dump_json(indent=2) + "\n").encode())
+        if uploaded is not None:
+            names = (CANDIDATE_FILE, STAGE2_FILE, DEPTH_CHECK_FILE)
+            upload_folder(request.candidate, uploaded, store=store, names=names)
+    return uploaded
 
 
 def compare_depth(
@@ -193,16 +286,11 @@ def compare_depth(
         raise ReleaseTargetMissing(str(request.release), missing)
     if request.results is not None:
         check_results_destination(request.candidate, request.results)
-    rule, scoring, drawing = release.depth_check, release.router_eval, release.router_e2e
+    rule, scoring = release.depth_check, release.router_eval
     model = read_depth_model(request.candidate)
     baselines = baselines or PyPI()
-    version, installed = request.baseline or baselines.latest(), web_router_version()
-    for what, needed in (
-        (f"the model in {request.candidate}", model.artifact.web_router_version),
-        ("the released one", version),
-    ):
-        if needed != installed:
-            raise OtherWebRouterInstalled(what, needed, installed)
+    version = request.baseline or baselines.latest()
+    _refuse_another_webrouter(request.candidate, model, version)
     with unusable_when_unreadable(request.candidate / STAGE2_FILE):
         new_model = checked_stage2(json.loads(model.data))
     baseline = baselines.fetch(version, request.cache / BASELINES)
@@ -217,39 +305,14 @@ def compare_depth(
     answered = pinned_inputs(dataset, rule.pairs, "depth_check.pairs")
     pairs = answered_pairs(answered)
     inputs = pinned_inputs(dataset, scoring.sets[rule.set], f"router_eval.sets.{rule.set}")
-    rows = labelled_set(rule.set, inputs, release.tool_table.labels).rows
+    labelled = labelled_set(rule.set, inputs, release.tool_table.labels)
     table = checked_table(baseline.release, json.loads((baseline.data / TOOL_TABLE_FILE).read_bytes()))
-
-    routers = [
+    new_router, released_router = (
         Routers(table=table, depth=depth, browse=False) for depth in (new_model, checked_stage2(json.loads(released)))
-    ]
+    )
 
-    def picks(router: Routers) -> dict[str, Side]:
-        return {pair.prompt_id: side(router.route(pair.query)["two_stage"]) for pair in pairs}
-
-    def correct(router: Routers) -> dict[str, float]:
-        return {row.query: float(router.route(row.query)["two_stage"] == row.label) for row in rows}
-
-    new_picks, old_picks = map(picks, routers)
-
-    def change(value: Callable[[PairedAnswer], float], *, drop: float | None = None, rise: float = 0.0) -> Change:
-        """``value``'s change; a ``drop`` it may fall by, or the share of the released mean it may ``rise`` by."""
-        new, old = (_values(pairs, chosen, value) for chosen in (new_picks, old_picks))
-        diff = paired_bootstrap(new, old, seed=drawing.seed, resamples=drawing.resamples)
-        mean = statistics.fmean(old.values())
-        limit = rise * mean if drop is None else drop
-        return Change(
-            new=statistics.fmean(new.values()),
-            released=mean,
-            diff=diff,
-            limit=limit,
-            passed=diff.ci95[1] < limit if drop is None else diff.ci95[0] > -limit,
-        )
-
-    quality = change(lambda answer: answer.quality, drop=rule.max_quality_drop)
-    cost = change(lambda answer: answer.cost_usd, rise=rule.max_cost_rise)
-    latency = change(lambda answer: answer.latency_s, rise=rule.max_latency_rise)
-    new_correct, old_correct = map(correct, routers)
+    new_picks, released_picks = _picks(new_router, pairs), _picks(released_router, pairs)
+    changes = rule_changes(pairs, new_picks, released_picks, rule, release.router_e2e)
     check = DepthCheck(
         sha256=model.sha256,
         trained_at=model.artifact.trained_at,
@@ -259,25 +322,12 @@ def compare_depth(
         datasets_manifest_sha256=dataset.manifest_sha256,
         pairs={source.name: source.sha256 for source in answered},
         n=len(pairs),
-        rerouted=sum(new_picks[key] != old_picks[key] for key in new_picks),
-        quality=quality,
-        cost_usd=cost,
-        latency_s=latency,
-        passed=quality.passed and cost.passed and latency.passed,
-        labels=LabelAccuracy(
-            set=rule.set,
-            new=statistics.fmean(new_correct.values()),
-            released=statistics.fmean(old_correct.values()),
-            diff=paired_bootstrap(new_correct, old_correct, seed=scoring.seed, resamples=scoring.resamples),
-        ),
+        rerouted=sum(new_picks[key] != released_picks[key] for key in new_picks),
+        quality=changes.quality,
+        cost_usd=changes.cost_usd,
+        latency_s=changes.latency_s,
+        passed=changes.passed,
+        labels=_label_accuracy(labelled, new_router, released_router, scoring),
     )
-    file = request.candidate / DEPTH_CHECK_FILE
-    uploaded = None if request.results is None else f"{request.results.rstrip('/')}/{check.sha256}"
-    with candidate_lock(request.candidate):  # no build can put another model beside this verdict
-        if read_depth_model(request.candidate) != model:
-            raise CandidateFileChanged(str(request.candidate / STAGE2_FILE), "the compared model")
-        write_atomically(file, (check.model_dump_json(indent=2) + "\n").encode())
-        if uploaded is not None:
-            names = (CANDIDATE_FILE, STAGE2_FILE, DEPTH_CHECK_FILE)
-            upload_folder(request.candidate, uploaded, store=store, names=names)
-    return CompareDepthOutcome(file=file, uploaded=uploaded, check=check)
+    uploaded = _save(request, model, check, store)
+    return CompareDepthOutcome(file=request.candidate / DEPTH_CHECK_FILE, uploaded=uploaded, check=check)
