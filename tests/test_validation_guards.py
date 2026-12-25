@@ -67,13 +67,7 @@ def test_gate_json_and_the_dry_run_plan_record_the_thresholds_used(root: Path) -
     (root / "release.toml").write_text(with_gate("min_answered = 0.9\n"))
     outcome = validate(root, request(root), {}, runtime_of(Workers()))
     used = gate_file(outcome)["thresholds"]
-    assert used == {
-        "min_answered": 0.9,
-        "min_judged": 0.95,
-        "max_web_spend_of_budget": 1.10,
-        "pilot_min_diff": -0.05,
-        "min_lift": None,
-    }
+    assert used == {"min_answered": 0.9, "min_judged": 0.95, "pilot_min_diff": -0.05, "min_lift": None}
     assert plan_of(root, request(root)).thresholds.min_answered == 0.9
 
 

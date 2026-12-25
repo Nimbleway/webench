@@ -540,8 +540,7 @@ class Commands:
             lift = "not checked" if held.min_lift is None else f"at least {decimal(held.min_lift * POINTS, 1)} points"
             direction += f", candidate minus alone {lift}"
         print(
-            f"gate: answered and judged at least {percent(held.min_answered)} and {percent(held.min_judged)}, web "
-            f"spend at most {decimal(held.max_web_spend_of_budget, 2)}x the budget{direction}"
+            f"gate: answered and judged at least {percent(held.min_answered)} and {percent(held.min_judged)}{direction}"
         )
         return 0
 

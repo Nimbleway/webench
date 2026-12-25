@@ -393,6 +393,7 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
 - **Its limits** (60 calls, reading on not counted, 60 turns, $5: `[server]` in `agent_configs.toml`) only catch
   runaways, since a user's agent has none. A model's `budget_usd` is then what the dry run prices an answer at, not a
   limit. The gate prints how many answers of each side reached one, beside the result, and says so past 2%.
+  It also prints what the web cost an answer on each side, with the difference and its interval, and fails nothing on it.
 - **The parity check** runs before anything is asked: each build's server is started without a key that works and
   compared with a default installation of the same build (tools, instructions, reply limit, versions and data files,
   router settings, providers, limits). It prints the providers each side can pick from, the keys that aren't set and
@@ -424,14 +425,14 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
 - **The gate past the pilot:** at `half` and `full` it fails when the pooled candidate-minus-base 95% interval is
   wholly below 0 (the pilot keeps its `pilot_min_diff` floor). At `full`, `min_lift` holds the pooled
   candidate-minus-alone mean to a minimum; when the release file sets none, the lift isn't checked and `gate.json`
-  says so in `notes`. The alone arm is held to `min_answered` and `min_judged`, never to a router or web spend.
+  says so in `notes`. The alone arm is held to `min_answered` and `min_judged`, never to a router.
 - **Keys** are checked before anything is asked: those of the models with a question left to ask, the judge's, and
   every evidence vendor's when there is a question to ask or an answer to judge. Every missing one is named at once.
   A Bedrock model's AWS credentials are checked only when it is asked.
 - **The release file** is `--release <path>` (resolved like `--out`), else the repo's `release.toml`. Its
-  `[validation.gate]` sets the gate's thresholds (`min_answered`, `min_judged`, `max_web_spend_of_budget`,
-  `pilot_min_diff`, `min_lift`); a key left out keeps its default. An unknown key, an out-of-range value or a missing `--release`
-  file is refused before any paid call. The dry run prints the thresholds, and `gate.json` records them.
+  `[validation.gate]` sets the gate's thresholds (`min_answered`, `min_judged`, `pilot_min_diff`,
+  `min_lift`); a key left out keeps its default. An unknown key, an out-of-range value or a missing `--release` file
+  is refused before any paid call. The dry run prints the thresholds, and `gate.json` records them.
 - **`--results`** gets the run folder at the end (`storage.upload_folder`): with `index.json` once `report.json` and
   `gate.json` are written (a failed gate is a finished result), without one when the run crashed. Worker logs are
   never uploaded: they are raw stderr, not redacted.

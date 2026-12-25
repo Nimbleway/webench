@@ -181,11 +181,6 @@ GATE_CASES: dict[str, tuple[Callable[[], list[Part]], dict[str, Any], list[str]]
         {"stage": "pilot", "thresholds": Thresholds(min_judged=0.0)},
         ["pilot: no question was judged on both sides"],
     ),
-    "web spend over the budget": (
-        lambda: [answers(BASE), answers(CANDIDATE, 8.0)],
-        {"thresholds": Thresholds(max_web_spend_of_budget=0.05)},
-        [f"claude-sonnet-5-5@{side}: web spend is 0.06 of the budget, over 0.05" for side in ("base", "candidate")],
-    ),
     "a call routed by another release": (
         lambda: [answers(BASE), answers(CANDIDATE, 8.0, router="data-driven 0.1.3")],
         {},
@@ -234,14 +229,29 @@ def test_the_result_counts_the_answers_that_reached_a_limit_and_says_when_they_a
         report(tmp_path / "a", answers(BASE), answers(CANDIDATE)),
         CANDIDATE.model_copy(update={"max_calls": 1}),
     )
-    assert gate(loose, Thresholds()).result.endswith(
-        "over 4 pairs; 0 of 4 base answers and 0 of 4 candidate answers reached a limit"
+    assert (
+        "over 4 pairs; 0 of 4 base answers and 0 of 4 candidate answers reached a limit; the web cost"
+        in gate(loose, Thresholds()).result
     )
     stopped = report(tmp_path / "b", answers(BASE), answers(tight), configs=(BASE, tight))
-    assert gate(stopped, Thresholds()).result.endswith(
+    assert (
         "0 of 4 base answers and 4 of 4 candidate answers (calls 4) reached a limit, more than 2%: "
-        "the limits may have shaped it"
-    )
+        "the limits may have shaped it;"
+    ) in gate(stopped, Thresholds()).result
+
+
+def test_the_result_gives_the_web_cost_of_an_answer_on_each_side_and_fails_nothing_on_it(tmp_path: Path) -> None:
+    dear = [r.model_copy(update={"steps": [*r.steps, web_call(cost=0.50)]}) for r in answers(CANDIDATE, ids="q3 q4")[0]]
+    unpriced = [
+        r.model_copy(update={"steps": [*r.steps, web_call(cost=None)]}) for r in answers(CANDIDATE, ids="q1 q2")[0]
+    ]
+    made = report(tmp_path, answers(BASE), ([*unpriced, *dear], [verdict(r, coverage=7.0) for r in [*unpriced, *dear]]))
+    assert made.web_cost is not None
+    assert (made.web_cost.base_usd, made.web_cost.candidate_usd) == pytest.approx((0.02, 0.27))
+    found = gate(made, Thresholds())
+    assert "$0.0200 an answer on base and $0.2700 on candidate, +$0.2500 (95% interval " in found.result
+    assert "over 4 pairs, 2 calls without a price left out" in found.result
+    assert not any("web" in failure for failure in found.failures)
 
 
 def test_the_result_names_a_setting_the_servers_were_given(tmp_path: Path) -> None:

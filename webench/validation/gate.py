@@ -1,7 +1,7 @@
 """The gate: whether a validation stage's report lets the run go on.
 
 A pure function of the report and the thresholds. Every stage is held to the mechanical checks: enough was answered
-and judged, no agent config overspent on the web, every call that names its router names the release its side
+and judged, every call that names its router names the release its side
 does, and no answer was fact-checked by a vendor it was written from. A report with nothing to compare never
 passes, and neither does one judged under ``--own-evidence``: that run is a smoke test of the pipeline, and its
 verdicts aren't independent even where no answer happened to be checked by its own vendor.
@@ -55,7 +55,7 @@ class GateResult(Record):
     passed: bool
     failures: list[str]
     thresholds: Thresholds
-    result: str = ""  # the difference, and the answers that reached a limit
+    result: str = ""  # the difference, the answers that reached a limit, and what the web cost
     notes: list[str] = []  # what the gate didn't check, and why
 
 
@@ -73,14 +73,8 @@ def _config_failures(
         failures.append(
             f"{config.name}: {percent(judged)} of its questions judged, under {percent(thresholds.min_judged)}"
         )
-    if config.arm != "webrouter":  # no web tool of ours: no web spend, no router to name
+    if config.arm != "webrouter":  # no web tool of ours: no router to name
         return failures
-    spend = result.web_spend_of_budget
-    most = thresholds.max_web_spend_of_budget
-    if spend is not None and spend > most and not _meets(spend, most):
-        failures.append(
-            f"{config.name}: web spend is {_measured(spend, 2, most)} of the budget, over {decimal(most, 2)}"
-        )
     tool = config.web_tool()
     expected = f"{tool.router} {tool.release}"
     # A call that names no router can't show a release, so it is passed over; unless none names one.
@@ -116,7 +110,22 @@ def _stopped(report: ValidationReport) -> str:
 
 def _result(report: ValidationReport) -> str:
     found = "no question was judged on both sides" if report.pooled is None else _interval(report.pooled)
-    return f"candidate minus base: {found}; {_stopped(report)}{_not_as_installed(report)}"
+    return f"candidate minus base: {found}; {_stopped(report)}{_web_cost(report)}{_not_as_installed(report)}"
+
+
+def _web_cost(report: ValidationReport) -> str:
+    """What the web cost an answer on each side: shown, and held to nothing."""
+    cost = report.web_cost
+    if cost is None:
+        return ""
+    low, high = cost.diff.ci95
+    sign = "-" if cost.diff.mean_diff < 0 else "+"
+    unpriced = f", {cost.unpriced_calls} calls without a price left out" if cost.unpriced_calls else ""
+    return (
+        f"; the web cost ${cost.base_usd:.4f} an answer on base and ${cost.candidate_usd:.4f} on candidate, "
+        f"{sign}${abs(cost.diff.mean_diff):.4f} (95% interval {low:+.4f} to {high:+.4f}) over {cost.diff.n} pairs"
+        f"{unpriced}"
+    )
 
 
 def _not_as_installed(report: ValidationReport) -> str:
