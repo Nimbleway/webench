@@ -244,6 +244,13 @@ def test_the_result_counts_the_answers_that_reached_a_limit_and_says_when_they_a
     )
 
 
+def test_the_result_names_a_setting_the_servers_were_given(tmp_path: Path) -> None:
+    on = {"server_settings": (("WEB_ROUTER_MCP_ROUTER", "data-driven"),), "tool_source": "mcp"}
+    base, candidate = BASE.model_copy(update=on), CANDIDATE.model_copy(update=on)
+    made = report(tmp_path, answers(base), answers(candidate), configs=(base, candidate))
+    assert "ran with WEB_ROUTER_MCP_ROUTER=data-driven, not as installed" in gate(made, Thresholds()).result
+
+
 def test_replay_uses_the_builds_in_the_completed_report_after_switching_back(tmp_path: Path) -> None:
     other = CANDIDATE.model_copy(update={"webrouter": "built:other"})
     current = {agent_config_hash(BASE), agent_config_hash(CANDIDATE)}

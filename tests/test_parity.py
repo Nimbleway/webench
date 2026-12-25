@@ -81,6 +81,15 @@ def test_a_server_planning_with_another_release_is_never_allowed(root: Path) -> 
         plan_validation(root, request(root), runtime)
 
 
+def test_a_router_that_ships_off_can_be_turned_on_by_name(root: Path) -> None:  # noqa: F811
+    config = root / "agent_configs.toml"
+    config.write_text(config.read_text() + '\n[server]\nsettings = { WEB_ROUTER_MCP_ROUTER = "data-driven" }\n')
+    on = {"setting.WEB_ROUTER_MCP_ROUTER": "data-driven", "routing.router": '"data-driven"'}
+    plan = plan_validation(root, request(root), runtime_of(probe=lambda root: FakeProbe(on)))
+    assert sum("setting.WEB_ROUTER_MCP_ROUTER: data-driven" in line for line in plan.parity) == 2
+    assert all("opt-in in WebRouter 0.19.0" in line for line in plan.parity if "WEB_ROUTER_MCP_ROUTER" in line)
+
+
 def test_the_check_is_kept_beside_the_answers_and_noted_before_them(root: Path) -> None:  # noqa: F811
     noted: list[str] = []
     outcome = validate(root, request(root), {}, runtime_of(note=noted.append))

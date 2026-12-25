@@ -12,6 +12,8 @@ from webench.parity.rules import PARITY_RULES, judged, load_parity_rules
 from webench.validation.environments import CandidateInstall, build_args
 
 SIDES = 2
+ROUTER_ON = (("WEB_ROUTER_MCP_ROUTER", "data-driven"),)
+"""The one server setting the run rules name for ``validate``: the router of a release that ships it off."""
 
 
 def _client(config: AgentConfig) -> Facts:
@@ -40,7 +42,12 @@ def check_parity(
     by_side = {config.side: config for config in configs if config.arm == "webrouter"}
     if not by_side:
         return ParityReport()
-    rules = load_parity_rules(path, "validate")
+    rules = {
+        config.name: load_parity_rules(
+            path, "validate", "router-on" if config.server_settings == ROUTER_ON else "default"
+        )
+        for config in by_side.values()
+    }
     served = {side: config for side, config in by_side.items() if config.tool_source == "mcp"}
     asks = [
         (args, ProbeAsk(settings=settings))
@@ -55,11 +62,11 @@ def check_parity(
     defaults = dict(zip(served, facts[1::2], strict=True))
     for (side, config), run in zip(served.items(), facts[::2], strict=True):
         providers[config.name] = providers_line(run)
-        found += judge_server(config, run, defaults[side], rules, _client(config))
+        found += judge_server(config, run, defaults[side], rules[config.name], _client(config))
     for config in by_side.values():
         if config.tool_source == "direct":
             ours = Difference(name=WEB_TOOL, run="direct", default="web-router-mcp")
-            found += judged(config.name, [ours], rules)
+            found += judged(config.name, [ours], rules[config.name])
     changes = differences(defaults["candidate"], defaults["base"]) if len(defaults) == SIDES else []
     report = ParityReport(providers=providers, judged=found, candidate_changes=changes)
     refuse_unnamed(report, path)

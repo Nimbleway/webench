@@ -116,7 +116,16 @@ def _stopped(report: ValidationReport) -> str:
 
 def _result(report: ValidationReport) -> str:
     found = "no question was judged on both sides" if report.pooled is None else _interval(report.pooled)
-    return f"candidate minus base: {found}; {_stopped(report)}"
+    return f"candidate minus base: {found}; {_stopped(report)}{_not_as_installed(report)}"
+
+
+def _not_as_installed(report: ValidationReport) -> str:
+    """The server settings the builds were asked with, which someone who only installs them doesn't have."""
+    settings = sorted({pair for model in report.models for pair in model.base_config.server_settings})
+    if not settings:
+        return ""
+    named = ", ".join(f"{name}={value}" for name, value in settings)
+    return f"; the servers ran with {named}, not as installed, so this doesn't say what users of a release get"
 
 
 def _lift_notes(report: ValidationReport, thresholds: Thresholds) -> list[str]:

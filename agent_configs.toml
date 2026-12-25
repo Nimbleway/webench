@@ -27,6 +27,7 @@ max_calls = 60     # reading a result further and polling a job aren't counted
 max_turns = 60
 budget_usd = 5.0   # per question, tokens and web fees
 settings = {}      # WEB_ROUTER_MCP_* variables; none: a default installation
+# To compare routers when a release ships its own switched off (0.19.0): { WEB_ROUTER_MCP_ROUTER = "data-driven" }
 
 [[model]]
 name = "claude-sonnet-5-5"

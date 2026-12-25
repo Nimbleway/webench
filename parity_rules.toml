@@ -5,24 +5,28 @@
 
 [[allowed]]
 run = "validate"
+setups = ["default", "router-on"]
 difference = "client.max_calls"
 value = "60"
 reason = "a stop for a runaway answer, far above what answers take; the report counts those that reach it"
 
 [[allowed]]
 run = "validate"
+setups = ["default", "router-on"]
 difference = "client.max_turns"
 value = "60"
 reason = "a stop for a runaway answer, far above what answers take; the report counts those that reach it"
 
 [[allowed]]
 run = "validate"
+setups = ["default", "router-on"]
 difference = "client.budget"
 value = "no new call that buys something past $5"
 reason = "a stop for a runaway answer, far above what answers cost; the server itself is given no limit, and the report counts those that reach it"
 
 [[allowed]]
 run = "validate"
+setups = ["default", "router-on"]
 difference = "client.resources"
 value = "not offered"
 reason = "the agent loop passes on tools and instructions; the server's one resource is its own status report"
@@ -32,6 +36,59 @@ run = "validate"
 difference = "client.web_tool"
 value = "direct"
 reason = "--web-tool direct: our single web tool, kept to repeat the published comparisons; it says nothing about the MCP server"
+
+# --- validate with [server] settings = { WEB_ROUTER_MCP_ROUTER = "data-driven" } --------------------------------------
+# For comparing two routers or tables, never for what users of that release get: the gate's result says it was set.
+# Remove these once every compared release has its router on by default.
+
+[[allowed]]
+run = "validate"
+setups = ["router-on"]
+difference = "setting.WEB_ROUTER_MCP_ROUTER"
+value = "data-driven"
+reason = "opt-in in WebRouter 0.19.0; this is what someone gets who turns it on"
+
+[[allowed]]
+run = "validate"
+setups = ["router-on"]
+difference = "routing.router"
+value = '"data-driven"'
+reason = "opt-in in WebRouter 0.19.0; this is what someone gets who turns it on"
+
+[[allowed]]
+run = "validate"
+setups = ["router-on"]
+difference = "router.release"
+value = "*"
+reason = "what the server says or logs with its router on, which is opt-in in WebRouter 0.19.0"
+
+[[allowed]]
+run = "validate"
+setups = ["router-on"]
+difference = "instructions"
+value = "*"
+reason = "what the server says or logs with its router on, which is opt-in in WebRouter 0.19.0"
+
+[[allowed]]
+run = "validate"
+setups = ["router-on"]
+difference = "tool.web_run.description"
+value = "*"
+reason = "what the server says or logs with its router on, which is opt-in in WebRouter 0.19.0"
+
+[[allowed]]
+run = "validate"
+setups = ["router-on"]
+difference = "tool.web_run.argument.prompt"
+value = "*"
+reason = "what the server says or logs with its router on, which is opt-in in WebRouter 0.19.0"
+
+[[allowed]]
+run = "validate"
+setups = ["router-on"]
+difference = "tool.research_status.description"
+value = "*"
+reason = "what the server says or logs with its router on, which is opt-in in WebRouter 0.19.0"
 
 # --- agent --harness: any setup --------------------------------------------------------------------------------------
 
