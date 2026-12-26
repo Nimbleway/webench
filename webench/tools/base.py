@@ -11,7 +11,7 @@ from typing import Protocol
 
 from webench.answer_writer import WrittenAnswer
 from webench.config import VendorConfig
-from webench.models import Prompt, Record, Step, Vertical
+from webench.models import Prompt, Record, ResultsAs, Step, Vertical
 from webench.vendors.errors import classify_failure
 from webench.vendors.models import VendorOutput
 from webench.vendors.ports import HttpClient, Router
@@ -32,6 +32,7 @@ class CallContext:
     answer_writer: WritesAnswers
     price_for: PriceFor
     secrets: Sequence[str] = field(default_factory=tuple)
+    results_as: ResultsAs = "page_starts"  # the answer writer's own setting
 
 
 class ResponseDraft(Record):

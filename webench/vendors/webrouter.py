@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from webench.config import VendorConfig
-from webench.models import CostSource
+from webench.models import CostSource, ResultsAs
 from webench.vendors.errors import ErrorClass, VendorFailure
 from webench.vendors.models import SearchResult, VendorOutput
 from webench.vendors.ports import ResearchJob, Router
@@ -78,9 +78,12 @@ def _cost(config: VendorConfig, response: Any, sent: Mapping[str, Any]) -> tuple
     return response.cost_usd, source
 
 
-async def search(config: VendorConfig, query: str, router: Router) -> VendorOutput:
+async def search(
+    config: VendorConfig, query: str, router: Router, results_as: ResultsAs = "page_starts"
+) -> VendorOutput:
     """``router.search(query, provider=vendor, **params)``; latency is WebRouter's ``elapsed_s`` when set. A search
-    config gets ``SEARCH_TIMEOUT_S``; a research config searching (a deep search) its own ``timeout_s``, if set."""
+    config gets ``SEARCH_TIMEOUT_S``; a research config searching (a deep search) its own ``timeout_s``, if set. With
+    ``results_as`` ``server_reply``, the output also holds the server's reply, made from WebRouter's whole response."""
     started = time.monotonic()
     limit = config.timeout_s if config.tool == "research" and config.timeout_s is not None else SEARCH_TIMEOUT_S
     async with _bounded(limit, f"{config.name} search"):
@@ -89,7 +92,7 @@ async def search(config: VendorConfig, query: str, router: Router) -> VendorOutp
         SearchResult(title=result.title or "", url=result.url or "", content=result.content or "")
         for result in (response.results or [])
     ]
-    return VendorOutput(
+    found = VendorOutput(
         vendor=config.vendor,
         tool="search",
         results=results,
@@ -99,6 +102,11 @@ async def search(config: VendorConfig, query: str, router: Router) -> VendorOutp
         latency_s=_latency(response, started),
         request_id=response.request_id,
     )
+    if results_as != "server_reply":
+        return found
+    from webench.vendors.server_reply import server_reply
+
+    return found.model_copy(update={"server_reply": await server_reply(response)})
 
 
 async def submit_research(

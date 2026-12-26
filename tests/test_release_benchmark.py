@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
+from web_router.types import SearchResponse, SearchResult
 
 from tests.fixtures import FakeClock, FakeSleeper
 from tests.judge_fakes import FakeJudge, scorer
@@ -53,7 +54,15 @@ def _runtime(router: FakeRouter) -> api.Runtime:
     async def tools(env: Mapping[str, str], configs: VendorConfigs) -> AsyncIterator[Mapping[Vertical, ToolAdapter]]:
         writer = AnswerWriter(configs.answer_writer, completion=FakeCompletion(), cost=lambda _: WRITER_USD)
         http = FakeHttp(FakeHttpResponse(200, JINA_BODY))
-        yield build_tools(CallContext(router=router, http=http, answer_writer=writer, price_for=lambda _: None))
+        yield build_tools(
+            CallContext(
+                router=router,
+                http=http,
+                answer_writer=writer,
+                price_for=lambda _: None,
+                results_as=configs.answer_writer.results_as,
+            )
+        )
 
     @asynccontextmanager
     async def searcher(env: Mapping[str, str], configs: VendorConfigs) -> AsyncIterator[api.Search]:
@@ -140,6 +149,28 @@ def test_a_benchmark_asks_judges_and_boards_every_vendor_config_and_writes_its_s
     assert search["judge"]["estimate_usd"] == pytest.approx(QUESTIONS * len(CONFIGS) * 0.03)
     assert search["judge"]["unknown_cost_calls"] == QUESTIONS * len(CONFIGS)
     assert (out.out / "estimate.json").is_file()
+
+
+def test_a_benchmark_can_have_its_answers_written_from_the_servers_reply(root: Path) -> None:
+    before = api.plan_benchmark(root, _request(max_usd=50), ENV)
+    configs = root / "vendor_configs.toml"
+    configs.write_text(configs.read_text().replace('results_as = "page_starts"', 'results_as = "server_reply"'))
+    found = SearchResponse(
+        provider="exa",
+        query="Who won?",
+        results=[SearchResult(url="https://e.com/1", title="T1", content="X won. " * 2000)],
+        cost_usd=VENDOR_USD,
+        cost_source="reported",
+    )
+    out = api.benchmark(root, _request(max_usd=50), ENV, _runtime(FakeRouter(search_returns=found)))
+    assert out.result.result == "complete"
+    run_dir = out.out / out.cost.tools["search"].run
+    assert run_dir.name != Path(before.estimate.tools["search"].run).name
+    recorded = json.loads((run_dir / "run.json").read_text())["answer_writer"]
+    assert (recorded["results_as"], len(recorded["server_reply_sha256"])) == ("server_reply", 64)
+    raw = [json.loads(line) for path in (run_dir / "raw").glob("*.jsonl") for line in path.read_text().splitlines()]
+    assert len(raw) == QUESTIONS * len(CONFIGS)
+    assert "reads results as server_reply" in (run_dir / "summary.md").read_text()
 
 
 def test_a_benchmark_whose_estimate_and_reserve_dont_fit_the_cap_asks_nothing(root: Path) -> None:

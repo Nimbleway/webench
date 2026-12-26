@@ -20,6 +20,15 @@ same questions to each selected config.
 Search answers are written by one fixed answer writer, so search vendors are compared on their results. Research
 vendors write their own answers, except configs marked as using the answer writer (`exa.research@*.reader`).
 
+`results_as` in `vendor_configs.toml` says what the answer writer reads of a search:
+
+- `page_starts` (the default): each result's title, address and first 2,500 characters.
+- `server_reply`: the reply an assistant gets from the `search` tool of WebRouter's MCP server. The installed server's
+  own code makes it from the vendor's response, so it is cut, and gives a date or a written answer, exactly as the
+  server does. A vendor WebRouter doesn't serve is put through the same code.
+
+The two ways never share a run folder or a config hash, and neither do two servers that reply differently.
+
 A research call through WebRouter records cost in this order. A call with none is left out of the mean.
 
 1. WebRouter's reported cost.
@@ -52,6 +61,7 @@ tiers separate most. A fresh reporting run is a new `webench run` of the suite, 
 
 ## Changelog
 
+- 2026-12-26. `results_as`: the answer writer can read the MCP server's own reply. The default is unchanged.
 - 2026-12-13. First public page: quality, cost, latency, the test-split board, and the command that writes each.
 
 ## Where the files are

@@ -11,7 +11,10 @@ RESULT_CHARS = 2500  # per result
 
 
 def results_text(output: VendorOutput) -> str:
-    """The results as the answer writer sees them: ``[i] title\\nurl\\ncontent[:2500]``, joined by a blank line."""
+    """The results as the answer writer reads them: the server's reply when ``output`` holds one (``results_as``
+    ``server_reply``), else ``[i] title\\nurl\\ncontent[:2500]``, joined by a blank line."""
+    if output.server_reply is not None:
+        return output.server_reply
     return "\n\n".join(
         f"[{i}] {result.title}\n{result.url}\n{result.content[:RESULT_CHARS]}"
         for i, result in enumerate(output.results, 1)
@@ -29,7 +32,12 @@ class SearchTool:
         """``search_vendor`` with the prompt's text as search's query param."""
         context = self.context
         searched = search_vendor(
-            config, prompt.text, router=context.router, http=context.http, price_for=context.price_for
+            config,
+            prompt.text,
+            router=context.router,
+            http=context.http,
+            price_for=context.price_for,
+            results_as=context.results_as,
         )
         return await classified(searched, context.secrets)
 
@@ -38,9 +46,9 @@ class SearchTool:
         return submitted
 
     async def response(self, output: VendorOutput, prompt: Prompt) -> ResponseDraft:
-        """Results as ``[i] title\\nurl\\ncontent[:2500]`` joined by blank lines, then the answer writer; zero
-        results raise ``VendorOutputFailure("vendor", "empty")`` before any answer-writer call: the vendor step's
-        failure, so ``--retry-failed`` asks the vendor again rather than reusing the empty results."""
+        """``results_text``, then the answer writer; zero results raise ``VendorOutputFailure("vendor", "empty")``
+        before any answer-writer call: the vendor step's failure, so ``--retry-failed`` asks the vendor again rather
+        than reusing the empty results."""
         return await written_from_results(self.context, output, prompt)
 
 

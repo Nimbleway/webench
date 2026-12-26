@@ -28,3 +28,5 @@ class VendorOutput(Record):
     cost_source: CostSource | None = None
     latency_s: float
     request_id: str | None = None
+    server_reply: str | None = None
+    """What WebRouter's MCP server replies with these results, when the run's answer writer reads that."""
