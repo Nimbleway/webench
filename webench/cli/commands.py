@@ -14,7 +14,7 @@ from webench import api as real_api
 from webench.api.harness_run import HarnessRunPlan
 from webench.api.one_arm import AnsweredPlan
 from webench.cli.harness_report import print_harness_check
-from webench.cli.questions_report import print_check, print_use
+from webench.cli.questions_report import print_answers, print_check, print_use
 from webench.cli.settings import (
     AgentRun,
     Board,
@@ -32,6 +32,7 @@ from webench.cli.settings import (
     PlanProviders,
     PlantedErrors,
     Questions,
+    QuestionsAnswers,
     QuestionsCheck,
     QuestionSource,
     QuestionsRecord,
@@ -366,6 +367,15 @@ class Commands:
         if isinstance(sub, QuestionsUses):
             for use in self.api.read_register(resolve(self.root, sub.register_file)):
                 print_use(use)
+            return 0
+        if isinstance(sub, QuestionsAnswers):
+            free = self.api.free_answers(
+                resolve(self.root, sub.register_file),
+                [resolve(self.root, run) for run in sub.run],
+                out=_local_out(self.root, str(sub.out)),
+                scorer_version=sub.scorer_version,
+            )
+            print_answers(free, sub.out)
             return 0
         if isinstance(sub, QuestionsRecord):
             recorded = self.api.record_questions(

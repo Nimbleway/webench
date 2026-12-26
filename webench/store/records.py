@@ -6,7 +6,10 @@ The caller holds the lock on responses.jsonl for the whole run, so these only ap
 from collections.abc import Mapping
 from typing import Any
 
-from webench.models import Record, Response
+from pydantic import ValidationError
+
+from webench.errors import CorruptRecord
+from webench.models import Record, Response, invalid_fields
 from webench.rules import Key
 from webench.store.files import append_jsonl, read_jsonl
 from webench.store.folder import RunFolder
@@ -52,4 +55,10 @@ class FolderRawIndex:
         if final is None:
             return None
         payload = self._by_response_id(vendor_config_hash).get(final.response_id)
-        return VendorOutput.model_validate(payload) if payload is not None else None
+        if payload is None:
+            return None
+        try:
+            return VendorOutput.model_validate(payload)
+        except ValidationError as error:
+            where = f"{self.folder.raw(vendor_config_hash)}, the output of {final.response_id}"
+            raise CorruptRecord(f"{where}: not a valid VendorOutput: {invalid_fields(error)}") from None

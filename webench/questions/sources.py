@@ -34,7 +34,7 @@ def _in_file(path: Path) -> list[Question]:
     return [_question(line, f"{path}, line {number}") for number, line in lines if line.strip()]
 
 
-def _asked_in_run(folder: RunFolder) -> list[Question]:
+def asked_in_run(folder: RunFolder) -> list[Question]:
     """The questions a run has a response to: its ``prompts.jsonl`` holds the whole suite, asked or not. CorruptRecord
     when the last response was cut short: which question it answers is lost."""
     asked = {response.prompt_id for response in read_jsonl(folder.responses, _Response, appended=False)}
@@ -50,7 +50,7 @@ def _held_by(ref: str, data_sets: Path) -> list[Question]:
     if path.suffix == ".jsonl" and path.is_file():
         return _in_file(path)
     if (folder := RunFolder(path)).prompts.is_file():
-        return _asked_in_run(folder)
+        return asked_in_run(folder)
     prompts = load_prompts(load_suite(ref, data_sets), data_sets=data_sets)
     return [Question.model_validate(prompt.model_dump(mode="json", by_alias=True)) for prompt in prompts]
 

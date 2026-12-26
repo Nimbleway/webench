@@ -1,8 +1,11 @@
-"""What ``webench questions`` prints: one line per use, and per kind of match a check found in it."""
+"""What ``webench questions`` prints: one line per use, and per kind of match a check found in it; and what saved
+answers were left out."""
 
 from collections import Counter
+from pathlib import Path
 from typing import get_args
 
+from webench.api.questions import FreeAnswers
 from webench.questions.overlap import FEED_QUESTIONS, MatchKind, OverlapReport, UseOverlap, Verdict
 from webench.questions.register import QuestionUse
 
@@ -55,3 +58,11 @@ def print_check(report: OverlapReport) -> None:
     _print_compared(report)
     if counts["invalid"]:
         print("REFUSED: leave the invalid questions out (--out lists them all), or ask others")
+
+
+def print_answers(free: FreeAnswers, out: Path) -> None:
+    print(f"{len(free.answers)} answers written to {out}")
+    print(f"left out: {free.closed} to closed questions, {free.near_closed} to questions close to one")
+    _print_compared(free.compared)
+    if unlogged := sum(not answer.logged for answer in free.answers):
+        print(f"{unlogged} {'has' if unlogged == 1 else 'have'} no log: nothing was saved under its own id")
