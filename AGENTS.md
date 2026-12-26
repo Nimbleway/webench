@@ -163,6 +163,36 @@ webench.net are such a dataset (`v2-search`, `v2-research`), not files in this r
 commands take them as inputs. `vendors.keys.require_keys` checks keys before a command spends anything and names every
 missing one (a vendor's `VENDOR_KEYS` entry counts as set when any one of its groups is); no command calls it yet.
 
+## Which questions may test what
+
+A question can't confirm a choice it helped to make, and a closed question may not be asked, counted or tuned on.
+`webench questions` keeps a register of every use, and compares a planned use with it. No key, no paid call.
+
+```sh
+uv run webench questions record --register <file> --use built --subject method_table.json --questions <source> ...
+uv run webench questions record --register <file> --use closed --subject "final set" --questions <source> ...
+uv run webench questions check --register <file> --questions <source> ... [--tests method_table.json stage2.json] [--out <json>]
+uv run webench questions uses --register <file>
+```
+
+- **A source** is a run folder (the questions it has a response to), a `.jsonl` question file (rows with an `id` and a
+  `query`; a job's `task` too, when it also has its `instructions`), or a suite or dataset location; `--split` and
+  `--ids <csv>` narrow it. What a folder holds decides, never its name, so check a run folder before counting over it.
+  A source with no question, or a run whose last response was cut short, is refused.
+- **Uses:** `built` (they chose, fitted or tuned the subject), `tested`, `read`, `closed`. A subject is any name, such
+  as a router file's. With no question behind it, say why: `--use built --subject stage2.json --none-because "..."`.
+  `--tests` with a subject nothing built is refused: a mistyped name would pass every question.
+- **Matches,** strongest first: `id`, `same wording` (but for case and punctuation), `close wording`, `source page`,
+  `similar wording`. Pages come from the row's `source_url`, `url`, `source_urls`, `sources` and `required_sources`. A
+  page that more than 30 of the register's questions name is a feed and doesn't count. How rare a word is also comes
+  from the register alone, so a question gets the same verdict in any batch. Thresholds: `webench/questions/overlap.py`.
+- **Verdicts:** `invalid` is the same question (one of the first three), when it built what `--tests` names or is
+  closed: `check` exits 1, leave it out. `weaker` shares only a page or a topic with one: report the result with and
+  without it. `harmless` is every other earlier use. A register that is missing, empty or cut short exits 2, never 0.
+  With no closed set in the register nothing counts as closed: `check` names the sets it compared with.
+- **Keep the register outside this repo.** It holds ids and hashes, no wording and no address, but someone who guesses
+  words can test them against it: treat a register of closed questions like the questions.
+
 ## Building the router
 
 `webench router build` writes a file of WebRouter's data-driven router into a candidate folder, with no keys. What it builds
@@ -691,6 +721,7 @@ answer reaches the file. Fields, rows left off and refusals: `docs/site-export.m
 |---|---|
 | `webench/` | `api/` (what the CLI calls), `vendors/`, `runner/`, `store/`, `scoring/`, `report/`, `cli/` |
 | `tests/` | Offline tests with fake vendors and a fake judge |
+| `webench/questions/` | The question register and the overlap check (`webench questions`) |
 | `webench/router/`, `release.toml` | Building the router's files (`webench router build`) and what a release builds from |
 | `vendor_configs.toml` | Vendor configs (one vendor at one tier, fixed params) and the answer writer |
 | `agent_configs.toml` | The agent models: budgets, token prices, arms, worker packages |

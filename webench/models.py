@@ -3,10 +3,11 @@
 Every record carries ``schema_version``; readers refuse any other version (``store``).
 """
 
+import re
 from datetime import date, datetime
 from typing import Any, Literal, NamedTuple, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from webench.agent.arms import DEFAULT_ARM, Arm
 
@@ -67,6 +68,16 @@ class Record(BaseModel):
 
 
 TODAY = "{today}"  # in a prompt, the day it is asked (``Prompt.as_of``)
+
+
+def invalid_fields(error: ValidationError) -> str:
+    """Each field that failed and why, without its value: pydantic's own message quotes the row, and a question may be
+    closed. A key that is no plain name may be a question itself."""
+    failed = []
+    for field in error.errors(include_input=False):
+        parts = (part if re.fullmatch(r"\w+", part, re.ASCII) else "(a key)" for part in map(str, field["loc"]))
+        failed.append(f"{'.'.join(parts) or 'row'}: {field['msg']}")
+    return "; ".join(failed)
 
 
 class Prompt(BaseModel):

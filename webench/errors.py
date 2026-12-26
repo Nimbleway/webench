@@ -121,6 +121,25 @@ class TierHintMismatch(WebenchError):
     it recorded). Each would plan the other's run by the wrong rule."""
 
 
+# --- question register -----------------------------------------------------------------------------------------------
+
+
+class RegisterMissing(WebenchError):
+    """``--register`` names no file. Read as empty, it would pass every question."""
+
+
+class NothingBuiltTheSubject(WebenchError):
+    """``--tests`` names something the register has no ``built`` use for, so no overlap with it could be found."""
+
+
+class QuestionsNotFound(WebenchError):
+    """An ids file, or a run's responses, name questions that aren't among those read."""
+
+
+class NoQuestionsToCheck(WebenchError):
+    """No question was found where the command was told to look: checking none would pass."""
+
+
 # --- vendor configs --------------------------------------------------------------------------------------------------
 
 

@@ -46,6 +46,7 @@ from webench.api.models import (
     VendorConfigPlan,
 )
 from webench.api.one_arm import OneArmPlan, ask_one_arm, judge_one_arm, judge_ready, plan_one_arm
+from webench.api.questions import QuestionSelection, check_questions, exit_code_for_questions, record_questions
 from webench.api.release_benchmark import BenchmarkRequest, benchmark, exit_code_for_benchmark, plan_benchmark
 from webench.api.release_models import ReleaseResult, ReleaseRunOutcome, ReleaseRunPlan, ReleaseRunRequest
 from webench.api.release_report import release_report
@@ -66,6 +67,7 @@ from webench.errors import WebenchError
 from webench.harness.arms import HarnessArm
 from webench.harness.build_check import CHECKED_SERVERS
 from webench.harness.environment import UvEnvironment
+from webench.questions.register import read_register
 from webench.router.e2e import RouterE2EOutcome, RouterE2ERequest, router_e2e
 from webench.router.eval import RouterEvalOutcome, RouterEvalRequest, evaluate_router
 from webench.scoring.repeat import Repeat
@@ -94,6 +96,7 @@ __all__ = [
     "MethodTableOutcome",
     "PairwiseRequest",
     "PlantedErrorsRequest",
+    "QuestionSelection",
     "Repeat",
     "Plan",
     "ReconcileOutcome",
@@ -133,11 +136,13 @@ __all__ = [
     "build_tool_table",
     "check",
     "check_harness",
+    "check_questions",
     "checks",
     "data_sets_dir",
     "exit_code_for_check",
     "exit_code_for_dry_run",
     "exit_code_for_judge",
+    "exit_code_for_questions",
     "evaluate_router",
     "export_site",
     "exit_code_for_run",
@@ -167,7 +172,9 @@ __all__ = [
     "plan_benchmark",
     "plan_validation",
     "read_ids",
+    "read_register",
     "reconcile_costs",
+    "record_questions",
     "redactor",
     "release_report",
     "release_run",

@@ -25,7 +25,7 @@ from webench.errors import (
     UnreadableSuite,
 )
 from webench.hashing import file_sha256, pinned_file
-from webench.models import Prompt, Record, Split, Tool, Vertical
+from webench.models import Prompt, Record, Split, Tool, Vertical, invalid_fields
 from webench.rules import select_prompts
 from webench.storage.dataset import MANIFEST, fetch_dataset
 from webench.storage.locations import S3Location, parse_location
@@ -273,7 +273,7 @@ def _prompt(line: str, where: str) -> Prompt:
     try:
         return Prompt.model_validate(row)
     except ValidationError as error:
-        raise InvalidPrompt(f"{where}: {error}") from error
+        raise InvalidPrompt(f"{where}: {invalid_fields(error)}") from None
 
 
 def _file_prompts(data_sets: Path, file: PromptFile) -> list[tuple[str, Prompt]]:
