@@ -69,6 +69,18 @@ class CurvePoint(Record):
     """Over redraws of whole families, not of rows."""
     recall: dict[str, float]
     """Per tool the scored rows hold: the share of its rows routed to it."""
+    by_family: dict[str, float]
+    """Per scored family: the share of its rows routed right."""
+
+
+class CurveGain(Record):
+    """What the depth model adds: ``two_stage`` less ``table``, on the same rows and folds."""
+
+    test: CurveTest
+    setting: float | None = None
+    macro_f1: float
+    macro_f1_ci95: tuple[float, float]
+    """Over redraws of whole families, each redraw scoring both routers on the same families."""
 
 
 class UnavailablePoint(Record):
@@ -92,6 +104,8 @@ class RouterCurve(Record):
     """Each scored family's sources."""
     scored_rows: int
     points: tuple[CurvePoint, ...]
+    gains: tuple[CurveGain, ...] = ()
+    """One per test and setting at which both routers have a score."""
     unavailable: tuple[UnavailablePoint, ...] = ()
 
 
@@ -198,6 +212,7 @@ class _Curve:
                     for tool in self._labels
                     if scores[0][tool].support
                 },
+                by_family={},
             )
 
     def _fold_routes(self, fold: Fold, size: _Size) -> _FoldRoutes:

@@ -399,6 +399,17 @@ class ReleaseTargetMissing(WebenchError):
         self.table = table
 
 
+class CurveFamilyIsASource(WebenchError):
+    """A family in [router_curve.families] is named like a source it doesn't list, so the two would count as one."""
+
+    def __init__(self, family: str) -> None:
+        super().__init__(
+            f"[router_curve.families]: {family} is also the name of a source it doesn't list; rename the family, or "
+            "list the source in it"
+        )
+        self.family = family
+
+
 class TrainExtraMissing(WebenchError):
     """A model is to be fitted, but scikit-learn (or numpy, scipy) isn't installed."""
 
