@@ -13,8 +13,9 @@ from web_evals.scoring.evidence.evidence_report import ReportCitation, ReportHal
 # (``/wiki/Python_(programming_language)``); ``_trimmed`` drops what follows it in prose.
 _URL = re.compile(r"(?:https?://|www\.)[^\s<>\"'`\]}]+")
 _TRAILING = ".,;:!?"
-# What ends a URL that may have no scheme, in prose, a Markdown link or a printed object.
-_WORD_BREAK = re.compile(r"[\s<>\"'`\[\](){}|,;]+")
+# A URL that may have no scheme, in prose or a Markdown link. With none, its host needs a dot and a last label of two
+# characters or more that starts with a letter: ``n/a``, ``n.a.`` and ``3.5`` are not URLs.
+_LINK = re.compile(r"(?:(?i:https?)://\w|(?:[\w-]+\.)+[^\W\d_][\w-]+)[^\s<>\"'`\[\](){}|,;]*")
 
 
 def _trimmed(url: str) -> str:
@@ -81,15 +82,21 @@ def split_citation_checks(verification: ReportVerification, answer: str) -> Repo
     return verification.model_copy(update=update)
 
 
-def _names_blocked(value: Any) -> bool:
-    """Whether a URL anywhere in ``value``'s text is blocked, one with no scheme included."""
-    return any(is_blocked(_trimmed(word)) for word in _WORD_BREAK.split(str(value or "")))
+def _links_in(value: Any) -> list[str]:
+    """The URLs anywhere in ``value``'s text, those with no scheme or with JSON-escaped slashes included."""
+    if isinstance(value, dict):
+        value = list(value.items())
+    if isinstance(value, list | tuple):
+        return [link for part in value for link in _links_in(part)]
+    return [_trimmed(m.group()) for m in _LINK.finditer(re.sub(r"\\+/", "/", str(value)))]
 
 
 def _rests_on_blocked(item: Any) -> bool:
-    """Whether a finding's evidence is a blocked page: its ``evidence_url`` when it gives one, else any URL it names."""
+    """Whether a finding or a summary rests on a blocked page: the links in its ``evidence_url`` decide when it gives
+    any, else every link it names."""
     found = item.model_dump() if isinstance(item, ReportHallucination) else item
-    return _names_blocked((isinstance(found, dict) and found.get("evidence_url")) or found)
+    evidence = found.get("evidence_url") if isinstance(found, dict) else None
+    return any(is_blocked(link) for link in _links_in(evidence) or _links_in(found))
 
 
 def withhold_blocked(verification: ReportVerification) -> ReportVerification:
@@ -111,7 +118,7 @@ def withhold_blocked(verification: ReportVerification) -> ReportVerification:
         if blocked := [item for item in items if _rests_on_blocked(item)]:
             update[key] = [item for item in items if not _rests_on_blocked(item)]
             update[f"blocked_{key}"] = blocked
-    if _names_blocked(verification.summary):
+    if _rests_on_blocked(verification.summary):
         update["summary"], update["blocked_summary"] = None, verification.summary
     return verification.model_copy(update=update)
 
