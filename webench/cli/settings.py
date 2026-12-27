@@ -287,6 +287,21 @@ class RouterEval(BaseModel):
     cache: Path = Field(default=Path(".cache/datasets"), description="Where an s3:// dataset is downloaded to.")
 
 
+class RouterCurve(BaseModel):
+    """Measure whether the router learns the need or the source: its score on its own rows, on random folds and with
+    whole source families held out, then by number of sources, of rows, and model size. No candidate, no keys."""
+
+    datasets: str = Field(
+        description="A dataset folder or s3://<bucket>/<prefix>; its manifest.toml pins every file read."
+    )
+    datasets_manifest_sha256: str | None = Field(
+        default=None, description="The sha256 the dataset's manifest.toml must have; unchecked if unset."
+    )
+    out: Path = Field(description="The JSON report to write.")
+    release: Path = Field(default=Path("release.toml"), description="The release settings, [router_curve] included.")
+    cache: Path = Field(default=Path(".cache/datasets"), description="Where an s3:// dataset is downloaded to.")
+
+
 class RouterE2E(BaseModel):
     """Score routing policies on a run's judged Search and Research answers: always-search, the candidate's routers,
     always-research, best per question, and a random split at each router's research share. No call is made."""
@@ -307,6 +322,7 @@ class Router(BaseModel):
 
     build: CliSubCommand[RouterBuild] = Field(description=RouterBuild.__doc__)
     eval: CliSubCommand[RouterEval] = Field(description=RouterEval.__doc__)
+    curve: CliSubCommand[RouterCurve] = Field(description=RouterCurve.__doc__)
     e2e: CliSubCommand[RouterE2E] = Field(description=RouterE2E.__doc__)
 
 

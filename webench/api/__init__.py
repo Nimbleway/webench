@@ -66,6 +66,7 @@ from webench.errors import WebenchError
 from webench.harness.arms import HarnessArm
 from webench.harness.build_check import CHECKED_SERVERS
 from webench.harness.environment import UvEnvironment
+from webench.router.curve import RouterCurveOutcome, RouterCurveRequest, measure_router_curve
 from webench.router.e2e import RouterE2EOutcome, RouterE2ERequest, router_e2e
 from webench.router.eval import RouterEvalOutcome, RouterEvalRequest, evaluate_router
 from webench.scoring.repeat import Repeat
@@ -107,6 +108,8 @@ __all__ = [
     "RunHealthOutcome",
     "RunOutcome",
     "RunRequest",
+    "RouterCurveOutcome",
+    "RouterCurveRequest",
     "RouterE2EOutcome",
     "RouterE2ERequest",
     "RouterEvalOutcome",
@@ -145,6 +148,7 @@ __all__ = [
     "judge_one_arm",
     "judge_ready",
     "judge_check",
+    "measure_router_curve",
     "plan",
     "router_e2e",
     "plan_judge",

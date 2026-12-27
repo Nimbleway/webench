@@ -36,6 +36,7 @@ from webench.cli.settings import (
     ReleaseRun,
     Router,
     RouterBuild,
+    RouterCurve,
     RouterE2E,
     RouterEval,
     Run,
@@ -348,6 +349,8 @@ class Commands:
         """Dispatch ``router eval`` or the selected router build target."""
         if cmd.eval is not None:
             return self.router_eval(cmd.eval)
+        if cmd.curve is not None:
+            return self.router_curve(cmd.curve)
         if cmd.e2e is not None:
             return self.router_e2e(cmd.e2e)
         build = subcommand(cmd, RouterBuild)
@@ -475,6 +478,9 @@ class Commands:
         print(f"wrote {out.file} (sha256 {out.sha256})")
         print(f"recorded in {request.candidate / CANDIDATE_FILE}")
         return 0
+
+    def router_curve(self, cmd: RouterCurve) -> int:
+        raise NotImplementedError
 
     def router_e2e(self, cmd: RouterE2E) -> int:
         request = self.api.RouterE2ERequest(

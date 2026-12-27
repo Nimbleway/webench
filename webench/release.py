@@ -175,6 +175,27 @@ class RouterEvalRelease(Record):
         return sets
 
 
+class RouterCurveRelease(Record):
+    """How ``webench router curve`` measures whether the router learns the need or the source: folds, draws, and the
+    numbers of sources and model sizes it tries."""
+
+    families: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    """Sources that count as one, by the family's name: one maker, one page set or one generator. A source in none is
+    a family of its own."""
+    folds: int = Field(default=10, ge=2)
+    """Random folds of the benchmark rows."""
+    family_counts: tuple[int, ...] = ()
+    """How many families train in the test of more sources against more rows."""
+    draws: int = Field(default=5, ge=1)
+    """Seeded draws per number of families."""
+    regularization_c: tuple[float, ...] = ()
+    """The depth model's sizes to try, as the inverse of the L2 penalty's strength."""
+    feature_counts: tuple[int, ...] = ()
+    """The tool table's sizes to try: its first N features."""
+    seed: int = 0
+    resamples: int = Field(default=1000, ge=1)
+
+
 class RouterE2ERelease(Record):
     """How ``webench router e2e`` draws its intervals: the paired bootstrap against always-search and the random
     split at a router's own research share both use ``seed`` and ``resamples``."""
@@ -254,6 +275,7 @@ class Release(Record):
     tool_table: ToolTableRelease | None = None
     stage2: Stage2Release | None = None
     router_eval: RouterEvalRelease | None = None
+    router_curve: RouterCurveRelease | None = None
     router_e2e: RouterE2ERelease = Field(default_factory=RouterE2ERelease)
     validation: ValidationRelease | None = None
     method_table: MethodTableRelease | None = None
