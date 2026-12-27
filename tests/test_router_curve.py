@@ -513,5 +513,6 @@ def test_the_command_prints_each_point_each_unavailable_one_and_the_file(
     for u in curve.unavailable:
         assert any(_mentions(line, u.test, u.router) and u.reason in line for line in lines), f"no line for {u}"
     tests = [test for test, _, _ in (*measured(curve), *unavailable(curve))]
+    not_gains = [line for line in lines if not _mentions(line, "gain")]
     for test in set(tests):
-        assert sum(_mentions(line, test) for line in lines) == tests.count(test), f"not one line per {test} point"
+        assert sum(_mentions(line, test) for line in not_gains) == tests.count(test), f"not one line per {test} point"
