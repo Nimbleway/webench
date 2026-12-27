@@ -1,4 +1,4 @@
-.PHONY: help sync lock format lint typecheck test check build release import-candidate clean
+.PHONY: help sync lock format lint typecheck test check build release import-candidate code-release clean
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -33,6 +33,9 @@ release: ## Import a data release and set the package version to it: SOURCE=<del
 
 import-candidate: ## Import a candidate webench built and validated: CANDIDATE=<run>/candidate [VERSION=x.y.z, else the next patch]
 	uv run python -m scripts.import_candidate --candidate "$(CANDIDATE)" $(if $(VERSION),--version "$(VERSION)")
+
+code-release: ## Release a change of code alone, with the data files as shipped: [VERSION=x.y.z, else the next patch]
+	uv run python -m scripts.code_release $(if $(VERSION),--version "$(VERSION)")
 
 clean: ## Remove build output and caches
 	rm -rf dist .pytest_cache .mypy_cache .ruff_cache

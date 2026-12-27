@@ -10,6 +10,7 @@ webrouter's data-driven router, published to PyPI as `webrouter-data-driven`. Re
   since dropped it. A change to how the router decides must keep the test passing: name an intended difference there,
   as narrowly as it can be told apart. Both routers read this package's data files there, so a data release alone
   never fails it. The golden tests hold the features, tables and models.
-- The package version equals the data release's version. Change both with `make release` or `make import-candidate`,
-  never by hand. `make import-candidate` writes its `CHANGELOG.md` section; after `make release`, add one by hand.
+- The package version equals the data release's version. Change both with `make release`, `make import-candidate`, or
+  `make code-release` when only the code changed; never by hand. The last two write the version's `CHANGELOG.md`
+  section from `[Unreleased]`; after `make release`, add one by hand.
 - Run `make check` (or `./scripts/check.sh webrouter_data_driven` from the repo root) before every pull request.
