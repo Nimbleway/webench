@@ -696,7 +696,7 @@ answer reaches the file. Fields, rows left off and refusals: `docs/site-export.m
 | `agent_configs.toml` | The agent models: budgets, token prices, arms, worker packages |
 | `harness_configs.toml`, `harness_rules.toml` | Coding-agent harness settings, and the rule sets `check --rules` runs |
 | `data_sets/` | `suites/` and the question files, one `.toml` manifest per file, pinned by sha256 |
-| `docs/` | Public methodology, limitations, and the run-rules template |
+| `docs/` | Public methodology, training method, limitations, and the run-rules template |
 | `judge/` | web-evals, the judge, developed here (its own uv project and `AGENTS.md`) |
 | `question_generation/` | Builds new questions (its own uv project) |
 | `webrouter_data_driven/` | webrouter's data-driven router, published to PyPI as `webrouter-data-driven` (its own uv project and `AGENTS.md`; released by `ddrm-v*` tags) |
