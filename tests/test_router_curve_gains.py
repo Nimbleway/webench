@@ -123,7 +123,7 @@ def test_the_gains_interval_is_narrow_where_every_family_gains_alike(
     rows += _every_tool("south", "stork wren egret dunlin curlew plover osprey kite") + clicks(
         "south", "extract", "tern"
     )
-    curve = measure(tmp_path, rows, depth=True, resamples=200, family_counts=[1], draws=3)
+    curve = measure(tmp_path, rows, depth=True, resamples=4000, family_counts=[1], draws=3)
     for router in ("table", "two_stage"):
         low, high = point(curve, test, setting, router).macro_f1_ci95
         assert high - low > 0.1
@@ -306,6 +306,7 @@ CLOSED = prices("closed", "crane") + reports("closed", "finch")
         [
             *reports("studies", "marmot otter"),
             row("echoes", "research", "what is the usual price of BADGER"),
+            *pages("echoes", "puffin swift"),
             *prices("asks", "badger gull"),
             *prices("queries", "perch trout"),
         ],
