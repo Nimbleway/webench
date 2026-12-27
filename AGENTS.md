@@ -343,6 +343,8 @@ scored question never trains for it. Each interval redraws whole families.
 - `gains` is what the depth model adds: `two_stage`'s macro F1 less `table`'s, on the same folds and training rows. Each
   redraw of its interval scores both routers on the same families, so read that interval, not the two routers' own.
 - A gain above 0 on `random_folds` and not on `held_out_families`: the depth model learned the source.
+- `question_rows` in each `two_stage` point is how many question-run rows trained its depth model, on average;
+  `train_rows` doesn't count them.
 - `by_family` in each point is the share of each scored family's rows routed right: which families a score comes from.
 - A point that can't be made is listed as unavailable with its reason. The other points stand.
 

@@ -55,7 +55,7 @@ class CurveRows(Record):
     @property
     def some_only_train(self) -> bool:
         """Whether an extra source's or a question run's row trains any router."""
-        return bool(self.questions) or any(row.source in self.extra_sources for row in (*self.table, *self.depth_rows))
+        return bool(self.questions) or any(row.source in self.extra_sources for row in self.all_rows)
 
     @cached_property
     def benchmark(self) -> tuple[TrainingRow, ...]:
@@ -70,6 +70,11 @@ class CurveRows(Record):
     @cached_property
     def depth_rows(self) -> frozenset[TrainingRow]:
         return frozenset(self.depth or ())
+
+    @cached_property
+    def all_rows(self) -> frozenset[TrainingRow]:
+        """Every row that trains either router, less the question runs'."""
+        return self.depth_rows.union(self.table)
 
     def training(self, table: tuple[TrainingRow, ...]) -> Training:
         """``table``'s rows, and those of them the depth model trains on too."""
@@ -97,7 +102,7 @@ def curve_rows(
     )
     if not rows.benchmark:
         raise NoRowsToScore("benchmark")
-    sources = {row.source for row in (*rows.table, *rows.depth_rows)}
+    sources = {row.source for row in rows.all_rows}
     for name, members in families.items():
         if name in sources and name not in members:
             raise CurveFamilyIsASource(name)

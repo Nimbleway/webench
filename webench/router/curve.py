@@ -107,7 +107,7 @@ class RouterCurve(Record):
     folds: int
     draws: int
     families: dict[str, tuple[str, ...]]
-    """Each scored family's sources."""
+    """Each scored family's sources that train either router."""
     scored_rows: int
     points: tuple[CurvePoint, ...]
     gains: tuple[CurveGain, ...] = ()
@@ -199,6 +199,7 @@ class _Curve:
     ) -> Iterator[Measured]:
         routes = [[self._routes(fold, size or self._size) for fold in folds] for folds in draws]
         train_rows = fmean(len(fold.training.table) for folds in draws for fold in folds)
+        question_rows = fmean(len(fold.training.questions) for folds in draws for fold in folds)
         for router in routers or self._routers:
             untrained = [fold.untrained[router] for folds in routes for fold in folds if router in fold.untrained]
             if untrained:
@@ -210,6 +211,7 @@ class _Curve:
                 setting=setting,
                 router=router,
                 train_rows=train_rows,
+                question_rows=question_rows if router == "two_stage" else None,
                 macro_f1=scores.macro_f1(self._every_family),
                 macro_f1_ci95=self._interval(scores.macro_f1),
                 recall=scores.recall,
@@ -295,7 +297,7 @@ def measure_router_curve(request: RouterCurveRequest) -> RouterCurveOutcome:
         folds=settings.folds,
         draws=settings.draws,
         families={
-            name: tuple(sorted({row.source for row in rows.table if rows.family(row) == name}))
+            name: tuple(sorted({row.source for row in rows.all_rows if rows.family(row) == name}))
             for name in rows.families
         },
         scored_rows=len(rows.benchmark),
