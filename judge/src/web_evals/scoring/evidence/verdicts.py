@@ -4,6 +4,7 @@ blocklist withholds and the pages the verifier's own web calls saw."""
 from __future__ import annotations
 
 import re
+import string
 from typing import Any
 
 from web_evals.clients.evidence.blocklist import is_blocked
@@ -13,9 +14,26 @@ from web_evals.scoring.evidence.evidence_report import ReportCitation, ReportHal
 # (``/wiki/Python_(programming_language)``); ``_trimmed`` drops what follows it in prose.
 _URL = re.compile(r"(?:https?://|www\.)[^\s<>\"'`\]}]+")
 _TRAILING = ".,;:!?"
-# A URL that may have no scheme, in prose or a Markdown link. With none, its host needs a dot and a last label of two
-# characters or more that starts with a letter: ``n/a``, ``n.a.`` and ``3.5`` are not URLs.
-_LINK = re.compile(r"(?:(?i:https?)://\w|(?:[\w-]+\.)+[^\W\d_][\w-]+)[^\s<>\"'`\[\](){}|,;]*")
+_LABEL = r"[a-z0-9]+(?:(?:-+|_)[a-z0-9]+)*"
+_TOP_LABEL = r"[a-z][a-z0-9-]*[a-z0-9]"
+_HOST = rf"(?:{_LABEL}\.)+{_TOP_LABEL}"
+_FOREIGN = r"[^\W\d_\x00-\x7f]"  # a letter outside ASCII
+_PATH = r"(?:[a-z0-9_.%!$&+=:@/?#-]|~(?!~))*"
+# A link in prose (group 1), with or without a scheme, whatever text touches it. It is read as ASCII, since the words
+# of a language without spaces may touch it; a host in another script counts only where no ASCII host is found. A host
+# without a scheme never starts inside another one: that would name another site, and take quadratic time.
+_LINK = re.compile(
+    rf"""
+    (?: (?<![a-z0-9]) (?<![a-z0-9][._-]) (?<!--) (?:[0-9]+\.)*  # a list number is no part of the host
+      | (?=https?://|{_FOREIGN}) )
+    ( (?: https?:// (?:[a-z0-9_.%:+-]+@)? (?: {_HOST} | \w[\w.-]* )
+        | (?![0-9]{{1,2}}\.|[0-9]+\.[0-9])  # "1.Gold" is a list number and a word, "163.com" a host
+          (?: {_HOST} | (?:{_LABEL}|{_FOREIGN})\.(?>{_TOP_LABEL}|{_FOREIGN}{{2,}})(?!\.\w) ) )
+      (?: \.?(?::[0-9]+)?[/?#]{_PATH} )? )
+    (?: [\w*%~-]+[/?&=#]{_PATH} )*  # a path going on after "*" or another script: an address in it is no link
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
 
 
 def _trimmed(url: str) -> str:
@@ -83,12 +101,14 @@ def split_citation_checks(verification: ReportVerification, answer: str) -> Repo
 
 
 def _links_in(value: Any) -> list[str]:
-    """The URLs anywhere in ``value``'s text, those with no scheme or with JSON-escaped slashes included."""
+    """The links (``_LINK``) anywhere in ``value``'s text, read with JSON-escaped slashes and line breaks as plain
+    ones and any other backslash as a slash, as ``is_blocked`` reads it."""
     if isinstance(value, dict):
         value = list(value.items())
     if isinstance(value, list | tuple):
         return [link for part in value for link in _links_in(part)]
-    return [_trimmed(m.group()) for m in _LINK.finditer(re.sub(r"\\+/", "/", str(value)))]
+    text = re.sub(r"\\+/?", "/", re.sub(r"(?<!\\)\\+n", "\n", str(value)))
+    return [match[1].rstrip(string.punctuation) for match in _LINK.finditer(text)]
 
 
 def _rests_on_blocked(item: Any) -> bool:
