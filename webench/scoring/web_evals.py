@@ -11,7 +11,7 @@ from typing import Any
 
 from webench.errors import InvalidEvidencePolicy, NoNeutralEvidenceVendor, ScorerNotConfigured
 from webench.models import Verdict, asked
-from webench.scoring.judge_shapes import Citation, EvidenceLike, JudgeInput, JudgeLike, JudgeTokenPrice
+from webench.scoring.judge_shapes import Citation, EvidenceLike, JudgeInput, JudgeLike, JudgeTokenPrice, WebCallsPrice
 from webench.scoring.policy import DEFAULT_POLICY, EvidencePolicy
 from webench.scoring.protocol import EvidenceRecord, ScoreItem
 from webench.scoring.verdicts import judgement_to_verdict, tokens_in, total_cost, usage_costs
@@ -46,6 +46,7 @@ class WebEvalsScorer:
         load_evidence: Callable[[dict[str, Any]], EvidenceLike],
         not_configured: type[BaseException] | tuple[type[BaseException], ...],
         price: JudgeTokenPrice,
+        web_price: WebCallsPrice,
         policy: EvidencePolicy = DEFAULT_POLICY,
     ) -> None:
         """In production: ``release`` is ``web_evals.__version__``; ``tools_for`` is ``web_evals.WebRouterEvidence``;
@@ -59,6 +60,7 @@ class WebEvalsScorer:
         self.load_evidence = load_evidence
         self.not_configured = not_configured
         self.price = price
+        self.web_price = web_price
         self.policy = policy
         self.scorer_version = f"{judge.version}@{release}{policy.version_suffix}"
         self.evidence_vendors = tuple(judge.evidence_providers)
@@ -158,5 +160,6 @@ def web_evals_scorer(judge: JudgeLike | None = None, *, policy: EvidencePolicy =
         load_evidence=load,
         not_configured=(web_evals.JudgeNotConfigured, web_evals.EvidenceAuthError),
         price=web_evals.token_cost_usd,
+        web_price=web_evals.web_calls_cost_usd,
         policy=policy,
     )

@@ -161,6 +161,12 @@ def web_calls_by_tool(tool_calls: Iterable[str]) -> dict[str, int]:
     return dict(Counter(tool for call in tool_calls if (tool := call.split(":", 1)[0]) in _WEB_TOOL_METHODS))
 
 
+def web_calls_cost_usd(tool_calls: Iterable[str], provider: str | None, prices: Prices | None = None) -> float | None:
+    """What a fact-check's web calls (``Evidence.tool_calls``) cost on ``provider`` at ``prices`` (by default the list
+    prices: see the module docstring); 0.0 for none, and None when the price of one that was made isn't known."""
+    raise NotImplementedError
+
+
 def _litellm_price(model: str) -> TokenPrice | None:
     """``model``'s price in LiteLLM's model list, by its client's name for it there (``catalog_name``: a ``litellm:``
     model by its LiteLLM name, a Bedrock model as ``bedrock/<id>``); a name with no provider as it is. Valar models
