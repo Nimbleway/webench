@@ -59,7 +59,9 @@ def _of_vendors(one: ManifestVendorConfig, other: ManifestVendorConfig) -> list[
         "the tool": one.tool != other.tool,
         "the effort tier": one.tier != other.tier,
         # two plain tiers have other parameters because the tier sets them
-        "the vendor settings": not (is_plain(one) and is_plain(other)),
+        "the vendor settings": one.params != other.params
+        if one.name == other.name
+        else not (is_plain(one) and is_plain(other)),
     }
     return [what for what, differs in checks.items() if differs]
 

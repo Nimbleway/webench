@@ -7,6 +7,8 @@ from pydantic import Field
 
 from webench.models import Record
 
+NOT_OFFERED = "not offered"  # the error of a call to a tool the proxy doesn't serve: never sent
+
 
 class CallRecord(Record):
     """One call the agent made, as the proxy logs it."""

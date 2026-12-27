@@ -13,7 +13,7 @@ from mcp.server.lowlevel.server import Server
 from mcp.types import CallToolRequestParams, CallToolResult, ListToolsResult, PaginatedRequestParams, TextContent, Tool
 from pydantic import Field, model_validator
 
-from webench.harness.calls import CallRecord
+from webench.harness.calls import NOT_OFFERED, CallRecord
 from webench.harness.proxy.ledger import BudgetUsedUp, Ledger
 from webench.harness.proxy.pricing import (
     SETTLED_COST,
@@ -172,7 +172,7 @@ class _Proxy:
         if tool not in self._offered:
             unknown = _error_result(f"Unknown tool: {tool}")
             spent = self._ledger.spent_usd
-            record = CallRecord(tool=tool, args=args, error="not offered", spent_usd=spent, started=self._clock())
+            record = CallRecord(tool=tool, args=args, error=NOT_OFFERED, spent_usd=spent, started=self._clock())
             await self._log(record.model_copy(update=_size(unknown)))
             return unknown
         stripped = self._rules.strip.get(tool, frozenset())

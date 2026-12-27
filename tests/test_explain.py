@@ -428,3 +428,10 @@ def test_a_cut_last_line_of_an_input_file_is_refused(tmp_path: Path) -> None:
 def test_a_metric_may_not_take_the_name_of_a_built_in_measure(name: str) -> None:
     with pytest.raises(ValidationError, match=f"its own measures called {name}"):
         ExplainManifest.model_validate(manifest(metrics=[{"name": name, "label": "Score"}]))
+
+
+def test_an_error_of_several_lines_stays_in_its_table_row() -> None:
+    answers = both({})
+    answers[0].update(status="failed", error="HTTP 502\n<html>\n  bad gateway")
+    report = render(explain(given(answers)))
+    assert "failed (HTTP 502 <html> bad gateway)" in report

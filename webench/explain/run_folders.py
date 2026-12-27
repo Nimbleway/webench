@@ -9,6 +9,7 @@ from pathlib import Path
 
 from webench import rules
 from webench.compare import ladders
+from webench.config import answer_writer_writes
 from webench.errors import InvalidExplainInput
 from webench.explain.differences import RunConfig, differing
 from webench.explain.models import (
@@ -25,9 +26,20 @@ from webench.explain.models import (
 )
 from webench.harness.answer import REFUSED, was_stopped
 from webench.harness.budgets import BUDGETS_FILE, BudgetsFile, model_seconds, web_cost_usd
+from webench.harness.calls import NOT_OFFERED
 from webench.harness.proxy.pricing import is_status_poll
 from webench.hashing import agent_config_hash
-from webench.models import AgentConfig, ManifestVendorConfig, Prompt, Record, Response, Split, Step, Verdict
+from webench.models import (
+    AgentConfig,
+    AnswerWriterConfig,
+    ManifestVendorConfig,
+    Prompt,
+    Record,
+    Response,
+    Split,
+    Step,
+    Verdict,
+)
 from webench.scoring.used import served_mode, served_vendor
 from webench.store import RunFolder, read_json_record, read_jsonl, read_manifest
 from webench.validation.manifest import read_validation
@@ -51,6 +63,7 @@ PRICING = (
     PriceBasis(what="web calls", basis="each provider's stated cost, else its list price when the run was made"),
     PriceBasis(what="models", basis="the CLI's own figure, else tokens at the run's price table"),
 )
+NEVER_SENT = (REFUSED, NOT_OFFERED)  # a web call's errors when the proxy didn't send it
 SETTLED = ("ok", "vendor_error")  # statuses of answers that count
 
 ConfigKey = tuple[Path, str]
@@ -64,6 +77,7 @@ class _Folder(Record):
     suite: str
     versions: dict[str, str]
     configs: dict[str, RunConfig]
+    answer_writer: AnswerWriterConfig | None  # None for agent runs
     prompts: dict[str, Prompt]
     finals: list[Response]
     other_split: int  # a vendor run's answers to questions its board leaves out
@@ -78,15 +92,28 @@ class _Setup(Record):
     suite: str
     versions: dict[str, str]
     configs: dict[str, RunConfig]
+    answer_writer: AnswerWriterConfig | None  # None for agent runs
     split: Split | None  # the only questions its own report counts; None: all
 
 
 def _setup_of(folder: RunFolder) -> _Setup:
     if folder.validation.is_file():
         stage = read_validation(folder)
-        return _Setup(suite=stage.suite, versions=stage.versions, configs=dict(stage.agent_configs), split=None)
+        return _Setup(
+            suite=stage.suite,
+            versions=stage.versions,
+            configs=dict(stage.agent_configs),
+            answer_writer=None,
+            split=None,
+        )
     run = read_manifest(folder)
-    return _Setup(suite=run.suite, versions=run.versions, configs=dict(run.vendor_configs), split="test")
+    return _Setup(
+        suite=run.suite,
+        versions=run.versions,
+        configs=dict(run.vendor_configs),
+        answer_writer=run.answer_writer,
+        split="test",
+    )
 
 
 def _read(
@@ -109,6 +136,7 @@ def _read(
         suite=setup.suite,
         versions=setup.versions,
         configs={key: config for key, config in setup.configs.items() if config_hashes is None or key in config_hashes},
+        answer_writer=setup.answer_writer,
         prompts={prompt.id: prompt for prompt in prompts},
         finals=list(finals.values()),
         other_split=len(asked) - len(finals),
@@ -144,7 +172,7 @@ def _web_call(step: Step) -> ExplainCall:
         provider=served_vendor(step.served_by) if step.served_by else None,
         effort=step.effort or (served_mode(step.served_by) if step.served_by else None),
         role=_role(tool),
-        status="ok" if step.error is None else "refused" if step.error == REFUSED else "error",
+        status="ok" if step.error is None else "refused" if step.error in NEVER_SENT else "error",
         cost_usd=step.cost_usd,
         # the proxy flags a price it stands in for. A failed or refused call may be at $0 because it wasn't billed
         zero_cost="unknown" if step.flagged and step.cost_usd == 0 and step.error is None else None,
@@ -268,11 +296,16 @@ def _arm_name(config: RunConfig, folder: _Folder) -> str:
     return folder.root.name if len(folder.configs) == 1 else config.name
 
 
+def _joined(*parts: str | None) -> str:
+    """The recorded ones: an arm with no web tool has no release or build."""
+    return " ".join(part for part in parts if part)
+
+
 _SIDE_LABELS: tuple[Callable[[AgentConfig], str], ...] = (
     lambda config: config.release or "",
     lambda config: config.webrouter or "",
-    lambda config: f"{config.release} {config.webrouter}",
-    lambda config: f"{config.release} {config.webrouter} {agent_config_hash(config)[:8]}",
+    lambda config: _joined(config.release, config.webrouter),
+    lambda config: _joined(config.release, config.webrouter, agent_config_hash(config)[:8]),
 )
 """What tells apart the configs of a side a folder was given twice, the shortest first."""
 
@@ -314,6 +347,13 @@ def _arms(folders: Sequence[_Folder], names: Mapping[ConfigKey, str]) -> dict[st
     return {arm: ", ".join(configs) for arm, configs in made_of.items()}
 
 
+def _writer(folder: _Folder, config: RunConfig) -> AnswerWriterConfig | None:
+    """The answer writer when it writes this config's answers."""
+    if isinstance(config, ManifestVendorConfig) and answer_writer_writes(config.vendor, config.tool):
+        return folder.answer_writer
+    return None
+
+
 def _contrast(later: str, reference: str, folders: Sequence[_Folder], names: Mapping[ConfigKey, str]) -> Contrast:
     """With what differs between the two arms, over the setups both have."""
     sides: dict[str, dict[str, tuple[_Folder, RunConfig]]] = {later: {}, reference: {}}
@@ -323,6 +363,8 @@ def _contrast(later: str, reference: str, folders: Sequence[_Folder], names: Map
                 sides[arm][_setup(config)] = (folder, config)
     pairs = [(sides[later][setup], sides[reference][setup]) for setup in sides[later] if setup in sides[reference]]
     differs = differing([(one, other) for (_, one), (_, other) in pairs])
+    if any(_writer(*one) != _writer(*other) for one, other in pairs):
+        differs.append("the answer writer")
     if any(ran.versions != other_ran.versions for (ran, _), (other_ran, _) in pairs):
         differs.append("the software versions")
     return Contrast(
@@ -384,7 +426,10 @@ def load_runs(
 ) -> ExplainInput:
     """The runs' settled answers, each other arm against ``reference``; by default, a vendor run's higher tiers
     against the same vendor's lowest, else the first run's first arm. ``config_hashes`` and ``prompt_ids`` keep only
-    those. InvalidExplainInput when the runs are of different suites or scorers, or there is nothing to compare."""
+    those. InvalidExplainInput when a run is given twice, the runs are of different suites or scorers, or there is
+    nothing to compare."""
+    if repeated := [root.name for root, count in Counter(root.resolve() for root in roots).items() if count > 1]:
+        raise InvalidExplainInput(f"a run was given twice: {', '.join(repeated)}")
     folders = [_read(root, scorer_version, config_hashes, prompt_ids) for root in roots]
     for kind, values in (
         ("suites", {folder.suite for folder in folders}),

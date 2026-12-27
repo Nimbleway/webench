@@ -168,8 +168,9 @@ counted as a fact.
 
 webench's run folders use its own rules: quality is 0-1, a failed answer counts 0 and an unjudged one is left out. A
 vendor run counts the questions its board counts, the `test` split, and lists the others as left out. Each contrast names
-the recorded settings that differ between its arms: one makes it a controlled comparison. A validation folder that holds
-two candidates names each by its release or build.
+the recorded settings that differ between its arms, the answer writer included where it writes the answers: one makes it
+a controlled comparison. A validation folder that holds two candidates names each by its release or build. A web call the
+harness's proxy never sent, over the budget or to a tool it doesn't offer, counts as `refused`.
 
 ## Limits
 

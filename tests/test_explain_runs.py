@@ -21,9 +21,12 @@ from webench.explain.run_folders import load_runs
 from webench.harness.answer import REFUSED
 from webench.harness.arms import QuestionBudget
 from webench.harness.budgets import BUDGETS_FILE, BudgetsFile, Typical
+from webench.harness.calls import NOT_OFFERED
 from webench.harness.report import paired_report
 from webench.harness.run import RunPair, load_run
+from webench.hashing import agent_config_hash
 from webench.models import AgentConfig, Prompt
+from webench.store import RunFolder
 from webench.validation.manifest import open_validation
 
 
@@ -276,6 +279,15 @@ def test_a_folder_reused_for_a_second_candidate_names_each_by_its_release_or_bui
     ]
 
 
+def test_an_arm_with_no_build_is_told_apart_by_its_hash_alone(tmp_path: Path) -> None:
+    alone = agent_config(side="alone", arm="alone", release=None, router=None, webrouter=None)
+    configs = [alone, alone.model_copy(update={"max_turns": 3}), agent_config(side="base")]
+    root = agent_loop_folder(tmp_path / "stage", configs)
+    store(root, *(agent_response("s1", config) for config in configs))
+    arms = load_runs([root]).manifest.arms
+    assert sorted(arms)[:2] == sorted(f"alone {agent_config_hash(config)[:8]}" for config in configs[:2])
+
+
 def test_a_contrast_names_what_differs_between_its_arms(tmp_path: Path, runs: list[Path]) -> None:
     configs = [agent_config(side="base"), agent_config(side="candidate")]
     root = agent_loop_folder(tmp_path / "stage", configs)
@@ -374,3 +386,52 @@ def test_a_budget_of_0_is_read(tmp_path: Path) -> None:
     (path / BUDGETS_FILE).write_text(budgets.model_dump_json())
     (answer,) = load_runs([folder_of(tmp_path, "other", server_config()), path]).answers
     assert answer.budget_usd == 0.0
+
+
+@pytest.mark.parametrize(
+    ("names", "changed", "differs"),
+    [
+        (("exa.search@high", "exa.search@high"), ("writer",), ["the answer writer"]),
+        (("exa.search@low", "exa.search@high"), ("writer",), ["the effort tier", "the answer writer"]),
+        (("parallel.research@low", "parallel.research@high"), ("writer",), ["the effort tier"]),  # it wrote neither
+        (
+            ("exa.search@high", "exa.search@high"),
+            ("params", "versions"),
+            ["the vendor settings", "the software versions"],
+        ),
+    ],
+)
+def test_two_vendor_runs_name_every_setting_that_differs(
+    tmp_path: Path, names: tuple[str, str], changed: tuple[str, ...], differs: list[str]
+) -> None:
+    paths = []
+    for run, name in zip(("one", "two"), names, strict=True):
+        (tmp_path / run).mkdir()
+        paths.append(run_folder(tmp_path / run, [name], [response("s1", name)]).root)
+    manifest = RunFolder(paths[1]).manifest
+    recorded = json.loads(manifest.read_text())
+    if "writer" in changed:
+        recorded["answer_writer"]["model"] = "another-writer"
+    if "params" in changed:
+        for one in recorded["vendor_configs"].values():
+            one["params"] = {"max_results": 50}
+    if "versions" in changed:
+        recorded["versions"]["webench"] = "99"
+    manifest.write_text(json.dumps(recorded))
+    (contrast,) = load_runs(paths).manifest.contrasts
+    assert ([contrast.varies] if contrast.varies else contrast.also_differs) == differs
+
+
+def test_a_call_of_a_tool_the_proxy_does_not_offer_was_never_made(tmp_path: Path) -> None:
+    config = server_config()
+    path = folder_of(tmp_path, "later", config)
+    steps = [model_turn(0.10), web_call(cost=0.0, served_by=None, request=request("search"), error=NOT_OFFERED)]
+    store(path, agent_response("s1", config, steps=steps))
+    other = folder_of(tmp_path, "other", server_config("nimble-mcp"))
+    (one,) = load_runs([other, path]).answers
+    assert [call.status for call in one.calls] == ["refused"]
+
+
+def test_a_run_given_twice_is_refused(runs: list[Path]) -> None:
+    with pytest.raises(InvalidExplainInput, match="given twice: later"):
+        load_runs([*runs, runs[1]])
