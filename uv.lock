@@ -2773,6 +2773,7 @@ wheels = [
 name = "web-evals"
 source = { editable = "judge" }
 dependencies = [
+    { name = "packaging" },
     { name = "pydantic" },
     { name = "requests" },
     { name = "webrouter" },
@@ -2786,6 +2787,7 @@ litellm = [
 [package.metadata]
 requires-dist = [
     { name = "litellm", extras = ["mcp"], marker = "extra == 'litellm'", specifier = ">=1.108.0,<1.111" },
+    { name = "packaging", specifier = ">=24" },
     { name = "pydantic", specifier = ">=2.11,<3" },
     { name = "requests", specifier = ">=2.31" },
     { name = "webrouter", extras = ["search"], specifier = ">=0.14.0,<1" },

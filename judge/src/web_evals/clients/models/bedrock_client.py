@@ -50,7 +50,7 @@ def _setup_problem() -> str | None:
     """Why a ``bedrock:`` model can't run here (no region, no credentials), checked locally; None if it can."""
     boto3 = _boto3()
     if boto3 is None:
-        return "bedrock: models need boto3: pip install 'web-evals[litellm]'"
+        return 'bedrock: models need boto3: pip install "web-evals[litellm]"'
     session = boto3.Session(region_name=_aws_region())
     if not session.region_name:
         return "bedrock: models need a region: set AWS_REGION"

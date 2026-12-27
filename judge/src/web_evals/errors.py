@@ -62,7 +62,7 @@ class MissingModel(WebEvalsError, ValueError):
 
 
 class LiteLLMNotInstalled(WebEvalsError, ValueError):
-    """A model that needs LiteLLM (any but Valar's) on an install without the ``litellm`` extra."""
+    """A model that needs LiteLLM (any but Valar's) without a LiteLLM the ``litellm`` extra allows."""
 
 
 class EvidenceFromAnotherVersion(WebEvalsError, ValueError):

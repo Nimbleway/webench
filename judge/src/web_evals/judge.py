@@ -10,12 +10,12 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import UTC, datetime
-from importlib.util import find_spec
 from types import MappingProxyType
 
 from web_evals.clients.evidence.web_tools import WebRouterEvidence
 from web_evals.clients.models.base import CallSettings, ModelClient
 from web_evals.clients.models.calls import converse_text
+from web_evals.clients.models.catalog import litellm_problem
 from web_evals.clients.models.refs import client_class, model_ref, provider_of
 from web_evals.clients.models.usage import llm_usage_meter
 from web_evals.errors import (
@@ -128,8 +128,8 @@ class Judge:
 
         Raises:
             ValueError: no model for a role, a version that doesn't ship, a role that doesn't exist, a model ref
-                naming no provider, a model but Valar's without the ``litellm`` extra, or an excluded provider the
-                version doesn't search with (or all of them). Raised here, before any call.
+                naming no provider, a model but Valar's without a LiteLLM the ``litellm`` extra allows, or an excluded
+                provider the version doesn't search with (or all of them). Raised here, before any call.
         """
         self.version = version
         self._version_file = load_version(version)  # ValueError for a version that doesn't ship
@@ -144,10 +144,11 @@ class Judge:
         if missing := [role for role in ROLES if not refs.get(role)]:
             raise MissingModel(missing_model(version, missing, given_as="Judge(model=...)"))
         self._models = {role: model_ref(refs[role]) for role in ROLES}
-        # Checked here: without LiteLLM its model list knows no model, and a wrong price or setting would show first.
+        # Checked here: without LiteLLM, or with one too old, its model list knows no model, and a wrong price or
+        # setting would show first.
         on_litellm = sorted({ref for ref in self._models.values() if provider_of(ref) != "valar"})
-        if on_litellm and find_spec("litellm") is None:
-            raise LiteLLMNotInstalled(f"{', '.join(on_litellm)} needs LiteLLM: pip install 'web-evals[litellm]'")
+        if on_litellm and (problem := litellm_problem()):
+            raise LiteLLMNotInstalled(f"{', '.join(on_litellm)} {problem}")
         self._clients = JudgeClients({"valar": valar_api_key}, call_settings)
 
     @property

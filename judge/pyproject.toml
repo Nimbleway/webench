@@ -22,6 +22,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
+    "packaging>=24",
     "pydantic>=2.11,<3",
     "requests>=2.31",
     # Evidence search for the judge version's providers (Nimble, Exa, Parallel).

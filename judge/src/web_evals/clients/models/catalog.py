@@ -11,12 +11,28 @@ from __future__ import annotations
 import os
 import re
 from functools import cache
+from importlib import metadata
+from importlib.util import find_spec
 from types import ModuleType
 from typing import Any, Literal, NamedTuple
+
+from packaging.requirements import Requirement
 
 # How a model's thinking is asked for: an effort level with adaptive thinking (``effort``), a token budget
 # (``budget``), or not at all (None: the provider's default).
 ThinkingControl = Literal["effort", "budget"]
+
+
+def litellm_problem() -> str | None:
+    """Why LiteLLM can't serve a model here: not installed, or a version outside the range of the ``litellm`` extra,
+    which pip enforces only when the extra is asked for. None if it can."""
+    install = 'pip install "web-evals[litellm]"'
+    if find_spec("litellm") is None:
+        return f"needs LiteLLM: {install}"
+    supported = next(r.specifier for r in map(Requirement, metadata.requires("web-evals") or ()) if r.name == "litellm")
+    if not supported.contains(found := metadata.version("litellm"), prereleases=True):
+        return f"needs LiteLLM {supported}, not {found}: {install}"
+    return None
 
 
 @cache

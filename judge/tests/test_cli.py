@@ -1,12 +1,14 @@
 import io
 import json
+import re
 import sys
+from importlib import metadata
 from pathlib import Path
 
 import pytest
 
 from fakes import JUDGE_MODEL, MODEL_ARGS, JudgeFakes, answers_file, read_rows
-from web_evals import Judge, cli
+from web_evals import Judge, LiteLLMNotInstalled, cli
 from web_evals.clients.models.base import ProviderCallError
 
 
@@ -113,17 +115,32 @@ def test_check_names_the_right_key_for_each_kind_of_model(
 
 
 @pytest.mark.parametrize("model", ["gpt-4.1", "bedrock:zai.glm-5"])
-@pytest.mark.parametrize("flags", [[], ["--dry-run"], ["--max-cost-usd", "5"]])
+@pytest.mark.parametrize(
+    "command",
+    ["check", "score {answers}", "score {answers} --dry-run", "score {answers} --max-cost-usd 5"],
+)
 def test_without_litellm_a_model_that_needs_it_stops_with_the_install_command(
-    model: str, flags: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    model: str, command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setitem(sys.modules, "litellm", None)  # as on an install without the extra
     answers = _answers(tmp_path, json.dumps({"question": "q", "answer": "x"}))
-    for command in (["check"], ["score", str(answers), *flags]):
-        with pytest.raises(SystemExit) as stopped:
-            cli.main([*command, "--model", model])
-        assert stopped.value.code == 2
-        assert "pip install 'web-evals[litellm]'" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as stopped:
+        cli.main([str(answers) if part == "{answers}" else part for part in command.split()] + ["--model", model])
+    assert stopped.value.code == 2
+    assert 'pip install "web-evals[litellm]"' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("installed", "works"), [("1.107.9", False), ("1.108.0", True), ("1.111.0", False)])
+def test_a_litellm_outside_the_extras_range_stops_with_the_install_command(
+    installed: str, works: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = metadata.version
+    monkeypatch.setattr(metadata, "version", lambda name: installed if name == "litellm" else real(name))
+    if works:
+        assert Judge(model="gpt-4.1").models["judge"] == "litellm:gpt-4.1"
+        return
+    with pytest.raises(LiteLLMNotInstalled, match=re.escape(f'not {installed}: pip install "web-evals[litellm]"')):
+        Judge(model="gpt-4.1")
 
 
 def test_a_valar_judge_needs_no_litellm(monkeypatch: pytest.MonkeyPatch) -> None:
