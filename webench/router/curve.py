@@ -65,6 +65,8 @@ class CurvePoint(Record):
     router: RouterName
     train_rows: float
     """Tool table training rows per router trained, on average."""
+    question_rows: float | None = None
+    """Question-run rows that trained the depth model too, on average; none for ``table``."""
     macro_f1: float
     macro_f1_ci95: tuple[float, float]
     """Over redraws of whole families, not of rows."""
