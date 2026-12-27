@@ -2,7 +2,7 @@
 paid call, no candidate: routers are trained by the build's own code on parts of the training rows."""
 
 import random
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from functools import cache, lru_cache
 from importlib.metadata import version
 from pathlib import Path
@@ -28,8 +28,9 @@ from webench.router.curve_folds import (
     random_folds,
     same_rows,
 )
+from webench.router.curve_scores import RouterScores
 from webench.router.eval import DEPTH_TOOLS, RouterName, Routers, held_out_depth, held_out_table
-from webench.router.metrics import Confusion, confusion, grouped_interval, per_tool, pooled, table_macro_f1
+from webench.router.metrics import Confusion, confusion, grouped_interval
 from webench.router.stage2 import fit_library_versions
 from webench.storage import fetch_dataset
 
@@ -90,6 +91,9 @@ class UnavailablePoint(Record):
     reason: str
 
 
+Measured = CurvePoint | CurveGain | UnavailablePoint
+
+
 class RouterCurve(Record):
     schema_version: int = ROUTER_CURVE_SCHEMA
     release_sha256: str
@@ -142,12 +146,13 @@ class _Curve:
         self._size = _Size(features=len(table.features), stage2=stage2)
         self._routers: tuple[RouterName, ...] = ("table",) if stage2 is None else ("table", "two_stage")
         self._labels = tuple(dict.fromkeys([*table.labels, *DEPTH_TOOLS]))
+        self._every_family = range(len(rows.families))
         self._routes = cache(self._fold_routes)
         # Folds that drew the same rows share a depth model, as do tables of every size. Each model holds all its
         # words, so only one test's are kept.
         self._depth = lru_cache(maxsize=len(rows.families) * settings.draws)(held_out_depth)
 
-    def measure(self) -> Iterator[CurvePoint | UnavailablePoint]:
+    def measure(self) -> Iterator[Measured]:
         rows, settings = self._rows, self._settings
         everything = Training(table=rows.table, depth=rows.depth or (), questions=rows.questions)
         yield from self._points("own_rows", ((Fold(scored=rows.benchmark, training=everything),),))
@@ -168,7 +173,7 @@ class _Curve:
         for count in settings.family_counts:
             yield from self._family_count_points(benchmark_only, count)
 
-    def _family_count_points(self, folds: Sequence[Fold], count: int) -> Iterator[CurvePoint | UnavailablePoint]:
+    def _family_count_points(self, folds: Sequence[Fold], count: int) -> Iterator[Measured]:
         if count >= len(folds):
             reason = f"{count} families can't train beside the one scored: there are {len(folds)} in all"
             tests: tuple[CurveTest, ...] = ("fewer_families", "same_rows")
@@ -189,7 +194,7 @@ class _Curve:
         setting: float | None = None,
         size: _Size | None = None,
         routers: tuple[RouterName, ...] | None = None,
-    ) -> Iterator[CurvePoint | UnavailablePoint]:
+    ) -> Iterator[Measured]:
         routes = [[self._routes(fold, size or self._size) for fold in folds] for folds in draws]
         train_rows = fmean(len(fold.training.table) for folds in draws for fold in folds)
         for router in routers or self._routers:
@@ -197,23 +202,35 @@ class _Curve:
             if untrained:
                 yield UnavailablePoint(test=test, setting=setting, router=router, reason=untrained[0])
                 continue
-            tables = [self._family_tables(folds, routed, router) for folds, routed in zip(draws, routes, strict=True)]
-            whole = [pooled(by_family) for by_family in tables]
-            scores = [per_tool(table) for table in whole]
+            scores = self._scores(draws, routes, router)
             yield CurvePoint(
                 test=test,
                 setting=setting,
                 router=router,
                 train_rows=train_rows,
-                macro_f1=fmean(map(table_macro_f1, whole)),
-                macro_f1_ci95=grouped_interval(tables, seed=self._settings.seed, resamples=self._settings.resamples),
-                recall={
-                    tool: fmean(score[tool].recall for score in scores)
-                    for tool in self._labels
-                    if scores[0][tool].support
-                },
-                by_family={},
+                macro_f1=scores.macro_f1(self._every_family),
+                macro_f1_ci95=self._interval(scores.macro_f1),
+                recall=scores.recall,
+                by_family=scores.by_family,
             )
+            if router == "two_stage":
+                # A fold without a table has no depth model either, so the table has picks in every fold here.
+                yield self._gain(test, setting, two_stage=scores, table=self._scores(draws, routes, "table"))
+
+    def _gain(
+        self, test: CurveTest, setting: float | None, *, two_stage: RouterScores, table: RouterScores
+    ) -> CurveGain:
+        def added(families: Sequence[int]) -> float:
+            return two_stage.macro_f1(families) - table.macro_f1(families)
+
+        return CurveGain(
+            test=test, setting=setting, macro_f1=added(self._every_family), macro_f1_ci95=self._interval(added)
+        )
+
+    def _interval(self, score: Callable[[Sequence[int]], float]) -> tuple[float, float]:
+        """Of ``score``, which takes positions in ``self._rows.families``."""
+        settings = self._settings
+        return grouped_interval(score, groups=len(self._every_family), seed=settings.seed, resamples=settings.resamples)
 
     def _fold_routes(self, fold: Fold, size: _Size) -> _FoldRoutes:
         training = fold.training
@@ -232,18 +249,26 @@ class _Curve:
         routers = Routers(table=held_out_table(training.table, config, config.version), depth=depth)
         return _FoldRoutes(picks=tuple(routers.route(row.query) for row in fold.scored), untrained=untrained)
 
+    def _scores(self, draws: Draws, routes: Sequence[Sequence[_FoldRoutes]], router: RouterName) -> RouterScores:
+        return RouterScores(
+            families=tuple(self._rows.families),
+            draws=tuple(
+                self._family_tables(folds, routed, router) for folds, routed in zip(draws, routes, strict=True)
+            ),
+        )
+
     def _family_tables(
         self, folds: Sequence[Fold], routes: Sequence[_FoldRoutes], router: RouterName
-    ) -> list[Confusion]:
+    ) -> tuple[Confusion, ...]:
         """Per family, its rows' right tools against ``router``'s picks, whichever folds they were scored in."""
         picked: dict[str, list[tuple[str, str]]] = {name: [] for name in self._rows.families}
         for fold, fold_routes in zip(folds, routes, strict=True):
             for row, picks in zip(fold.scored, fold_routes.picks, strict=True):
                 picked[self._rows.family(row)].append((row.vertical, picks[router]))
-        return [
+        return tuple(
             confusion([right for right, _ in pairs], [routed for _, routed in pairs], self._labels)
             for pairs in picked.values()
-        ]
+        )
 
 
 def measure_router_curve(request: RouterCurveRequest) -> RouterCurveOutcome:
@@ -273,6 +298,7 @@ def measure_router_curve(request: RouterCurveRequest) -> RouterCurveOutcome:
         },
         scored_rows=len(rows.benchmark),
         points=tuple(point for point in measured if isinstance(point, CurvePoint)),
+        gains=tuple(gain for gain in measured if isinstance(gain, CurveGain)),
         unavailable=tuple(point for point in measured if isinstance(point, UnavailablePoint)),
     )
     data = (curve.model_dump_json(indent=2) + "\n").encode()

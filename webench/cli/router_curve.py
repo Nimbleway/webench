@@ -1,11 +1,11 @@
-"""What ``router curve`` prints: a line per point measured, then one per point that couldn't be."""
+"""What ``router curve`` prints: a line per point measured, one per gain, then one per point that couldn't be."""
 
-from webench.router.curve import CurvePoint, RouterCurve, UnavailablePoint
+from webench.router.curve import Measured, RouterCurve
 
 
-def _name(point: CurvePoint | UnavailablePoint) -> str:
-    setting = "" if point.setting is None else f"{point.setting:g}"
-    return f"{point.test:<17} {setting:>5} {point.router:<9}"
+def _name(measured: Measured, kind: str) -> str:
+    setting = "" if measured.setting is None else f"{measured.setting:g}"
+    return f"{measured.test:<17} {setting:>5} {kind:<9}"
 
 
 def router_curve_lines(curve: RouterCurve) -> list[str]:
@@ -14,7 +14,10 @@ def router_curve_lines(curve: RouterCurve) -> list[str]:
         low, high = point.macro_f1_ci95
         recall = "  ".join(f"{tool} {share:.2f}" for tool, share in point.recall.items())
         lines.append(
-            f"{_name(point)} {point.train_rows:>7.1f} training rows  macro F1 {point.macro_f1:.3f} "
+            f"{_name(point, point.router)} {point.train_rows:>7.1f} training rows  macro F1 {point.macro_f1:.3f} "
             f"[{low:.3f}, {high:.3f}]  recall {recall}"
         )
-    return lines + [f"{_name(point)} unavailable: {point.reason}" for point in curve.unavailable]
+    for gain in curve.gains:
+        low, high = gain.macro_f1_ci95
+        lines.append(f"{_name(gain, 'gain')} macro F1 {gain.macro_f1:+.3f} [{low:+.3f}, {high:+.3f}]")
+    return lines + [f"{_name(point, point.router)} unavailable: {point.reason}" for point in curve.unavailable]

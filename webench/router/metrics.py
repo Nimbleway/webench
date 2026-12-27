@@ -11,7 +11,6 @@ Standard library only: the numbers are the same with or without the train extra.
 """
 
 import random
-import statistics
 from collections.abc import Callable, Sequence
 
 from webench.models import Record
@@ -102,6 +101,12 @@ def table_macro_f1(table: Confusion) -> float:
     return _mean_f1(scores, [label for label in table.labels if scores[label].support])
 
 
+def table_accuracy(table: Confusion) -> float:
+    """The share of ``table``'s rows routed to their right tool."""
+    rows = table.rows_true_cols_pred
+    return _ratio(sum(row[i] for i, row in enumerate(rows)), sum(map(sum, rows)))
+
+
 def pooled(tables: Sequence[Confusion]) -> Confusion:
     """The counts of ``tables``, all over the same labels, added up."""
     rows = zip(*(table.rows_true_cols_pred for table in tables), strict=True)
@@ -172,16 +177,13 @@ def bootstrap_interval(
     return _percentile(values, 0.025), _percentile(values, 0.975)
 
 
-def grouped_interval(draws: Sequence[Sequence[Confusion]], *, seed: int, resamples: int) -> tuple[float, float]:
-    """The 95% percentile interval of macro F1, averaged over ``draws``, over ``resamples`` redraws of whole groups with
-    replacement. Each draw holds one table per group, in one order: a redraw takes the same groups from every draw."""
+def grouped_interval(
+    score: Callable[[Sequence[int]], float], *, groups: int, seed: int, resamples: int
+) -> tuple[float, float]:
+    """The 95% percentile interval of ``score`` over ``resamples`` redraws of whole groups with replacement. ``score``
+    takes the positions of the groups redrawn, out of ``groups``: one redrawn twice is there twice."""
     rng = random.Random(seed)
-    groups = range(len(draws[0]))
-    values = []
-    for _ in range(resamples):
-        picks = rng.choices(groups, k=len(groups))
-        values.append(statistics.fmean(table_macro_f1(pooled([tables[i] for i in picks])) for tables in draws))
-    values.sort()
+    values = sorted(score(rng.choices(range(groups), k=groups)) for _ in range(resamples))
     return _percentile(values, 0.025), _percentile(values, 0.975)
 
 

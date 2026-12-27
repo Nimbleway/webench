@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from functools import cached_property
 from itertools import product
 
-from webench.errors import NoRowsToScore
+from webench.errors import CurveFamilyIsASource, NoRowsToScore
 from webench.models import Record
 from webench.release import Stage2Release, ToolTableRelease
 from webench.router.eval import DEPTH_TOOLS
@@ -71,11 +71,16 @@ class CurveRows(Record):
     def depth_rows(self) -> frozenset[TrainingRow]:
         return frozenset(self.depth or ())
 
+    def training(self, table: tuple[TrainingRow, ...]) -> Training:
+        """``table``'s rows, and those of them the depth model trains on too."""
+        return Training(table=table, depth=tuple(row for row in table if row in self.depth_rows))
+
 
 def curve_rows(
     dataset: Dataset, table: ToolTableRelease, stage2: Stage2Release | None, families: Mapping[str, tuple[str, ...]]
 ) -> CurveRows:
-    """The rows the build trains each router on. NoRowsToScore when none is a benchmark row."""
+    """The rows the build trains each router on. NoRowsToScore when none is a benchmark row; CurveFamilyIsASource when
+    one's source has the name of a family that doesn't list it."""
     depth: tuple[TrainingRow, ...] | None = None
     questions: tuple[Stage2Row, ...] = ()
     extra_sources = frozenset(table.extra_sources)
@@ -92,6 +97,10 @@ def curve_rows(
     )
     if not rows.benchmark:
         raise NoRowsToScore("benchmark")
+    sources = {row.source for row in (*rows.table, *rows.depth_rows)}
+    for name, members in families.items():
+        if name in sources and name not in members:
+            raise CurveFamilyIsASource(name)
     return rows
 
 
@@ -130,40 +139,42 @@ def family_folds(rows: CurveRows, *, benchmark_only: bool = False) -> tuple[Fold
     )
 
 
+def _hold_both(rows: Sequence[TrainingRow]) -> bool:
+    return {row.vertical for row in rows}.issuperset(DEPTH_TOOLS)
+
+
 def _drawn(rows: CurveRows, fold: Fold, draw: Callable[[], tuple[TrainingRow, ...]], *, can_hold_both: bool) -> Fold:
-    """``fold`` trained on a draw of its rows. With a depth model the draw is repeated until it holds both tools the
-    model decides between, unless no draw can."""
-    redraws = rows.depth is not None and can_hold_both
-    table = draw()
-    while redraws and not {row.vertical for row in table}.issuperset(DEPTH_TOOLS):
-        table = draw()
+    """``fold`` trained on a draw of its rows. The draw is repeated until the depth model's rows in it hold both tools
+    the model decides between, unless no draw can (``can_hold_both``, judged on those same rows)."""
+    training = rows.training(draw())
+    while can_hold_both and not _hold_both(training.depth):
+        training = rows.training(draw())
     return Fold(
         scored=fold.scored,
-        training=Training(table=table, depth=tuple(row for row in table if row in rows.depth_rows)),
+        training=training,
         no_depth=None if can_hold_both else f"in some fold no draw can hold both {' and '.join(DEPTH_TOOLS)} rows",
     )
 
 
 def _fewer_families(rows: CurveRows, fold: Fold, count: int, rng: random.Random) -> Fold:
-    pool = fold.training.table
+    pool = rows.training(fold.training.table)
     others = [name for name in rows.families if name != rows.family(fold.scored[0])]
 
     def draw() -> tuple[TrainingRow, ...]:
         names = set(rng.sample(others, count))
-        return tuple(row for row in pool if rows.family(row) in names)
+        return tuple(row for row in pool.table if rows.family(row) in names)
 
-    holders = [{rows.family(row) for row in pool if row.vertical == tool} for tool in DEPTH_TOOLS]
+    holders = [{rows.family(row) for row in pool.depth if row.vertical == tool} for tool in DEPTH_TOOLS]
     return _drawn(rows, fold, draw, can_hold_both=any(len(set(names)) <= count for names in product(*holders)))
 
 
 def _same_rows(rows: CurveRows, fold: Fold, size: int, rng: random.Random) -> Fold:
-    pool = fold.training.table
+    pool = rows.training(fold.training.table)
 
     def draw() -> tuple[TrainingRow, ...]:
-        return tuple(pool[i] for i in sorted(rng.sample(range(len(pool)), size)))
+        return tuple(pool.table[i] for i in sorted(rng.sample(range(len(pool.table)), size)))
 
-    held = {row.vertical for row in pool}
-    return _drawn(rows, fold, draw, can_hold_both=size >= len(DEPTH_TOOLS) and held.issuperset(DEPTH_TOOLS))
+    return _drawn(rows, fold, draw, can_hold_both=size >= len(DEPTH_TOOLS) and _hold_both(pool.depth))
 
 
 def fewer_families(rows: CurveRows, folds: Sequence[Fold], count: int, draws: int, rng: random.Random) -> Draws:
