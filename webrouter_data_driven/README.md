@@ -9,7 +9,7 @@ and it never imports webrouter.
 pip install webrouter webrouter-data-driven
 ```
 
-`optimize_for` needs a release after 0.2.0. On 0.2.0, use `prefer` (`{"prefer": "cheap"}`).
+`optimize_for` needs 0.2.1 or later. On 0.2.0, use `prefer` (`{"prefer": "cheap"}`).
 
 ```python
 from web_router import WebRouter
