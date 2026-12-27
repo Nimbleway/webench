@@ -11,6 +11,7 @@ Standard library only: the numbers are the same with or without the train extra.
 """
 
 import random
+import statistics
 from collections.abc import Callable, Sequence
 
 from webench.models import Record
@@ -92,9 +93,20 @@ def _mean_f1(scores: dict[str, ToolScore], tools: Sequence[str]) -> float:
 
 def macro_f1(truth: Sequence[str], predicted: Sequence[str], labels: Sequence[str]) -> float:
     """The mean F1 of the tools ``truth`` holds."""
-    scores = per_tool(confusion(truth, predicted, labels))
-    present = [label for label in labels if scores[label].support]
-    return _mean_f1(scores, present)
+    return table_macro_f1(confusion(truth, predicted, labels))
+
+
+def table_macro_f1(table: Confusion) -> float:
+    """The mean F1 of the tools ``table`` holds rows of."""
+    scores = per_tool(table)
+    return _mean_f1(scores, [label for label in table.labels if scores[label].support])
+
+
+def pooled(tables: Sequence[Confusion]) -> Confusion:
+    """The counts of ``tables``, all over the same labels, added up."""
+    rows = zip(*(table.rows_true_cols_pred for table in tables), strict=True)
+    counts = tuple(tuple(map(sum, zip(*row, strict=True))) for row in rows)
+    return Confusion(labels=tables[0].labels, rows_true_cols_pred=counts)
 
 
 def ordinal_cost(right: str, routed: str, *, soft: bool) -> float:
@@ -156,6 +168,19 @@ def bootstrap_interval(
     for _ in range(resamples):
         picks = [rng.randrange(n) for _ in range(n)]
         values.append(metric([truth[i] for i in picks], [predicted[i] for i in picks]))
+    values.sort()
+    return _percentile(values, 0.025), _percentile(values, 0.975)
+
+
+def grouped_interval(draws: Sequence[Sequence[Confusion]], *, seed: int, resamples: int) -> tuple[float, float]:
+    """The 95% percentile interval of macro F1, averaged over ``draws``, over ``resamples`` redraws of whole groups with
+    replacement. Each draw holds one table per group, in one order: a redraw takes the same groups from every draw."""
+    rng = random.Random(seed)
+    groups = range(len(draws[0]))
+    values = []
+    for _ in range(resamples):
+        picks = rng.choices(groups, k=len(groups))
+        values.append(statistics.fmean(table_macro_f1(pooled([tables[i] for i in picks])) for tables in draws))
     values.sort()
     return _percentile(values, 0.025), _percentile(values, 0.975)
 

@@ -14,6 +14,7 @@ from webench import api as real_api
 from webench.api.harness_run import HarnessRunPlan
 from webench.api.one_arm import AnsweredPlan
 from webench.cli.harness_report import print_harness_check
+from webench.cli.router_curve import router_curve_lines
 from webench.cli.settings import (
     AgentRun,
     Board,
@@ -480,7 +481,18 @@ class Commands:
         return 0
 
     def router_curve(self, cmd: RouterCurve) -> int:
-        raise NotImplementedError
+        request = self.api.RouterCurveRequest(
+            datasets=resolve_location(self.root, cmd.datasets),
+            datasets_manifest_sha256=cmd.datasets_manifest_sha256,
+            cache=resolve(self.root, cmd.cache),
+            release=resolve(self.root, cmd.release),
+            out=resolve(self.root, cmd.out),
+        )
+        out = self.api.measure_router_curve(request)
+        for line in router_curve_lines(out.curve):
+            print(line)
+        print(f"wrote {out.file} (sha256 {out.sha256})")
+        return 0
 
     def router_e2e(self, cmd: RouterE2E) -> int:
         request = self.api.RouterE2ERequest(

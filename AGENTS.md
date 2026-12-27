@@ -311,6 +311,36 @@ uv run --extra train webench router eval --candidate <folder> --datasets <folder
   shipped depth models. JUnit properties report their numerical deltas from the published research scores.
   Holding out a source requires a new fit for that fold.
 
+### The learning curve
+
+`webench router curve` answers, from the training rows alone (no candidate, no key, no paid call): does the router learn
+what a request needs, or which source it came from? Would more sources, more rows or another model size help?
+
+```sh
+uv run --extra train webench router curve --datasets <folder or s3://bucket/prefix> --out <file.json> [--release <file>]
+```
+
+Its settings are `[router_curve]` in `release.toml`. A family is the sources that count as one (one maker, one page
+set). Only benchmark rows are scored: extra sources and question runs only train. A row that repeats a scored question
+never trains for it. Each interval redraws whole families.
+
+| Test | Trained on |
+|---|---|
+| `own_rows` | every row, the scored ones included |
+| `random_folds` | all but the scored random fold |
+| `held_out_families` | all but the scored family |
+| `benchmark_only` | the same, less extra sources and question runs |
+| `fewer_families` | only k whole other families |
+| `same_rows` | as many rows as `fewer_families` had, drawn from all the other families |
+| `regularization_c` | as `held_out_families`, the depth model fitted at each value |
+| `features` | as `held_out_families`, the tool table keyed by its first N features |
+
+- `own_rows` far above `held_out_families`: the router learned the source.
+- `same_rows` above `fewer_families` at the same k: more sources help, not just more rows.
+- Flat over `regularization_c` and `features`: model size doesn't matter.
+- Only the `held_out_families` score may stand for sources the router hasn't seen.
+- A point that can't be made is listed as unavailable with its reason. The other points stand.
+
 ### Scoring a router end to end
 
 Label accuracy is not the router's goal: the answer is. `webench router e2e` scores routing policies on one run's

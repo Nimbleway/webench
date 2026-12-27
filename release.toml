@@ -140,6 +140,30 @@ v2_test = ["v2/scale_r21/kept.jsonl", "v2/scale_r22/kept.jsonl", "v2/scale_s21/k
 seed = 0
 resamples = 2000
 
+# How `webench router curve` measures whether the router learns what a request needs or which source it came from. It
+# trains routers on parts of the training rows above and scores them on benchmark rows only.
+[router_curve]
+# Random folds of the benchmark rows.
+folds = 10
+# How many families train in the test of more sources against more rows.
+family_counts = [4, 6, 8, 10]
+# Seeded draws per number of families.
+draws = 10
+# The depth model's sizes to try, as the inverse of the L2 penalty's strength.
+regularization_c = [0.03, 0.25, 4.0, 64.0]
+# The tool table's sizes to try: the first N of tool_table.features.
+feature_counts = [1, 2, 3, 5]
+# Folds, draws and intervals are all drawn from this seed: the same one gives the same report.
+seed = 0
+# Redraws of whole families behind each interval.
+resamples = 1000
+
+[router_curve.families]
+# Sources held out together: one maker's page sets, and one site-walking set with its silver-labelled half. A source
+# listed in none is a family of its own.
+webcode = ["webcode_contents", "webcode_highlights", "webcode_rag"]
+webwalker = ["webwalkerqa", "webwalkerqa_silver"]
+
 [method_table]
 version = "0.2.0"
 # Which benchmarked vendor configs become rows of WebRouter's method_table.json (`webench router build plan-providers`),

@@ -6,6 +6,7 @@ and validation spending caps and gate thresholds. Unknown keys are refused.
 
 from collections import Counter
 from functools import partial
+from itertools import chain
 from pathlib import Path
 from typing import Annotated, Literal, get_args
 
@@ -36,7 +37,7 @@ BENCHMARK_SETS = ("benchmark_test", "benchmark_held_out_sources")
 """The names ``webench router eval`` gives the benchmark's own sets."""
 
 
-def _each_once(names: tuple[str, ...]) -> tuple[str, ...]:
+def _each_once[T: (str, int, float)](names: tuple[T, ...]) -> tuple[T, ...]:
     if twice := sorted(name for name, count in Counter(names).items() if count > 1):
         raise ValueError(f"{twice} listed twice; list each once")
     return names
@@ -184,16 +185,27 @@ class RouterCurveRelease(Record):
     a family of its own."""
     folds: int = Field(default=10, ge=2)
     """Random folds of the benchmark rows."""
-    family_counts: tuple[int, ...] = ()
+    family_counts: tuple[Annotated[int, Field(ge=1)], ...] = ()
     """How many families train in the test of more sources against more rows."""
     draws: int = Field(default=5, ge=1)
     """Seeded draws per number of families."""
-    regularization_c: tuple[float, ...] = ()
+    regularization_c: tuple[Annotated[float, Field(gt=0, allow_inf_nan=False)], ...] = ()
     """The depth model's sizes to try, as the inverse of the L2 penalty's strength."""
-    feature_counts: tuple[int, ...] = ()
+    feature_counts: tuple[Annotated[int, Field(ge=1)], ...] = ()
     """The tool table's sizes to try: its first N features."""
     seed: int = 0
     resamples: int = Field(default=1000, ge=1)
+
+    @field_validator("families")
+    @classmethod
+    def _source_in_one_family(cls, families: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
+        _each_once(tuple(chain.from_iterable(families.values())))
+        return families
+
+    @field_validator("family_counts", "regularization_c", "feature_counts")
+    @classmethod
+    def _tried_once(cls, numbers: tuple[float, ...]) -> tuple[float, ...]:
+        return _each_once(numbers)
 
 
 class RouterE2ERelease(Record):
@@ -281,6 +293,15 @@ class Release(Record):
     method_table: MethodTableRelease | None = None
     check: CheckRelease | None = None
     benchmark: BenchmarkRelease | None = None
+
+    @model_validator(mode="after")
+    def _curve_tries_no_more_features_than_the_table_has(self) -> "Release":
+        if self.router_curve is None or self.tool_table is None:
+            return self
+        features = len(self.tool_table.features)
+        if over := [count for count in self.router_curve.feature_counts if count > features]:
+            raise ValueError(f"router_curve.feature_counts {over} are more than tool_table's {features} features")
+        return self
 
 
 CHECK_RELEASE_PATH = f"check the path given as --release ({RELEASE_FILE} when none is)"

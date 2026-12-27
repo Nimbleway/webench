@@ -97,6 +97,8 @@ __all__ = [
     "Routers",
     "evaluate_router",
     "fit_depth",
+    "held_out_depth",
+    "held_out_table",
     "load_routers",
     "pick_tool",
     "tool_table_from_rows",
@@ -494,12 +496,12 @@ def _named_sets(request: RouterEvalRequest, settings: _Settings) -> dict[str, tu
 # --- held-out sources -------------------------------------------------------------------------------------------------
 
 
-def _held_out_table(rows: tuple[TrainingRow, ...], config: ToolTableRelease, version: str) -> ToolTable:
+def held_out_table(rows: tuple[TrainingRow, ...], config: ToolTableRelease, version: str) -> ToolTable:
     built = tool_table_from_rows(rows, config, date.today())
     return checked_table(version, built.model_dump(mode="json"))
 
 
-def _held_out_depth(v1: tuple[TrainingRow, ...], questions: list[Stage2Row], config: Stage2Release) -> Stage2:
+def held_out_depth(v1: Sequence[TrainingRow], questions: Sequence[Stage2Row], config: Stage2Release) -> Stage2:
     rows = (*(Stage2Row(query=row.query, label=row.vertical, question=False) for row in v1), *questions)
     if not rows:
         raise Stage2FitFailed("no depth training rows remain")
@@ -532,12 +534,12 @@ def _held_out_routes(
                 for name in router_names
             )
             continue
-        table = _held_out_table(remaining, config, version)
+        table = held_out_table(remaining, config, version)
         depth = None
         if depth_config is not None:
             kept = tuple(row for row in depth_v1 if row.source != source)
             try:
-                depth = _held_out_depth(kept, questions, depth_config)
+                depth = held_out_depth(kept, questions, depth_config)
             except Stage2FitFailed as error:
                 unavailable.append(UnavailableFold(source=source, router="two_stage", reason=str(error)))
         for name, tools in _routed(Routers(table=table, depth=depth), tuple(rows)).items():
