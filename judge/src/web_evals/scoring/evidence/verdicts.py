@@ -13,6 +13,8 @@ from web_evals.scoring.evidence.evidence_report import ReportCitation, ReportHal
 # (``/wiki/Python_(programming_language)``); ``_trimmed`` drops what follows it in prose.
 _URL = re.compile(r"(?:https?://|www\.)[^\s<>\"'`\]}]+")
 _TRAILING = ".,;:!?"
+# What ends a URL that may have no scheme, in prose, a Markdown link or a printed object.
+_WORD_BREAK = re.compile(r"[\s<>\"'`\[\](){}|,;]+")
 
 
 def _trimmed(url: str) -> str:
@@ -79,28 +81,38 @@ def split_citation_checks(verification: ReportVerification, answer: str) -> Repo
     return verification.model_copy(update=update)
 
 
+def _names_blocked(value: Any) -> bool:
+    """Whether a URL anywhere in ``value``'s text is blocked, one with no scheme included."""
+    return any(is_blocked(_trimmed(word)) for word in _WORD_BREAK.split(str(value or "")))
+
+
+def _rests_on_blocked(item: Any) -> bool:
+    """Whether a finding's evidence is a blocked page: its ``evidence_url`` when it gives one, else any URL it names."""
+    found = item.model_dump() if isinstance(item, ReportHallucination) else item
+    return _names_blocked((isinstance(found, dict) and found.get("evidence_url")) or found)
+
+
 def withhold_blocked(verification: ReportVerification) -> ReportVerification:
     """Take out of the verdicts what rests on a page the blocklist keeps the verifier from reading.
 
     A citation check of a blocked URL moves to ``blocked_citations``: it is neither support nor a failure, so the
-    citation counts as one the verifier did not check, as if past its budget of cited URLs. A hallucination whose
-    evidence URL, or a URL in its text, is blocked moves to ``blocked_hallucinations``: a page the verifier could not
-    read can't show the answer made something up. (Claims judged on a blocked URL turn unverifiable in
-    ``flag_unseen_evidence``: the verifier never saw it.)"""
-
-    def rests_on_blocked(item: ReportHallucination) -> bool:
-        urls = {item.evidence_url or "", *urls_in(item.what)}
-        return any(is_blocked(u) for u in urls if u)
-
+    citation counts as one the verifier did not check, as if past its budget of cited URLs. A hallucination, a missed
+    item or a wrongly included one that rests on a blocked page moves to its own ``blocked_`` list: a page the verifier
+    could not read can't show what the answer made up or left out. One that names a blocked page but gives another as
+    its evidence stays. A summary naming a blocked page moves to ``blocked_summary``. (Claims judged on a blocked URL
+    turn unverifiable in ``flag_unseen_evidence``: the verifier never saw it.)"""
     checks = verification.citation_checks
-    hallucinations = verification.hallucinations
     update: dict[str, Any] = {}
     if blocked_citations := [c for c in checks if is_blocked(c.url)]:
         update["citation_checks"] = [c for c in checks if not is_blocked(c.url)]
         update["blocked_citations"] = blocked_citations
-    if blocked_hallucinations := [h for h in hallucinations if rests_on_blocked(h)]:
-        update["hallucinations"] = [h for h in hallucinations if not rests_on_blocked(h)]
-        update["blocked_hallucinations"] = blocked_hallucinations
+    for key in ("hallucinations", "missed_items", "wrongly_included_items"):
+        items = getattr(verification, key)
+        if blocked := [item for item in items if _rests_on_blocked(item)]:
+            update[key] = [item for item in items if not _rests_on_blocked(item)]
+            update[f"blocked_{key}"] = blocked
+    if _names_blocked(verification.summary):
+        update["summary"], update["blocked_summary"] = None, verification.summary
     return verification.model_copy(update=update)
 
 
