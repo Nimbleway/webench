@@ -512,9 +512,6 @@ class SiteExport(BaseModel):
     )
     base: Path = Field(description="The site's current webbench.json.")
     out: Path = Field(description="Where to write the new webbench.json; may be --base itself.")
-    webrouter_version: str = Field(min_length=1, description="The WebRouter version released with these numbers.")
-    tool_router_version: str = Field(min_length=1, description="The tool router (tool table) version.")
-    data_driven_router_version: str = Field(min_length=1, description="The Data Driven Router version.")
     run_date: date = Field(description="The day the run ran, YYYY-MM-DD: the site's frozen_at.")
 
 

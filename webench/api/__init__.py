@@ -66,7 +66,6 @@ from webench.errors import WebenchError
 from webench.harness.arms import HarnessArm
 from webench.harness.build_check import CHECKED_SERVERS
 from webench.harness.environment import UvEnvironment
-from webench.report.site import ReleaseStamp
 from webench.router.e2e import RouterE2EOutcome, RouterE2ERequest, router_e2e
 from webench.router.eval import RouterEvalOutcome, RouterEvalRequest, evaluate_router
 from webench.scoring.repeat import Repeat
@@ -103,7 +102,6 @@ __all__ = [
     "ReleaseRunOutcome",
     "ReleaseRunPlan",
     "ReleaseRunRequest",
-    "ReleaseStamp",
     "ReplayOutcome",
     "ReplayRequest",
     "RunHealthOutcome",
