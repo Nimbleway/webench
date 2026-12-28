@@ -262,6 +262,16 @@ def responses_to_score(
     ]
 
 
+def failed_before(judge_pass: JudgePass) -> frozenset[str]:
+    """The response ids with a failure of their own on record in ``judge_pass``'s verdict file. Out of credit is none:
+    it is the account's, and says nothing of the answer."""
+    return frozenset(
+        verdict.response_id
+        for verdict in read_jsonl(judge_pass.verdict_file, Verdict)
+        if verdict.status != "ok" and not is_out_of_credit(verdict.error or "")
+    )
+
+
 def _plan(
     folder: RunFolder,
     scorer: Scorer,
@@ -271,7 +281,7 @@ def _plan(
     only: Collection[rules.Key] | None = None,
     response_ids: Collection[str] | None = None,
 ) -> tuple[list[ScoreItem], int]:
-    """``responses_to_score`` as items to score, and how many lack a prompt."""
+    """``responses_to_score`` as items to score, those that ``failed_before`` last, and how many lack a prompt."""
     prompts = {prompt.id: prompt for prompt in read_jsonl(folder.prompts, Prompt)}
     to_score = responses_to_score(folder, scorer.scorer_version, judge_pass, only, response_ids)
     items = [
@@ -284,7 +294,8 @@ def _plan(
         for response in to_score
         if response.prompt_id in prompts
     ]
-    return items, len(to_score) - len(items)
+    failed = failed_before(judge_pass)
+    return sorted(items, key=lambda item: item.response.response_id in failed), len(to_score) - len(items)
 
 
 class _Workers:
@@ -343,6 +354,9 @@ def score_run(
     ``judge_pass`` is where verdicts and evidence go (the run's first pass if unset); ``response_ids`` limits scoring
     to those responses (a repeat pass's sample). ``max_usd`` stops starting items once that much known judge spend
     is reached, as ``ScoringStopped``.
+
+    The answers no attempt has tried come first and then those with a failure on record, each in the run's order: three
+    old refusals in a row would otherwise stop every attempt before the new answers.
 
     A failed ``check()`` returns ``stopped=<reason>`` with nothing scored. A billing or auth failure mid-run raises
     ScoringStopped, whose ``summary.stopped`` names the reason; finished verdicts are kept. So does the same
