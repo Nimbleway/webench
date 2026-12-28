@@ -2,9 +2,10 @@
 doesn't fit is asked again once (``roles.converse_shaped``); fields beyond these are kept.
 
 Values are checked only where code reads them, so a model may be looser than its reply schema. A requirement's
-``type``, a check's ``answer_value`` and ``derivation`` are passed on as they came: no code reads them, and the later
-prompts that read the first two (completeness, the verifier) cope with a near-miss label. Hosts that take the reply
-schema already hold them to it; failing a whole fact-check over one off label on a host that doesn't would cost more."""
+``type``, a check's ``answer_value``, a listed claim's ``kind`` and ``derivation`` are passed on as they came: no code
+reads them, and the later prompts that read the first three (completeness, the verifier) cope with a near-miss label.
+Hosts that take the reply schema already hold them to it; failing a whole fact-check over one off label on a host that
+doesn't would cost more."""
 
 from __future__ import annotations
 
@@ -48,6 +49,16 @@ class Check(_Reply):
 
 class CompletenessReply(_Reply):
     checks: list[Check]
+
+
+class ClaimToCheck(_Reply):
+    id: Annotated[str | int, _STRING]
+    kind: Annotated[Any, WithJsonSchema({"type": "string", "enum": ["answer", "extra", "value"]})] = None
+    claim: str
+
+
+class ClaimListReply(_Reply):
+    claims: list[ClaimToCheck]
 
 
 def _require_1_to_10(v: float) -> float:
@@ -145,5 +156,6 @@ def reply_schema(shape: type[BaseModel]) -> dict[str, Any]:
 SCHEMAS: dict[type[BaseModel], tuple[str, dict[str, Any]]] = {
     RequirementsReply: ("requirements", reply_schema(RequirementsReply)),
     CompletenessReply: ("completeness", reply_schema(CompletenessReply)),
+    ClaimListReply: ("claim_list", reply_schema(ClaimListReply)),
     DimensionGrade: ("grade", reply_schema(DimensionGrade)),
 }

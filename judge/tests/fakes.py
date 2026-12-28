@@ -59,6 +59,21 @@ FIND_IN_PAGE = ToolSpec(
 )
 # v1.0 with whole pages and the search in them, neither of which it has itself.
 WHOLE_PAGES = with_evidence(V1, budgets={"whole_page_chars": 1_000_000}, tools=[*V1.evidence.tools, FIND_IN_PAGE])
+# v1.0 with a claim list, a stage it doesn't have itself.
+CLAIM_LIST = with_evidence(
+    V1,
+    budgets={"max_claims": 12},
+    claim_list_prompt="""List up to {max_claims} claims of the answer to check.
+<question>
+{question}
+</question>
+<requirements>
+{requirements}
+</requirements>
+<answer>
+{answer}
+</answer>""",
+)
 
 # --------------------------------------------------------------------------- Converse replies
 
