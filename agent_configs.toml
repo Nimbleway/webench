@@ -38,8 +38,8 @@ price_out_per_m = 10.0
 [[model]]
 name = "gpt-6.2-astra"
 budget_usd = 0.188
-price_in_per_m = 10.0
-price_out_per_m = 50.0
+price_in_per_m = 8.0    # OpenAI's list price: https://developers.openai.com/api/docs/pricing, read 2026-12-28
+price_out_per_m = 40.0
 
 [[model]]
 name = "gpt-6.1-sol"

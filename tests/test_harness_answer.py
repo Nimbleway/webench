@@ -549,8 +549,10 @@ def test_cached_input_tokens_are_priced_at_the_models_cached_input_share() -> No
     assert line.turns[0].cost_usd == pytest.approx((500 * 2.0 + 1500 * 2.0 * 0.5 + 300 * 10.0) / 1e6)
 
 
-def test_every_priced_model_bills_cached_input_at_a_tenth_of_its_input_price() -> None:
+def test_every_priced_model_bills_cached_input_at_its_list_share_of_the_input_price() -> None:
     models = load_harness_settings(ROOT / "harness_configs.toml").models
 
     assert models
-    assert {name: prices.cached_input_share for name, prices in models.items()} == dict.fromkeys(models, 0.1)
+    assert {name: prices.cached_input_share for name, prices in models.items()} == {
+        name: 0.05 if name.startswith("gpt-6.2-") else 0.1 for name in models
+    }

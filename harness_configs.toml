@@ -140,16 +140,19 @@ price_out_per_m = 20.0
 cached_input_share = 0.1
 budget_usd = 1.0
 
+# GPT-6.2 at OpenAI's list prices (https://developers.openai.com/api/docs/pricing, read 2026-12-28). Writing to the
+# cache costs a quarter more than fresh input, but Codex doesn't say how many tokens it wrote, so its model cost can
+# read a little low, the same on every arm.
 [models."gpt-6.2-sol"]
-price_in_per_m = 2.0   # provisional in the earlier research runs: GPT-6.1's rates until confirmed
+price_in_per_m = 2.0
 price_out_per_m = 10.0
-cached_input_share = 0.1
+cached_input_share = 0.05
 budget_usd = 1.0
 
 [models."gpt-6.2-astra"]
-price_in_per_m = 10.0  # provisional, as above
-price_out_per_m = 50.0
-cached_input_share = 0.1
+price_in_per_m = 8.0
+price_out_per_m = 40.0
+cached_input_share = 0.05
 budget_usd = 1.0
 
 # Before a WebRouter arm asks anything, one small call to every backend its build's router can pick. A failure not
