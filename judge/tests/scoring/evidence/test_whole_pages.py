@@ -390,6 +390,71 @@ def test_a_number_cut_by_a_passages_border_is_not_a_match_for_its_part(at: int, 
     assert found == "Not found word for word in 3,000 characters."
 
 
+@pytest.mark.parametrize(
+    ("text", "on_page"),
+    [
+        ("Rotterdam harbour crane tonnage", "the harbour of Rotterdam"),
+        ("Rotterdam harbour crane", "the harbour of Rotterdam"),
+        ("Rotterdam tonnage", "the harbour of ROTTERDAM"),
+        ("harbour harbour harbour Rotterdam crane tonnage", "the harbour of Rotterdam"),
+    ],
+    ids=["two-of-four", "two-of-three", "one-of-two", "two-of-four-different-words"],
+)
+def test_the_closest_passage_is_shown_when_it_holds_half_of_the_words(text: str, on_page: str) -> None:
+    says = {317: on_page}
+    page = _lines(0, 840, says)
+    assert len(page) == 84_000
+    _, [found] = _ask(_find(text), tools=FakeTools(page=page))
+    assert found == (
+        f"Not found word for word in 84,000 characters; the closest passages.\n\n[...] {_lines(312, 327, says)} [...]"
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "says"),
+    [
+        ("Rotterdam harbour crane tonnage", {317: "the port of Rotterdam"}),
+        ("Rotterdam harbour crane", {317: "the port of Rotterdam"}),
+        ("harbour harbour harbour Rotterdam crane tonnage", {317: "the harbour of Antwerp"}),
+        ("Rotterdam harbour crane tonnage", {317: "harbour by harbour, one harbour after another"}),
+        ("Rotterdam harbour crane tonnage", {5: "Rotterdam", 101: "harbour", 317: "crane", 509: "tonnage"}),
+        ("Rotterdam harbour crane tonnage", {}),
+    ],
+    ids=["one-of-four", "one-of-three", "asked-thrice", "there-thrice", "spread-over-the-page", "none"],
+)
+def test_no_passage_is_shown_when_none_holds_half_of_the_words(text: str, says: dict[int, str]) -> None:
+    page = _lines(0, 840, says)
+    assert len(page) == 84_000
+    _, [found] = _ask(_find(text), tools=FakeTools(page=page))
+    assert found == "Not found word for word in 84,000 characters."
+
+
+def test_the_four_passages_with_the_most_of_the_words_are_the_closest() -> None:
+    says = {5: "harbour of Rotterdam", **dict.fromkeys((101, 317, 509, 700), "a crane in the harbour of Rotterdam")}
+    page = _lines(0, 840, says)
+    assert len(page) == 84_000
+    _, [found] = _ask(_find("Rotterdam harbour crane tonnage"), tools=FakeTools(page=page))
+    assert found == (
+        "Not found word for word in 84,000 characters; the closest passages."
+        f"\n\n[...] {_lines(96, 111, says)} [...]"
+        f"\n\n[...] {_lines(312, 327, says)} [...]"
+        f"\n\n[...] {_lines(504, 519, says)} [...]"
+        f"\n\n[...] {_lines(696, 711, says)} [...]"
+    )
+
+
+def test_the_closest_passages_stand_in_the_pages_order() -> None:
+    says = {101: "harbour of Rotterdam", 509: "a crane in the harbour of Rotterdam"}
+    page = _lines(0, 840, says)
+    assert len(page) == 84_000
+    _, [found] = _ask(_find("Rotterdam harbour crane tonnage"), tools=FakeTools(page=page))
+    assert found == (
+        "Not found word for word in 84,000 characters; the closest passages."
+        f"\n\n[...] {_lines(96, 111, says)} [...]"
+        f"\n\n[...] {_lines(504, 519, says)} [...]"
+    )
+
+
 @pytest.mark.parametrize("text", ["", "  ", "?!", '"..."', "—"])
 def test_with_nothing_to_look_for_no_page_is_read(text: str) -> None:
     tools = FakeTools(page=LONG)
@@ -411,8 +476,9 @@ PASSAGE = f"\n\n[...] {_lines(9000, 9015, SAYS)} [...]"
     [
         ("harbour of Rotterdam", "Found in 1 passage(s) of {length}." + PASSAGE),
         ("Rotterdam crane tonnage berth", "Not found word for word in {length}."),
+        ("Rotterdam harbour crane tonnage", "Not found word for word in {length}; the closest passages." + PASSAGE),
     ],
-    ids=["found", "not-found"],
+    ids=["found", "not-found", "closest"],
 )
 @pytest.mark.parametrize(
     ("chars", "length"),
