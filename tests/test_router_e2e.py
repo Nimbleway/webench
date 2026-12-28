@@ -143,6 +143,17 @@ def test_random_split_is_seeded_and_finds_signal_in_good_picks() -> None:
     assert first.vs_random.ci95 != random_split(pairs, good, router="fixed", seed=4, resamples=300).vs_random.ci95
 
 
+def test_random_split_is_the_average_one_so_its_range_holds_no_luck_of_a_single_split() -> None:
+    """A redraw holds one question twice, and the router then equals any split, or each question once: research there
+    adds 0.5 a question to the router's pick and 0.25 to the average split that sends half of them."""
+    pairs = [pair("gains", 0.0, 1.0), pair("same", 0.0, 0.0)]
+    picks: dict[str, Side] = {"gains": "research", "same": "search"}
+    split = random_split(pairs, picks, router="fixed", seed=0, resamples=400)
+    assert split.random_quality == pytest.approx(0.25)
+    assert split.vs_random.mean_diff == pytest.approx(0.25)
+    assert split.vs_random.ci95 == pytest.approx((0.0, 0.25))
+
+
 def test_fully_correct_is_each_of_the_three_dims_at_nine() -> None:
     ok = response("q1", SEARCH)
     assert fully_correct(verdict(ok, factual_accuracy=9.0, coverage=9.0, hallucination=9.0))
