@@ -723,8 +723,9 @@ Without a prices file, a run is priced at published list prices:
   ([`list_prices.json`](src/web_evals/harness/list_prices.json)); `litellm:` and Bedrock models from LiteLLM's
   price list;
 - web calls: WebRouter's list prices (`web_router.prices`), by what each call did: a search at the provider's search
-  price, a page read at its extract price. A provider with no published price for one of them (Parallel's search,
-  today) leaves the web calls' cost unknown.
+  price, a page read at its extract price. Parallel's search, which that list gives no price for, is at Parallel's
+  published price (`list_prices.json` too). A provider with no price in either list for a call it served leaves the
+  web calls' cost unknown.
 
 List prices are pay-as-you-go rates: your plan or negotiated rates differ. A prices file sets your own, and wins
 over any list price:

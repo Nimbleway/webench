@@ -97,7 +97,7 @@ class WebEvalsScorer:
     def gather_evidence(self, item: ScoreItem, evidence_vendor: str) -> EvidenceRecord:
         with self._ours_when_not_configured():
             gathered = self.judge.gather_evidence(to_judge_input(item), tools=self.tools_for(evidence_vendor))
-        costs = usage_costs(gathered.usage, self.price)
+        costs = (*usage_costs(gathered.usage, self.price), self.web_price(gathered.tool_calls, evidence_vendor))
         return EvidenceRecord(
             scorer_version=self.scorer_version,
             evidence_key=gathered.key,
@@ -114,9 +114,16 @@ class WebEvalsScorer:
 
     def score(self, item: ScoreItem, evidence: EvidenceRecord, *, reused: bool = False) -> Verdict:
         with self._ours_when_not_configured():
-            judgement = self.judge.score(to_judge_input(item), self.load_evidence(evidence.web_evals))
+            gathered = self.load_evidence(evidence.web_evals)
+            judgement = self.judge.score(to_judge_input(item), gathered)
         return judgement_to_verdict(
-            item, evidence, judgement=judgement, scorer_version=self.scorer_version, reused=reused, price=self.price
+            item,
+            evidence,
+            judgement=judgement,
+            scorer_version=self.scorer_version,
+            reused=reused,
+            price=self.price,
+            web_calls_usd=0.0 if reused else self.web_price(gathered.tool_calls, evidence.evidence_vendor),
         )
 
     def check(self) -> None:
