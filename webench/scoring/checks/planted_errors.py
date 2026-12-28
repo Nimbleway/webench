@@ -20,7 +20,7 @@ import random
 import re
 import statistics
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 from typing import Literal
 
@@ -28,9 +28,9 @@ from webench import rules
 from webench.hashing import canonical_json, sha256_hex
 from webench.models import Prompt, Record, Response, Verdict, Vertical
 from webench.scoring.checks.common import NOISE_METRIC_NOTE, check_dir, noise_gap
-from webench.scoring.repeat import noise_difference
+from webench.scoring.repeat import Keep, noise_difference
 from webench.stats import JudgeNoise
-from webench.store import RunFolder
+from webench.store import RunFolder, read_jsonl
 
 CHECK = "planted-errors"
 Kind = Literal["number", "date", "name", "no_sources", "half", "control"]
@@ -249,6 +249,20 @@ def copies(prompts: Mapping[str, Prompt], originals: Sequence[Response], kinds: 
                 PlantedCopy(response_id=response_id, original_id=original.response_id, kind=kind, detail=planted.detail)
             )
     return Copies(prompts=list(out_prompts.values()), responses=out_responses, index=index, skipped=skipped)
+
+
+def good_answers(vendor_of: Callable[[str], str]) -> Keep:
+    """The answers a sample may take: scored ``GOOD`` or more, by a vendor."""
+    return lambda response, quality: quality >= GOOD and bool(vendor_of(response.vendor_config_hash))
+
+
+def copies_of(folder: RunFolder, response_ids: Sequence[str], kinds: Sequence[Kind], seed: int) -> Copies:
+    """``copies`` of those of ``response_ids`` that are final answers of ``folder`` with a saved prompt."""
+    finals = rules.final_responses(read_jsonl(folder.responses, Response))
+    by_id = {response.response_id: response for response in finals.values()}
+    prompts = {prompt.id: prompt for prompt in read_jsonl(folder.prompts, Prompt)}
+    originals = [by_id[i] for i in response_ids if i in by_id and by_id[i].prompt_id in prompts]
+    return copies(prompts, originals, kinds, seed)
 
 
 def planted_folder(folder: RunFolder) -> RunFolder:

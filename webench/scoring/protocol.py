@@ -50,6 +50,16 @@ class Scorer(Protocol):
     scorer_version: str
     evidence_vendors: tuple[str, ...]
 
+    @property
+    def version_sha256(self) -> str:
+        """The digest of the judge version's file: two scorers with the same one ask the same questions."""
+        ...
+
+    @property
+    def evidence_sha256(self) -> str:
+        """The digest of what decides the evidence a judge version gathers and shows its scoring prompts."""
+        ...
+
     def evidence_key(self, item: ScoreItem) -> str: ...
 
     def evidence_vendor(self, item: ScoreItem) -> str:

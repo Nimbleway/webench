@@ -17,6 +17,7 @@ from webench.cli.harness_report import print_harness_check
 from webench.cli.settings import (
     AgentRun,
     Board,
+    Calibrate,
     Check,
     CheckFlags,
     ClosedBook,
@@ -427,6 +428,8 @@ class Commands:
                 evidence=cmd.policy(),
                 **caps,
             )
+        if isinstance(cmd, Calibrate):
+            return self.api.CalibrateRequest(config=resolve(self.root, cmd.config), **caps)
         raise TypeError(f"not a judge check: {type(cmd).__name__}")
 
     def judge_check(self, cmd: JudgeCheck) -> int:
@@ -436,16 +439,17 @@ class Commands:
             plan = self.api.plan_judge_check(self.root, request, self.env)
             print(plan.run_dir)
             model = estimate(plan.model_cost_usd, plan.model_cost_source)
+            models = f"{plan.model_calls} model calls, {model}; " if plan.model_calls else ""
             judge = estimate(plan.judge_cost_usd, plan.judge_cost_source)
-            print(
-                f"{plan.check}: {plan.model_calls} model calls, {model}; {plan.judge_calls} answers to judge, {judge}"
-            )
+            print(f"{plan.check}: {models}{plan.judge_calls} answers to judge, {judge}")
             if sub.max_usd is not None:
                 print(f"--max-usd stops starting calls at ${sub.max_usd:.2f} of known spend")
             return 0
         out = self.api.judge_check(self.root, request, self.env)
         print(out.run_dir)
         print(f"{out.check}: {out.done} done, {out.not_done} not done; model calls ${out.cost_usd:.2f}")
+        if out.result:
+            print(out.result)
         if out.report_json is not None:
             print(f"wrote {out.report_json} and {out.report_md}")
         if out.stopped:

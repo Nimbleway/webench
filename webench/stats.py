@@ -63,6 +63,20 @@ def nearest_rank(sorted_values: Sequence[float], q: float) -> float:
     return sorted_values[round(q * (len(sorted_values) - 1))]
 
 
+def bootstrap_range(
+    values: Sequence[float], minus: Sequence[float] = (), *, tail: float, seed: int, resamples: int
+) -> tuple[float, float]:
+    """The seeded percentile-bootstrap range of the mean of ``values``, less the mean of ``minus`` when given (each
+    resampled apart), with ``tail`` of the resamples left out at each end."""
+    rng = random.Random(seed)
+
+    def resampled_mean(sample: Sequence[float]) -> float:
+        return statistics.fmean(rng.choices(sample, k=len(sample)))
+
+    means = sorted(resampled_mean(values) - (resampled_mean(minus) if minus else 0.0) for _ in range(resamples))
+    return means[int(tail * resamples)], means[max(0, int((1 - tail) * resamples) - 1)]
+
+
 def paired_bootstrap(
     a: Mapping[str, float], b: Mapping[str, float], *, seed: int = 0, resamples: int = 2000
 ) -> PairedDiff:
@@ -73,9 +87,7 @@ def paired_bootstrap(
     if resamples < 1:
         raise ValueError(f"resamples must be at least 1, got {resamples}")
     diffs = [a[k] - b[k] for k in shared]
-    rng = random.Random(seed)
-    means = sorted(statistics.fmean(rng.choices(diffs, k=len(diffs))) for _ in range(resamples))
-    ci95 = (means[int(0.025 * resamples)], means[max(0, int(0.975 * resamples) - 1)])
+    ci95 = bootstrap_range(diffs, tail=0.025, seed=seed, resamples=resamples)
     return PairedDiff(
         n=len(diffs),
         mean_diff=statistics.fmean(diffs),

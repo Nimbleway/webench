@@ -47,6 +47,8 @@ def dims(*scores: float, errors: int = 0) -> dict[str, Dimension]:
 class FakeJudge:
     def __init__(self, version: str = "web-evals-v1.0") -> None:
         self.version = version
+        self.version_sha256 = f"sha of {version}"
+        self.evidence_sha256 = "the same evidence"
         self.keys: dict[str, str] = {}  # answer text → evidence key
         self.question_keys: dict[str, str] = {}  # question text → the key its evidence provider is picked from
         self.judgements: dict[str, dict[str, Dimension]] = {}  # answer text → dimensions

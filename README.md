@@ -19,7 +19,7 @@ Nimble runs WebBench and scores its own APIs under the same rules as every other
 | [`judge/`](judge/) | web-evals, the judge: fact-checks claims on the live web, then scores six dimensions |
 | [`question_generation/`](question_generation/) | Writes new questions from facts that changed on the web days earlier |
 | [`data_sets/`](data_sets/) | Suites and question sets, each file pinned by sha256 |
-| [`docs/`](docs/) | [Methodology](docs/methodology.md) and [limitations](docs/limitations.md): read these before quoting a number |
+| [`docs/`](docs/) | [Methodology](docs/methodology.md) and [limitations](docs/limitations.md): read these before quoting a number. [Comparing two judge versions](docs/calibrate.md), with an offline example: `uv run pytest tests/test_calibrate_example.py` |
 
 The V2 questions behind webench.net are kept out of this repo as a separate dataset. `--suite` takes a dataset
 folder or an `s3://` location, so you can run them, or your own, when you have access.

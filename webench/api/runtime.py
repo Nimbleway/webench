@@ -20,7 +20,7 @@ from webench.ports import Clock, Sleeper
 from webench.scoring.checks.models import ModelClient, production_models
 from webench.scoring.policy import EvidencePolicy
 from webench.scoring.protocol import Scorer
-from webench.scoring.web_evals import web_evals_scorer
+from webench.scoring.web_evals import WebEvalsScorer, web_evals_scorer
 from webench.tools import CallContext, ToolAdapter, build_tools
 from webench.vendors.dispatch import search_vendor
 from webench.vendors.keys import secret_values
@@ -116,6 +116,12 @@ def _production_scorer(env: Env, policy: EvidencePolicy) -> Scorer:
     return web_evals_scorer(policy=policy)
 
 
+def _production_judge(env: Env, policy: EvidencePolicy, version: str) -> WebEvalsScorer:
+    """``_production_scorer`` at one judge version (``judge-check calibrate``)."""
+    _export(env)
+    return web_evals_scorer(policy=policy, version=version)
+
+
 def _installed_version(name: str) -> str | None:
     try:
         return metadata.version(name)
@@ -134,6 +140,7 @@ class Runtime:
     tools: ToolsFactory = _production_tools
     searcher: Searcher = _production_searcher  # --check-keys' one search per vendor
     scorer: Callable[[Env, EvidencePolicy], Scorer] = _production_scorer
+    judges: Callable[[Env, EvidencePolicy, str], WebEvalsScorer] = _production_judge  # one judge version of calibrate's
     clock: Clock = field(default_factory=_SystemClock)
     sleeper: Sleeper = _sleep
     versions: Callable[[], dict[str, str]] = _versions

@@ -73,6 +73,10 @@ class JudgeLike(Protocol):
     """web-evals' ``Judge``, as far as the adapter calls it."""
 
     version: str
+    version_sha256: str
+
+    @property
+    def evidence_sha256(self) -> str: ...
 
     @property
     def evidence_providers(self) -> list[str]: ...

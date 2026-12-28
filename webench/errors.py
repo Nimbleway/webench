@@ -197,6 +197,15 @@ class NothingToCheck(WebenchError):
     """A judge check found nothing it can check in the run: no scored answers of the kind it needs."""
 
 
+class InvalidCalibration(WebenchError):
+    """``judge-check calibrate``: its config or a row of its answers can't be used. Nothing was judged."""
+
+
+class CalibrationChanged(WebenchError):
+    """``judge-check calibrate`` run again with another rule, version or answers than it was started with, or in
+    a folder whose plan is gone or whose saved choice its verdicts no longer give. Nothing was judged or written."""
+
+
 class ScoringStopped(WebenchError):
     """A billing or auth failure mid-run. Carries the reason and the summary so far."""
 

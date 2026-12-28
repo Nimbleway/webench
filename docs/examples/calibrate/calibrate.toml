@@ -1,0 +1,15 @@
+# An example with made-up judges and invented answers. Run it offline, to the final choice:
+#   uv run pytest tests/test_calibrate_example.py
+# For a real comparison, name a shipped judge version and your own copy of it. docs/calibrate.md has every setting.
+name = "example"                                # the folder: runs/v3/calibrate-example/
+reference = "hasty-judge"                       # the judge used now: it checks only a total's last digit
+candidates = ["careful-judge"]                  # the one to compare: it checks the whole total
+cases = "docs/examples/calibrate/cases.jsonl"   # 22 answers, each with a copy whose number is wrong, and 6 labelled ones
+seed = 0
+usd_per_answer = 0.05
+
+[rule]
+target = "number"                               # the wrong numbers must be caught better
+max_loss = { undamaged = 3.0 }                  # and good answers may lose under 3 points
+max_missing = 0.0                               # every answer needs a score from both
+max_tries = 3                                   # and each may fail at an answer at most 3 times

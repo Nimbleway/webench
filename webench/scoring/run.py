@@ -67,46 +67,65 @@ class _Outcome:
 
 
 @dataclass
+class FailureStreak:
+    """The responses in a row that failed as a whole with one error: ``read_as`` gives the text by which errors are
+    compared, and ``error`` is the first one's own. The ``score_run`` calls of a comparison of judge versions share one,
+    in which a response that several versions fail at counts once."""
+
+    read_as: Callable[[str], str] = str
+    error: str | None = None
+    response_ids: set[str] = field(default_factory=set)
+
+    def add(self, response_id: str, error: str | None) -> None:
+        """The next response; an ``error`` of None (it didn't fail as a whole) or another one starts again."""
+        if error is None or self.error is None or self._compared(error) != self._compared(self.error):
+            self.error, self.response_ids = error, set()
+        if error is not None:
+            self.response_ids.add(response_id)
+
+    def _compared(self, error: str) -> str:
+        return _clipped(self.read_as(error))
+
+
+@dataclass
 class _Tally:
     """What scoring has written so far: verdicts go to ``verdict_file`` through here only, from the calling thread."""
 
     verdict_file: Path
+    comparison: FailureStreak | None = None
     meter: SpendMeter = field(default_factory=lambda: SpendMeter(None))
     by_status: Counter[VerdictStatus] = field(default_factory=Counter)
     timeouts: int = 0
     reused: int = 0
     skipped: int = 0
-    last_failure: str | None = None
-    failures_in_a_row: int = 0
+
+    def __post_init__(self) -> None:
+        self.failures = self.comparison or FailureStreak()
 
     def add(self, outcome: _Outcome) -> None:
-        self._count_failure(outcome)
         self.reused += outcome.reused and outcome.verdict is not None
         self.skipped += outcome.skipped
         if outcome.verdict is not None:
             append_jsonl(self.verdict_file, outcome.verdict)
             self.by_status[outcome.verdict.status] += 1
-
-    def _count_failure(self, outcome: _Outcome) -> None:
-        """Count the responses in a row failed by the same error; any other verdict resets the count."""
-        if outcome.verdict is None:
-            return
-        same = outcome.failed is not None and outcome.failed == self.last_failure
-        self.failures_in_a_row = self.failures_in_a_row + 1 if same else int(outcome.failed is not None)
-        self.last_failure = outcome.failed
+            self.failures.add(outcome.verdict.response_id, outcome.failed)
 
     def repeated_failure(self) -> str | None:
         """A stop reason once ``SAME_ERROR_STOP_AFTER`` responses in a row failed by the same error: an error that
         reads as one response's own (say, an HTTP 400) but fails every response is the account's or the setup's."""
-        if self.failures_in_a_row < SAME_ERROR_STOP_AFTER or self.last_failure is None:
+        count = len(self.failures.response_ids)
+        if count < SAME_ERROR_STOP_AFTER:
             return None
-        return _clipped(f"{self.failures_in_a_row} responses in a row failed with: {self.last_failure}")
+        return _clipped(f"{count} responses in a row failed with: {self.failures.error}")
 
     def time_out(self, item: ScoreItem, scorer_version: str) -> None:
         """An item abandoned after its timeout: an error verdict, counted as a timeout, at an unknown cost."""
         self.timeouts += 1
-        append_jsonl(self.verdict_file, _error_verdict(item, scorer_version, "timeout"))
+        verdict = _error_verdict(item, scorer_version, "timeout")
+        append_jsonl(self.verdict_file, verdict)
         self.meter.add(None)
+        if self.comparison is not None:
+            self.failures.add(verdict.response_id, verdict.error)
 
     def summary(self, stopped: str | None) -> ScoreSummary:
         return ScoreSummary(
@@ -132,6 +151,10 @@ def _error_verdict(item: ScoreItem, scorer_version: str, error: str) -> Verdict:
         error=_clipped(error),
         scored_at=datetime.now(UTC),
     )
+
+
+EvidenceVendorOf = Callable[[ScoreItem], str]
+"""An answer → the vendor that fact-checks it, as ``Scorer.evidence_vendor``."""
 
 
 class _EvidenceLocks:
@@ -181,10 +204,11 @@ def _gather_and_score(
     locks: _EvidenceLocks,
     outcome: _Outcome,
     record_cost: Callable[[float | Fraction | None], None],
+    evidence_vendor_of: EvidenceVendorOf,
 ) -> None:
     key = scorer.evidence_key(item)
     try:
-        vendor = scorer.evidence_vendor(item)
+        vendor = evidence_vendor_of(item)
     except NoNeutralEvidenceVendor:
         outcome.skipped = True
         return
@@ -212,11 +236,14 @@ def _score_one(
     item: ScoreItem,
     locks: _EvidenceLocks,
     record_cost: Callable[[float | Fraction | None], None],
+    evidence_vendor_of: EvidenceVendorOf,
+    comparing: bool,
 ) -> _Outcome:
-    """Gather (or reuse) neutral evidence, then score. Never raises: a stop reason or an error verdict instead."""
+    """Gather (or reuse) neutral evidence, then score. Never raises: a stop reason or an error verdict instead, and
+    when ``comparing`` judge versions both, so that a refused answer uses up a try."""
     outcome = _Outcome()
     try:
-        _gather_and_score(judge_pass, scorer, item, locks, outcome, record_cost)
+        _gather_and_score(judge_pass, scorer, item, locks, outcome, record_cost, evidence_vendor_of)
     except Exception as error:  # one response's failure is its error verdict, unless it's the account's
         record_cost(None)
         if (stop := _stop_reason(error)) is not None:
@@ -224,7 +251,20 @@ def _score_one(
         else:
             outcome.failed = _clipped(described(error))
             outcome.verdict = _error_verdict(item, scorer.scorer_version, outcome.failed)
+            if comparing:  # the text alone, as a scorer that returns the same failure gives it
+                outcome.failed = str(error) or type(error).__name__
+    if comparing:
+        _complete_for_comparison(outcome, item, scorer.scorer_version)
     return outcome
+
+
+def _complete_for_comparison(outcome: _Outcome, item: ScoreItem, scorer_version: str) -> None:
+    """Give a stop that has no verdict its error verdict, and let a verdict without any score count as a failure."""
+    if outcome.verdict is None:
+        if outcome.stop is not None:
+            outcome.verdict = _error_verdict(item, scorer_version, outcome.stop)
+    elif outcome.failed is None and outcome.verdict.status == "error" and outcome.verdict.error:
+        outcome.failed = outcome.verdict.error
 
 
 def _stop_reason(exc: Exception) -> str | None:
@@ -247,16 +287,17 @@ def responses_to_score(
     judge_pass: JudgePass,
     only: Collection[rules.Key] | None = None,
     response_ids: Collection[str] | None = None,
+    again: bool = False,
 ) -> list[Response]:
     """The final ok responses (of the ``only`` keys and ``response_ids``, when given) with no counted verdict in
-    ``judge_pass``'s verdict file."""
+    ``judge_pass``'s verdict file; with ``again``, those with one too."""
     finals = rules.final_responses(read_jsonl(folder.responses, Response))
     counted = rules.counted_verdicts(read_jsonl(judge_pass.verdict_file, Verdict), finals, scorer_version)
     return [
         response
         for key, response in finals.items()
         if response.status == "ok"
-        and response.response_id not in counted
+        and (again or response.response_id not in counted)
         and (only is None or key in only)
         and (response_ids is None or response.response_id in response_ids)
     ]
@@ -270,10 +311,11 @@ def _plan(
     also_used_of: AlsoUsedOf | None = None,
     only: Collection[rules.Key] | None = None,
     response_ids: Collection[str] | None = None,
+    again: bool = False,
 ) -> tuple[list[ScoreItem], int]:
     """``responses_to_score`` as items to score, and how many lack a prompt."""
     prompts = {prompt.id: prompt for prompt in read_jsonl(folder.prompts, Prompt)}
-    to_score = responses_to_score(folder, scorer.scorer_version, judge_pass, only, response_ids)
+    to_score = responses_to_score(folder, scorer.scorer_version, judge_pass, only, response_ids, again)
     items = [
         ScoreItem(
             prompt=prompts[response.prompt_id],
@@ -336,13 +378,22 @@ def score_run(
     judge_pass: JudgePass | None = None,
     response_ids: Collection[str] | None = None,
     max_usd: float | None = None,
+    meter: SpendMeter | None = None,
+    evidence_vendor_of: EvidenceVendorOf | None = None,
+    comparison: FailureStreak | None = None,
 ) -> ScoreSummary:
     """``vendor_of`` maps a vendor_config_hash to its vendor (from the run manifest). For agents' answers it gives an
     empty name and ``also_used_of`` names the vendors each answer was written from: none of them fact-checks it.
     ``only`` limits scoring to those (prompt id, config hash) keys: a folder may hold answers a run didn't make.
     ``judge_pass`` is where verdicts and evidence go (the run's first pass if unset); ``response_ids`` limits scoring
     to those responses (a repeat pass's sample). ``max_usd`` stops starting items once that much known judge spend
-    is reached, as ``ScoringStopped``.
+    is reached, as ``ScoringStopped``. ``meter`` is a cap shared with other calls, instead of ``max_usd``: the summary's
+    cost is then all it has counted. ``evidence_vendor_of`` picks each answer's evidence vendor instead of ``scorer``.
+
+    ``comparison`` says that this call is part of a comparison of judge versions, and is shared by all its calls.
+    Answers that have a counted verdict are then scored too: the new one, once it succeeds, counts instead. An answer
+    whose refusal stops the run gets its error verdict. And the same error in a row stops the run over all those calls,
+    also when the scorer returned it as a verdict without any score or the answer timed out.
 
     A failed ``check()`` returns ``stopped=<reason>`` with nothing scored. A billing or auth failure mid-run raises
     ScoringStopped, whose ``summary.stopped`` names the reason; finished verdicts are kept. So does the same
@@ -350,8 +401,9 @@ def score_run(
     reads as one response's own.
     """
     judge_pass = judge_pass or first_pass(folder, scorer.scorer_version)
-    items, missing = _plan(folder, scorer, vendor_of, judge_pass, also_used_of, only, response_ids)
-    tally = _Tally(judge_pass.verdict_file, meter=SpendMeter(max_usd), skipped=missing)
+    comparing = comparison is not None
+    items, missing = _plan(folder, scorer, vendor_of, judge_pass, also_used_of, only, response_ids, comparing)
+    tally = _Tally(judge_pass.verdict_file, comparison, meter=meter or SpendMeter(max_usd), skipped=missing)
     try:
         scorer.check()
     except ScorerNotConfigured as error:
@@ -360,6 +412,15 @@ def score_run(
     tally.verdict_file.parent.mkdir(parents=True, exist_ok=True)
     locks = _EvidenceLocks()
     usage_costs: queue.SimpleQueue[float | Fraction | None] = queue.SimpleQueue()
+    score_one = functools.partial(
+        _score_one,
+        judge_pass,
+        scorer,
+        locks=locks,
+        record_cost=usage_costs.put,
+        evidence_vendor_of=evidence_vendor_of or scorer.evidence_vendor,
+        comparing=comparing,
+    )
     pool = _Workers(workers, item_timeout_s)
     todo = list(reversed(list(enumerate(items))))  # popped from the end: in plan order
     stopped: str | None = None
@@ -371,15 +432,16 @@ def score_run(
         cap_stop = tally.meter.reached() if todo else None
         if not stopped and not cap_stop and todo and pool.has_room():
             index, item = todo.pop()
-            pool.start(index, functools.partial(_score_one, judge_pass, scorer, item, locks, usage_costs.put))
+            pool.start(index, functools.partial(score_one, item=item))
             continue
         if not pool.running:
             break
         if (outcome := pool.next_finished()) is not None:
             tally.add(outcome)
-            stopped = stopped or outcome.stop or tally.repeated_failure()
+            stopped = stopped or outcome.stop
         for index in pool.timed_out():
             tally.time_out(items[index], scorer.scorer_version)
+        stopped = stopped or tally.repeated_failure()
 
     stopped = stopped or cap_stop
     summary = tally.summary(stopped)
