@@ -42,11 +42,13 @@ def answer_line(
     prices: ModelPrices | None,
     *,
     server_started: bool = True,
+    server_failure: str | None = None,
 ) -> AnswerLine:
     """The answer line of one run. ``server`` is the MCP server's name as the agent sees it. ``calls`` is the proxy's
     log: a call logged as sent with no result after it counts at its in-flight record. ``prices`` prices a run
     whose CLI reports tokens but no cost (Codex, or a Claude Code run cut off); None: the model cost isn't known (a
-    Codex login). ``server_started`` False: the server failed, whatever the CLI said."""
+    Codex login). ``server_started`` False: the server failed, whatever the CLI said; ``server_failure``: why, in the
+    proxy's words."""
     run = HARNESSES[harness].parse(process.lines)
     turn = _turn(run, prices, process.seconds)
     answered = {record.call_id for record in calls if not record.in_flight}
@@ -65,7 +67,7 @@ def answer_line(
         )
         for record, fee in zip(calls, fees, strict=True)
     ]
-    error = _failure(run, server, process, server_started)
+    error = _failure(run, server, process, server_started, server_failure)
     return AnswerLine(
         prompt_id,
         ok=error is None,
@@ -116,7 +118,9 @@ def _turn(run: AgentRun, prices: ModelPrices | None, seconds: float) -> Turn:
     return Turn(seconds, run.tokens_in, run.tokens_out, usd, cost_source="estimated")
 
 
-def _failure(run: AgentRun, server: str, process: ProcessResult, server_started: bool) -> str | None:
+def _failure(
+    run: AgentRun, server: str, process: ProcessResult, server_started: bool, server_failure: str | None
+) -> str | None:
     """Why the run's answer is a failure, the first reason that applies; None when it isn't. A run both stopped at its
     time limit and past its server is an isolation break, so the isolation gate counts it."""
     breaks = isolation_breaks(run, server)
@@ -125,7 +129,8 @@ def _failure(run: AgentRun, server: str, process: ProcessResult, server_started:
         return f"{ISOLATION}: " + "; ".join([*breaks, stopped]) if breaks else f"{TIMEOUT}: {stopped}"
     failed = run.failed_servers or ([] if server_started else [server])
     if failed:
-        return f"{SERVER_FAILED}: {', '.join(failed)}"
+        why = f" ({server_failure})" if server_failure and not server_started else ""
+        return f"{SERVER_FAILED}: {', '.join(failed)}{why}"
     if breaks:
         return f"{ISOLATION}: " + "; ".join(breaks)
     if run.error is not None:

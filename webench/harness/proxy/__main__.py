@@ -20,16 +20,11 @@ from mcp import StdioServerParameters
 from mcp.client.client import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server.stdio import stdio_server
-
-# The library's own HTTP client with its default connect and read timeouts; streamable_http_client takes one to
-# carry headers. ponytail: a private module, checked against mcp 2.3.0 (``environment.MCP_REQUIREMENT``, pinned the
-# same in pyproject.toml). When the pin moves and it is gone or changed, build the client with httpx and the
-# timeouts it set.
-from mcp.shared._httpx_utils import create_mcp_http_client
 from web_router.prices import estimate
 
-from webench.harness.calls import CallRecord
-from webench.harness.proxy.server import UPSTREAM_READ_TIMEOUT_S, ProxyRules, proxy_server
+from webench.harness.calls import CallRecord, failure_file
+from webench.harness.proxy.http import HTTP_TIMEOUT, StatusNamingClient
+from webench.harness.proxy.server import ERROR_MAX_CHARS, UPSTREAM_READ_TIMEOUT_S, ProxyRules, proxy_server
 from webench.harness.settings import HostedPrices, NimblePrices
 from webench.secrets import redactor
 from webench.vendors.keys import secret_values
@@ -104,6 +99,7 @@ async def _cancel_on_sigterm(scope: anyio.CancelScope, *, task_status: TaskStatu
 
 
 async def _proxy(args: argparse.Namespace, rules: ProxyRules) -> None:
+    redact = redactor(secret_values(os.environ))
     async with AsyncExitStack() as stack:
         if args.upstream_cmd is not None:
             command = args.upstream_cmd
@@ -112,11 +108,9 @@ async def _proxy(args: argparse.Namespace, rules: ProxyRules) -> None:
             client = Client(target, read_timeout_seconds=UPSTREAM_READ_TIMEOUT_S)
         else:
             headers = upstream_headers(args.bearer_env, args.key_header, os.environ)
-            http = await stack.enter_async_context(create_mcp_http_client(headers=headers))
+            http = await stack.enter_async_context(StatusNamingClient(headers=headers, timeout=HTTP_TIMEOUT))
             transport = streamable_http_client(args.upstream_url, http_client=http)
             client = Client(transport, read_timeout_seconds=UPSTREAM_READ_TIMEOUT_S)
-        await stack.enter_async_context(client)
-        args.log.touch()  # the session reads a missing log as a server that never started
         appending = asyncio.Lock()  # one line at a time: calls in flight together log together
 
         async def log(record: CallRecord) -> None:
@@ -124,20 +118,33 @@ async def _proxy(args: argparse.Namespace, rules: ProxyRules) -> None:
             async with appending:
                 await asyncio.to_thread(_append, args.log, line)
 
-        info = client.server_info
-        server = await proxy_server(
-            client,
-            rules,
-            estimate,
-            log,
-            time.monotonic,
-            name=info.name if info else "",
-            version=info.version if info else "",
-            instructions=client.instructions,
-            redact=redactor(secret_values(os.environ)),
-        )
+        try:
+            await stack.enter_async_context(client)
+            info = client.server_info
+            server = await proxy_server(
+                client,
+                rules,
+                estimate,
+                log,
+                time.monotonic,
+                name=info.name if info else "",
+                version=info.version if info else "",
+                instructions=client.instructions,
+                redact=redact,
+            )
+        except Exception as e:
+            failure_file(args.log).write_text(redact(_reason(e))[:ERROR_MAX_CHARS], encoding="utf-8")
+            raise
+        args.log.touch()  # the session reads a missing log as a server that never started
         async with stdio_server() as (read_stream, write_stream):
             await server.run(read_stream, write_stream, server.create_initialization_options())
+
+
+def _reason(error: BaseException) -> str:
+    """The first error behind a task group's, which names only their number."""
+    while isinstance(error, BaseExceptionGroup):
+        error = error.exceptions[0]
+    return f"{type(error).__name__}: {error}"
 
 
 def _append(path: Path, line: str) -> None:

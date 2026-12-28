@@ -13,7 +13,7 @@ from typing import Protocol
 from webench.agent.wire import AnswerLine, Hello, Job
 from webench.harness.answer import ProcessResult, answer_line
 from webench.harness.arms import HarnessArm, QuestionBudget, harness_prompt, time_limit_s
-from webench.harness.calls import CallRecord
+from webench.harness.calls import CallRecord, failure_file
 from webench.harness.kinds import HARNESSES
 from webench.harness.launch import Programs, server_launch
 from webench.harness.settings import HarnessSettings, ModelPrices
@@ -172,15 +172,27 @@ class HarnessSession:
                 )
             except OSError as error:  # the CLI didn't start
                 return AnswerLine.failed(job.prompt_id, f"{type(error).__name__}: {error}")
-            # The proxy creates its log once connected upstream: no log, the server never started.
+            # The proxy creates its log once its server listed its tools: no log, the server never started.
             started = await asyncio.to_thread(log.exists)
+            why = await asyncio.to_thread(_text_of, failure_file(log))
             # A proxy killed mid-write leaves a partial last line, which read_jsonl skips.
             records = await asyncio.to_thread(read_jsonl, log, CallRecord)
             return answer_line(
-                job.prompt_id, plan.arm.harness, server.name, result, records, plan.prices, server_started=started
+                job.prompt_id,
+                plan.arm.harness,
+                server.name,
+                result,
+                records,
+                plan.prices,
+                server_started=started,
+                server_failure=why,
             )
         finally:
             await asyncio.to_thread(shutil.rmtree, home, ignore_errors=True)
+
+
+def _text_of(path: Path) -> str | None:
+    return path.read_text(encoding="utf-8") if path.exists() else None
 
 
 def _furnish(home: Path, files: Mapping[str, str], codex_auth: Path | None) -> None:

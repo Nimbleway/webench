@@ -1,11 +1,17 @@
 """One web call as the harness proxy logs it, read back by the session that ran it. Free of the MCP library, so
 reading a run's calls doesn't import it."""
 
+from pathlib import Path
 from typing import Any
 
 from pydantic import Field
 
 from webench.models import Record
+
+
+def failure_file(log: Path) -> Path:
+    """Where the proxy writes why its server didn't start, beside the ``log`` it then never creates."""
+    return log.with_suffix(".failed")
 
 
 class CallRecord(Record):
