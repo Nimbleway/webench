@@ -144,6 +144,9 @@ class Budgets(_VersionPart):
     page_chars: int
     max_seconds: int
     answer_cited_only: bool
+    # Unset, a page is its first ``page_chars`` and one that couldn't be opened reads as empty (v1.0). Set, a page is
+    # read up to this length and ``fetch_page`` shows its first ``page_chars``.
+    whole_page_chars: int | None = None
 
 
 class ReportText(_VersionPart):

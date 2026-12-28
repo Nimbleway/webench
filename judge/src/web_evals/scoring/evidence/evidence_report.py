@@ -95,6 +95,17 @@ class ReportVerification(_ReportPart):
     blocked_hallucinations: list[ReportHallucination] = []
 
 
+class PageRead(_ReportPart):
+    """One read of a page the verifier asked for, and what came of it. A page is read once however often it is asked
+    for, and again only after a read that failed: each of those reads has its own entry."""
+
+    url: str
+    status: Literal["read", "empty", "not_opened"]
+    chars: int | None = None  # its length as read, for ``read``
+    whole: bool | None = None  # whether that reached the page's end, for ``read``
+    error: str | None = None  # why it wasn't opened, for ``not_opened``
+
+
 class EvidenceReport(BaseModel):
     """One answer's fact-check: its requirements and how the answer covers them, the verifier's checked report, and
     the web calls behind it."""
@@ -112,6 +123,8 @@ class EvidenceReport(BaseModel):
     # Why there was no fact-check to run, so no verifier call and no web call: "empty answer" for an answer with
     # nothing to check (empty, whitespace, or JSON with no populated value: ``schema_check.is_empty_answer``).
     skipped: Literal["empty answer"] | None = None
+    # The pages asked for; None for a version that reads only a page's first part (``whole_page_chars``).
+    pages: list[PageRead] | None = None
 
     def citation_precision(self) -> float | None:
         """Of the answer's own citations the verifier could judge, the share that support their claim; None with none

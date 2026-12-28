@@ -199,4 +199,5 @@ def _report(
         tool_errors=ledger.tool_errors,
         blocked_urls=ledger.blocked,
         hit_time_budget=ledger.hit_time_budget,
+        pages=None if ledger.pages is None else ledger.pages.reads,
     )

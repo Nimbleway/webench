@@ -40,6 +40,17 @@ V1 = load_version(JUDGE_VERSION)
 JUDGE_MODEL = V1.reference_models.judge
 MODEL_ARGS = ("--model", JUDGE_MODEL)
 
+
+def with_evidence(version: JudgeVersion, *, budgets: dict[str, Any] | None = None, **settings: Any) -> JudgeVersion:
+    """``version`` with other ``evidence`` settings, and other ``budgets`` among them."""
+    evidence = version.evidence
+    changed = {"budgets": evidence.budgets.model_copy(update=budgets or {}), **settings}
+    return version.model_copy(update={"evidence": evidence.model_copy(update=changed)})
+
+
+# v1.0 with whole pages, which it doesn't read itself.
+WHOLE_PAGES = with_evidence(V1, budgets={"whole_page_chars": 1_000_000})
+
 # --------------------------------------------------------------------------- Converse replies
 
 USAGE = {"inputTokens": 10, "outputTokens": 5}
