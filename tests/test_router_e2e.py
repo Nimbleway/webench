@@ -2,6 +2,7 @@
 answers, the random split at a router's own research share, and the command around them."""
 
 import json
+from collections.abc import Sequence
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -9,7 +10,7 @@ from typing import Any
 import pytest
 
 from tests.fixtures import SCORER, T0, manifest, prompt, response, verdict
-from tests.router_fakes import RELEASE_TOML, write_datasets, write_release
+from tests.router_fakes import BENCHMARK_ROWS, RELEASE_TOML, row, write_datasets, write_jsonl, write_manifest, write_release
 from webench.api.router_build import BuildToolTableRequest, build_tool_table
 from webench.cli import __main__ as cli
 from webench.errors import NotAPairedRun
@@ -275,11 +276,15 @@ class _Clock:
         return T0
 
 
-def build_candidate(tmp_path: Path, settings: str = ROUTER_E2E) -> tuple[Path, Path]:
+def build_candidate(
+    tmp_path: Path, settings: str = ROUTER_E2E, extra_rows: Sequence[dict[str, Any]] = ()
+) -> tuple[Path, Path]:
     release = write_release(
         tmp_path / "release.toml", RELEASE_TOML.replace("min_count = 2", "min_count = 1") + settings
     )
     datasets = write_datasets(tmp_path / "data")
+    write_jsonl(datasets / "train.jsonl", [*BENCHMARK_ROWS, *extra_rows])
+    write_manifest(datasets)
     request = BuildToolTableRequest(
         datasets=str(datasets),
         cache=tmp_path / "cache",
@@ -302,6 +307,15 @@ def test_the_command_scores_every_policy_and_writes_router_e2e_json(tmp_path: Pa
     assert [s["router"] for s in data["random_splits"]] == ["table"]
     assert data["candidate_files"] and data["scorer_version"] == SCORER
     assert (data["seed"], data["resamples"]) == (0, 200)
+
+
+def test_a_question_the_table_ranks_browse_first_for_gets_its_next_tool(tmp_path: Path) -> None:
+    """WebRouter runs with browse held back unless its caller turns it on, so the row's next tool is what runs."""
+    browse_first = [row("alpha", "browse", f"Write a report comparing the top {n} tablets") for n in (6, 7)]
+    candidate, release = build_candidate(tmp_path, extra_rows=browse_first)
+    result = router_e2e(RouterE2ERequest(run=write_run(tmp_path / "run"), candidate=candidate, release=release)).result
+    table = next(p for p in result.policies if p.name == "table")
+    assert table.research_share == pytest.approx(1 / 3)
 
 
 def test_out_in_a_folder_that_is_not_there_yet_is_written(tmp_path: Path) -> None:
