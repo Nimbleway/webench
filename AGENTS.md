@@ -371,7 +371,7 @@ uv run --extra train webench router e2e --run runs/v3/<folder> --candidate <fold
   seeded bootstrap 95% interval, the share fully correct (factual accuracy, coverage and hallucination all at least
   9), research share, cost per question (over `costed`: the questions with a known cost for every step of both answers, the
   same ones for every policy) and median latency. Each router is also set against
-  a random split at its own research share (`vs_random`): if its interval holds 0, this run doesn't show that its
+  a random split at its own research share, averaged over every such split (`vs_random`): if its interval holds 0, this run doesn't show that its
   picks carry signal beyond their share (on a small run, that is not the same as showing they carry none).
 - **Output:** `router_e2e.json` in the run folder (or `--out`), with the candidate's file sha256s, the release's,
   the seed and resample count (`[router_e2e]` in `release.toml`). The report must have a path of its own, separate

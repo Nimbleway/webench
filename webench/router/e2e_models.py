@@ -64,9 +64,9 @@ class RandomSplit(Record):
     router: str
     research_share: float
     random_quality: float
-    """The random split's quality, averaged over the resamples."""
+    """The random split's quality, averaged over every split with that share."""
     vs_random: PairedDiff
-    """The router's quality minus the random split's, over the same resampled questions."""
+    """The router's quality minus the random split's; the interval over the same resampled questions."""
 
 
 class RouterE2E(Record):
