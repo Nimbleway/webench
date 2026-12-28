@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -11,9 +12,11 @@ from pydantic import ValidationError
 
 from fakes import score_record
 from web_evals import DIMENSIONS, JUDGE_VERSION, Dimension
+from web_evals.errors import UnknownJudgeVersion
 from web_evals.harness import report_html, summary
+from web_evals.scoring import judge_version
 from web_evals.scoring.evidence.evidence_report import EvidenceReport
-from web_evals.scoring.judge_version import VERSIONS_DIR, JudgeVersion
+from web_evals.scoring.judge_version import VERSIONS_DIR, JudgeVersion, MisnamedJudgeVersion
 from web_evals.scoring.replies import DimensionGrade
 from web_evals.scoring.scorer import score_answer
 
@@ -85,9 +88,28 @@ def test_the_report_lists_the_dimensions_the_results_were_scored_on() -> None:
 def test_a_version_file_without_its_own_name_is_unknown(
     content: dict[str, Any], tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from web_evals.scoring import judge_version
-
     (tmp_path / "web-evals-v0.1.json").write_text(json.dumps(content), encoding="utf-8")
     monkeypatch.setattr(judge_version, "VERSIONS_DIR", tmp_path)
     with pytest.raises(ValueError, match="unknown judge version"):
         judge_version.load_version("web-evals-v0.1")
+
+
+@pytest.mark.parametrize(
+    ("content", "says"),
+    [({"version": "web-evals-v9.9"}, "says 'web-evals-v9.9'"), ({"version": None}, "says None"), ({}, "is missing")],
+)
+def test_a_misnamed_version_file_is_refused_with_what_its_version_key_says(
+    content: dict[str, Any], says: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "web-evals-v0.1.json").write_text(json.dumps(content), encoding="utf-8")
+    monkeypatch.setattr(judge_version, "VERSIONS_DIR", tmp_path)
+    with pytest.raises(MisnamedJudgeVersion) as refused:
+        judge_version.load_version("web-evals-v0.1")
+    assert refused.value.reason == f"its file's \"version\" key {says}, but must say the file's name"
+    assert str(refused.value) == f"unknown judge version 'web-evals-v0.1': {refused.value.reason}"
+
+
+def test_a_version_without_a_file_is_unknown_and_not_misnamed() -> None:
+    with pytest.raises(UnknownJudgeVersion) as refused:
+        judge_version.load_version("web-evals-v9.9")
+    assert type(refused.value) is UnknownJudgeVersion
