@@ -2,6 +2,7 @@
 how their proxy is started, and which key they need."""
 
 import json
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -18,13 +19,17 @@ from tests.harness_fakes import (
     HarnessApi,
     Reply,
     StepClock,
+    claude_stream,
     estimate_from,
     harness_command,
     harness_settings,
+    process_result,
+    text_result,
     unredacted,
 )
 from tests.v2_root import V2_ROOT
 from webench.cli.commands import Commands
+from webench.harness.answer import answer_line
 from webench.harness.arms import HarnessArm, QuestionBudget
 from webench.harness.build_check import server_keys
 from webench.harness.calls import CallRecord
@@ -32,7 +37,7 @@ from webench.harness.launch import Programs, claude_code_launch, codex_launch, s
 from webench.harness.parity import check_harness_parity
 from webench.harness.plan import answer_settings_sha256, harness_config
 from webench.harness.proxy.__main__ import upstream_headers
-from webench.harness.proxy.server import ProxyRules, proxy_server
+from webench.harness.proxy.server import SAID_MAX_CHARS, ProxyRules, proxy_server
 from webench.harness.settings import HostedPrices, HostedServer
 from webench.models import Server
 from webench.validation.config import SideBuild
@@ -301,3 +306,34 @@ def test_the_dry_run_names_the_key_a_hosted_server_misses(server: Server, capsys
     printed = capsys.readouterr().out
     assert f"server key: NO set {key_env}" in printed
     assert f"provider check: not needed ({server})" in printed
+
+
+THROTTLED = "web_search_exa error (429): Too Many Requests"
+
+
+async def test_the_log_keeps_what_an_error_result_said_and_the_agent_gets_it_unchanged() -> None:
+    key, tail = "sk-secret", "x" * 5000
+    refused = text_result(f"{THROTTLED} for {key} {tail}", is_error=True)
+    replies: dict[str, list[Reply]] = {"web_search_exa": [refused, text_result("a page about rate limits")]}
+    upstream = FakeUpstream([Tool(name="web_search_exa", input_schema={"type": "object"})], replies)
+    rules = ProxyRules(price="hosted", hosted_prices=HostedPrices(provider="exa", tools=SETTINGS.exa.prices))
+    log = CallLog()
+    proxy = await proxy_server(
+        upstream, rules, estimate_from({}), log, StepClock(1.0), name="exa", redact=lambda s: re.sub(key, "[key]", s)
+    )
+    async with Client(proxy) as client:
+        got = await client.call_tool("web_search_exa", {"query": "one"})
+        await client.call_tool("web_search_exa", {"query": "two"})
+    assert got.content == refused.content
+    failed, worked = log.results
+    assert failed.said is not None
+    assert failed.said.startswith(f"{THROTTLED} for [key] x")
+    assert len(failed.said) == SAID_MAX_CHARS
+    assert (failed.error, worked.said) == (None, None)
+
+
+@pytest.mark.parametrize(("said", "error"), [(THROTTLED, f"tool error: {THROTTLED}"), (None, "tool error")])
+def test_a_stored_answer_names_what_the_error_result_said(said: str | None, error: str) -> None:
+    record = CallRecord(tool="web_search_exa", args={}, is_error=True, said=said)
+    line = answer_line("p-1", "claude-code", "exa", process_result(claude_stream("exa", "Paris.")), [record], None)
+    assert [call.error for call in line.calls] == [error]

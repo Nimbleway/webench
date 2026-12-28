@@ -36,6 +36,8 @@ BUDGET_MESSAGE = (
 
 ERROR_MAX_CHARS = 500
 """An upstream exception's message in the log and the agent's result; some carry a whole response body."""
+SAID_MAX_CHARS = 2000
+"""An error result's text in the log: WebRouter lists every provider it tried, and why each failed."""
 
 # ponytail: decided by class name, so it covers httpx's and httpx2's alike without importing either. Ceiling: a
 # connect error of another transport (a stdio upstream that died, an SDK's own class) counts as reached: flagged as
@@ -272,6 +274,10 @@ class PricedUpstream:
             )
         return _Sent(call_id=call_id, result=result, seconds=self._clock() - started)
 
+    def _said(self, result: CallToolResult) -> str | None:
+        """What an error result says; None for any other."""
+        return self._redact(_text(result))[:SAID_MAX_CHARS] if result.is_error else None
+
     def _record(
         self,
         call: _Call,
@@ -298,6 +304,7 @@ class PricedUpstream:
             seconds=sent.seconds if sent else 0.0,
             error=sent.error if sent else error,
             is_error=bool(sent and sent.result and sent.result.is_error),
+            said=self._said(sent.result) if sent and sent.result else None,
             refused=refused,
             would_cost_usd=would_cost_usd,
             dropped_args=call.dropped_args,
@@ -305,6 +312,10 @@ class PricedUpstream:
             attempts=attempts,
             call_id=sent.call_id if sent else None,
         )
+
+
+def _text(result: CallToolResult) -> str:
+    return "\n".join(block.text for block in result.content if isinstance(block, TextContent))
 
 
 def _pricer(rules: ProxyRules, estimate: Estimate) -> ListPricer | None:

@@ -61,7 +61,7 @@ def answer_line(
             fee_usd=fee,
             fee_source="reported" if record.how in REPORTED_HOWS else "estimated",
             flagged=record.flagged,
-            error=record.error or (REFUSED if record.refused else None) or ("tool error" if record.is_error else None),
+            error=record.error or (REFUSED if record.refused else None) or _tool_error(record),
         )
         for record, fee in zip(calls, fees, strict=True)
     ]
@@ -76,6 +76,12 @@ def answer_line(
         latency_s=process.seconds,
         latency_net_s=process.seconds,
     )
+
+
+def _tool_error(record: CallRecord) -> str | None:
+    if not record.is_error:
+        return None
+    return f"tool error: {record.said}" if record.said else "tool error"
 
 
 def _netted_fees(calls: Sequence[CallRecord]) -> list[float | None]:

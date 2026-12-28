@@ -24,6 +24,7 @@ class CallRecord(Record):
     seconds: float = 0.0
     error: str | None = None  # the call never got a result: refused as not offered, or the upstream raised
     is_error: bool = False  # the upstream answered with an error result
+    said: str | None = None  # the text of that error result, redacted: whose fault it was stands only there
     refused: bool = False  # over the budget: not sent
     would_cost_usd: float | None = None  # a refused call's price
     dropped_args: list[str] = Field(default_factory=list)
