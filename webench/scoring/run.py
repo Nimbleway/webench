@@ -53,6 +53,7 @@ class ScoreSummary(Record):
     skipped: int
     stopped: str | None
     cost_usd: float | None
+    known_usd: float  # the sum of the known costs, also when another is unknown and ``cost_usd`` is None
 
 
 @dataclass
@@ -118,6 +119,7 @@ class _Tally:
             skipped=self.skipped,
             stopped=stopped,
             cost_usd=None if self.meter.unknown else self.meter.spent_usd,
+            known_usd=self.meter.spent_usd,
         )
 
 
