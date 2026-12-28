@@ -176,6 +176,8 @@ class ReportText(_VersionPart):
     hallucinations: str
     item_separator: str
     summary: str
+    # When set, shown instead of ``citations_none_opened`` when every checked citation was withheld (``verdicts``).
+    citations_withheld: str | None = None
 
 
 class EvidenceSettings(_VersionPart):

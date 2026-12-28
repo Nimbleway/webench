@@ -9,6 +9,7 @@ from web_evals.scoring.judge_version import VERSIONS_DIR, load_version
 
 FROZEN = {
     "web-evals-v1.0": "24de35fa040f06105285db5fd86126f11098d38daf29c915e66bd7b5f42ab995",
+    "exp-web-evals-joined": "049ded3c4ed207f844bc4de51a5963df247254d1c413959d3d219ca6df886486",
 }
 
 

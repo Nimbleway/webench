@@ -665,6 +665,9 @@ internal and may change in any release.
 - Versions are named `web-evals-v<major>.<minor>`; `web-evals-v1.0` is the first. Results record it as
   `judge_version`. The name is part of each question's key, which picks its evidence provider, so a version is
   never renamed.
+- A version named `exp-...` is an experiment: a run uses it only when it asks for it (`--judge-version
+  exp-web-evals-joined`), it is never the default, and its scores aren't comparable with another version's. It is
+  pinned and kept like every other version.
 - New runs use the default version (`web-evals-v1.0`). It moves to a new version only after that version
   has been checked against human reviewers, as `web-evals-v1.0` was (below).
 - The package follows [Semantic Versioning](https://semver.org/); see [CHANGELOG.md](CHANGELOG.md).
