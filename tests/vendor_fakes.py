@@ -12,6 +12,7 @@ from typing import Any
 from tests.fixtures import FakeWriter, prompt
 from webench.config import VendorConfig
 from webench.tools import CallContext
+from webench.vendors.ports import HttpClient
 
 CONFIG_DATA = Path(__file__).parent / "data" / "configs"
 VENDOR_CONFIGS = CONFIG_DATA / "vendor_configs.toml"
@@ -208,7 +209,7 @@ def price_for(config: VendorConfig) -> float | None:
 
 
 def ctx(
-    router: FakeRouter | None = None, http: FakeHttp | None = None, writer: FakeWriter | None = None
+    router: FakeRouter | None = None, http: HttpClient | None = None, writer: FakeWriter | None = None
 ) -> CallContext:
     return CallContext(
         router=router or FakeRouter(),

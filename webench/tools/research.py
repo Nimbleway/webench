@@ -1,4 +1,5 @@
-"""Research: the vendor's own response, as-is, through WebRouter.
+"""Research: the vendor's own response, as-is, through WebRouter, or from the vendor's own agent
+(``direct.exa_agent``).
 
 Research by search (``config.SEARCH_BACKED_RESEARCH``) is the exception: its vendor returns results, not an answer,
 so the answer writer writes the response from them, as for Search.
@@ -11,6 +12,7 @@ from webench.config import SEARCH_BACKED_RESEARCH, VendorConfig
 from webench.models import Prompt, Vertical
 from webench.tools.base import CallContext, ResponseDraft, classified
 from webench.tools.search import own_answer, written_from_results
+from webench.vendors.direct.exa_agent import ExaAgent
 from webench.vendors.errors import VendorFailure
 from webench.vendors.models import VendorOutput
 from webench.vendors.ports import ResearchJob
@@ -35,17 +37,18 @@ class ResearchTool:
 
     async def _call(self, config: VendorConfig, query: str, params: Mapping[str, Any]) -> VendorOutput:
         context = self.context
-        if config.vendor in SEARCH_BACKED_RESEARCH:
+        if config.searches_for_research:
             found = await search(config, query, context.router)
             return found.model_copy(update={"tool": "research"})
-        submitted, job = await submit_research(config, query, context.router, params)
+        asked = ExaAgent(context.http) if config.asks_own_agent else context.router
+        submitted, job = await submit_research(config, query, asked, params)
         self._jobs[job.job_id] = (job, params)
         return submitted
 
     async def poll(self, config: VendorConfig, submitted: VendorOutput) -> VendorOutput:
         """Wait for the job ``call`` submitted. WebRouter can't re-attach to a job from another process, so a job
         lost to a crash is submitted again on resume (counted as re-paid)."""
-        if config.vendor in SEARCH_BACKED_RESEARCH:
+        if config.searches_for_research:
             # ``call`` already timed the whole answer, and the runner adds a poll's wait to it: nothing was waited.
             return submitted.model_copy(update={"latency_s": 0.0})
         submitted_job = self._jobs.get(submitted.request_id or "")
@@ -62,6 +65,6 @@ class ResearchTool:
         """The vendor's response (or the JSON of its structured response), its citations, one vendor step; a
         blank response raises ``VendorOutputFailure("vendor", "empty")``. Research by search: the answer writer's
         answer from the results (``written_from_results``)."""
-        if output.vendor in SEARCH_BACKED_RESEARCH:
+        if output.vendor in SEARCH_BACKED_RESEARCH and output.response is None:
             return await written_from_results(self.context, output, prompt)
         return own_answer(output)

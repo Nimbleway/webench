@@ -101,7 +101,7 @@ async def test_exa_deep_search_answer_writer_failure_is_the_answer_writers_step(
 
 def test_exa_deep_search_is_priced_as_the_search_webrouter_runs() -> None:
     configs = load_vendor_configs(REPO_CONFIGS).configs.values()
-    readers = {chosen.tier: chosen for chosen in configs if (chosen.vendor, chosen.tool) == ("exa", "research")}
+    readers = {chosen.tier: chosen for chosen in configs if chosen.searches_for_research}
     asked: list[tuple[str, str, str | None]] = []
 
     def row_of(vendor: str, method: str, mode: str | None) -> None:
