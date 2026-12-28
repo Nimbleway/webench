@@ -11,7 +11,15 @@ import pytest
 from web_router.routing.contract import RouteRequest
 from web_router.routing.data_driven import DataDrivenRouter
 
-from tests.router_fakes import RELEASE_TOML, row, write_datasets, write_jsonl, write_manifest, write_release
+from tests.router_fakes import (
+    BENCHMARK_ROWS,
+    RELEASE_TOML,
+    row,
+    write_datasets,
+    write_jsonl,
+    write_manifest,
+    write_release,
+)
 from webench.api.router_build import BuildToolTableRequest, build_stage2, build_tool_table
 from webench.cli import __main__ as cli
 from webench.errors import (
@@ -32,7 +40,7 @@ from webench.hashing import file_sha256
 from webench.release import read_release
 from webench.router import eval as router_eval
 from webench.router.candidate import CANDIDATE_FILE, candidate_lock, read_candidate, write_atomically
-from webench.router.eval import ROUTER_EVAL_FILE, RouterEvalRequest, evaluate_router, pick_tool
+from webench.router.eval import ROUTER_EVAL_FILE, RouterEvalRequest, evaluate_router, load_routers, pick_tool
 from webench.router.rows import TrainingRow
 
 TOOL_TABLE = RELEASE_TOML.replace("min_count = 2", "min_count = 1")
@@ -512,6 +520,19 @@ def test_pick_tool_ranks_as_webrouters_data_driven_router() -> None:
             0
         ]
         assert pick_tool(router.table, query) == expected
+
+
+@pytest.mark.parametrize("depth", ["", STAGE2], ids=["table", "depth"])
+def test_load_routers_holds_browse_back_as_webrouter_does_by_default(tmp_path: Path, depth: str) -> None:
+    browse_first = [row("alpha", "browse", f"Write a report comparing the top {n} tablets") for n in (6, 7)]
+    request = setup(
+        tmp_path, release=TOOL_TABLE + depth + ROUTER_EVAL, more_files={"train.jsonl": [*BENCHMARK_ROWS, *browse_first]}
+    )
+    query = "Write a report comparing the top 5 phone makers"
+    routers, _ = load_routers(request.candidate, read_release(request.release), request.release)
+    assert pick_tool(routers.table, query) == "browse"
+    assert routers.route(query)["table"] == "research"
+    assert "browse" not in routers.route(query).values()
 
 
 def test_cli_prints_the_table_and_where_it_wrote(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

@@ -364,8 +364,9 @@ uv run --extra train webench router e2e --run runs/v3/<folder> --candidate <fold
   the instructions and task when the vendor uses them). Each answer supplies its own
   question date (`asked_at`, falling back to `started_at`). Different renderings count as `different_questions`
   under `left_out`. The policies are `always_search`,
-  `table` and `two_stage` (the candidate's routers, read as `router eval` reads them; a pick other than research
-  falls back to search), `always_research`, `best` (the higher-scored answer, search on a tie).
+  `table` and `two_stage` (the candidate's routers, with browse held back as WebRouter does by default, so the row's
+  next tool is read; a pick other than research falls back to search), `always_research`, `best` (the higher-scored
+  answer, search on a tie).
 - **Per policy:** quality (the board's rule, 0-1; printed 0-100), the paired difference against always-search with a
   seeded bootstrap 95% interval, the share fully correct (factual accuracy, coverage and hallucination all at least
   9), research share, cost per question (over `costed`: the questions with a known cost for every step of both answers, the

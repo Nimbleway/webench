@@ -6,8 +6,8 @@ policy is then scored offline on the questions where both are judged, with no ex
 
 - ``always_search`` and ``always_research``;
 - ``table`` and, when the candidate has a depth model, ``two_stage``: the candidate's routers (``router eval``'s,
-  read the same way) pick per question; a pick other than research (extract, browse) falls back to search, since
-  these are open-web questions;
+  with browse held back, WebRouter's default) pick per question; a pick other than research (extract) falls back to
+  search, since these are open-web questions;
 - ``best``: whichever answer scored higher, search on a tie (the ceiling).
 
 Per policy: mean quality (0-1, the board's rule), the paired difference against always-search with a seeded

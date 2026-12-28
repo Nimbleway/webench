@@ -376,18 +376,20 @@ def _routers(folder: Path, candidate: Candidate, settings: _Settings) -> Routers
 def load_routers(folder: Path, release: Release, path: Path) -> tuple[Routers, dict[str, str]]:
     """The candidate's routers, read with WebRouter's code from its files once each is checked against its
     candidate.json and ``release`` (read from ``path``) it is evaluated under, and the sha256 candidate.json records
-    for each file: the ones the bytes read were checked against (``router e2e`` asks the routers as ``router eval``
-    does, and cites these). Of the release, only what the files were built by is read: ``[tool_table]`` and, for a
-    depth model, ``[stage2]`` (ReleaseTargetMissing without one); asking a router needs no ``[router_eval]``."""
+    for each file: the ones the bytes read were checked against (``router e2e`` cites these). Browse is held back, as
+    WebRouter does by default: ``router e2e`` asks what a caller who changes nothing gets. Of the release, only what the
+    files were built by is read: ``[tool_table]`` and, for a depth model, ``[stage2]`` (ReleaseTargetMissing without
+    one); asking a router needs no ``[router_eval]``."""
     candidate = _candidate(folder)
     if release.tool_table is None:
         raise ReleaseTargetMissing(str(path), "tool_table")
     table = _table(folder, candidate, release.tool_table)
     if STAGE2_ARTIFACT not in candidate.artifacts:
-        return Routers(table=table), dict(candidate.files)
+        return Routers(table=table, browse=False), dict(candidate.files)
     if release.stage2 is None:
         raise ReleaseTargetMissing(str(path), "stage2")
-    return Routers(table=table, depth=_depth(folder, candidate, release.stage2)), dict(candidate.files)
+    routers = Routers(table=table, depth=_depth(folder, candidate, release.stage2), browse=False)
+    return routers, dict(candidate.files)
 
 
 class _TrainingInputs(Record):

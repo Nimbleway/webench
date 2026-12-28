@@ -10,7 +10,15 @@ from typing import Any
 import pytest
 
 from tests.fixtures import SCORER, T0, manifest, prompt, response, verdict
-from tests.router_fakes import BENCHMARK_ROWS, RELEASE_TOML, row, write_datasets, write_jsonl, write_manifest, write_release
+from tests.router_fakes import (
+    BENCHMARK_ROWS,
+    RELEASE_TOML,
+    row,
+    write_datasets,
+    write_jsonl,
+    write_manifest,
+    write_release,
+)
 from webench.api.router_build import BuildToolTableRequest, build_tool_table
 from webench.cli import __main__ as cli
 from webench.errors import NotAPairedRun
