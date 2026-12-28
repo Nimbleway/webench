@@ -583,3 +583,21 @@ def test_judge_scores_under_the_policy_it_is_given_into_a_file_named_for_it(
     )
     assert seen == [policy or EvidencePolicy()] and out.scorer_version == SCORER + suffix
     assert folder.scorer_versions() == [out.scorer_version]
+
+
+def test_another_judge_versions_scores_go_to_a_file_of_their_own_beside_the_defaults(tmp_path: Path) -> None:
+    folder = RunFolder(tmp_path)
+    folder.prompts.write_text(prompt("p1").model_dump_json(by_alias=True) + "\n")
+    folder.responses.write_text(response("p1", "exa.research@high").model_dump_json() + "\n")
+    folder.manifest.write_text(manifest("exa.research@high").model_dump_json())
+    runtime = Runtime(
+        scorer=lambda env, policy: scorer(FakeJudge(), policy=policy),
+        judges=lambda env, policy, version: scorer(FakeJudge(version), policy=policy),
+        clock=FakeClock(),
+    )
+    assert api.judge(tmp_path, {}, runtime=runtime).scorer_version == SCORER
+    planned = api.plan_judge(tmp_path, {}, judge_version="exp-other", runtime=runtime)
+    out = api.judge(tmp_path, {}, judge_version="exp-other", runtime=runtime)
+    assert planned.scorer_version == out.scorer_version and out.scorer_version.startswith("exp-other@")
+    assert (planned.calls, out.scored) == (1, 1)  # the default's verdict doesn't count as this version's
+    assert folder.scorer_versions() == sorted([SCORER, out.scorer_version])

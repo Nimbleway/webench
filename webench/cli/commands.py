@@ -250,7 +250,9 @@ class Commands:
         run_dir = resolve(self.root, cmd.run)
         repeat = None if cmd.repeat_sample is None else self.api.Repeat(size=cmd.repeat_sample, seed=cmd.seed)
         if cmd.dry_run:
-            plan = self.api.plan_judge(run_dir, self.env, evidence=cmd.policy(), repeat=repeat)
+            plan = self.api.plan_judge(
+                run_dir, self.env, evidence=cmd.policy(), repeat=repeat, judge_version=cmd.judge_version
+            )
             print(plan.run_dir)
             cost = estimate(plan.estimated_cost_usd, plan.estimated_cost_source)
             print(f"{plan.scorer_version} {plan.judge_pass} pass: {plan.calls} answers to judge, {cost}")
@@ -258,7 +260,13 @@ class Commands:
                 print(f"--max-usd stops starting answers at ${cmd.max_usd:.2f} of known spend")
             return 0
         out = self.api.judge(
-            run_dir, self.env, workers=cmd.workers, evidence=cmd.policy(), repeat=repeat, max_usd=cmd.max_usd
+            run_dir,
+            self.env,
+            workers=cmd.workers,
+            evidence=cmd.policy(),
+            repeat=repeat,
+            max_usd=cmd.max_usd,
+            judge_version=cmd.judge_version,
         )
         print(out.run_dir)
         print(f"{out.scorer_version} {out.judge_pass} pass: {out.scored} scored, {out.unscored} not scored")
