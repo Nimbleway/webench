@@ -6,7 +6,7 @@ and starts 1,200 after the one before, so on a page of 3,000 the first is lines 
 
 from __future__ import annotations
 
-import time
+import timeit
 
 import pytest
 
@@ -245,12 +245,20 @@ def test_a_comma_or_dot_that_only_separates_numbers_does_not_join_them(text: str
     ],
     ids=["1a", "1a-found", "1.1.1a", "1,234", "1,234-found", "one-long-number", "dots", "digits", "letters"],
 )
-def test_a_search_of_a_million_characters_takes_less_than_two_seconds(repeated: str, text: str, says: str) -> None:
-    # The short pages come first: a search whose time grows with the square of the length fails on 100,000
-    # characters, in a minute, and not on 1,000,000, in hours.
-    for chars in (1_000, 10_000, 100_000, 1_000_000):
+def test_the_time_a_search_takes_grows_with_the_page_and_not_with_its_square(
+    repeated: str, text: str, says: str
+) -> None:
+    def seconds(chars: int) -> float:
         page = (repeated * chars)[:chars]
-        started = time.process_time()
         result = search_in(page, text)
-        assert time.process_time() - started < 2
         assert result.startswith(says) and f" {chars:,} characters" in result
+        return min(timeit.repeat(lambda: search_in(page, text), number=1, repeat=3))
+
+    # Ten times the page takes about 10 times as long, and about 100 times if the time grows with the square. Only the
+    # ratio counts, so a slow machine passes; a busy one slows some runs, hence the fastest of three. The short pages
+    # come first: some patterns take hours on the longest.
+    before = seconds(1_000)
+    for chars in (10_000, 100_000, 1_000_000):
+        now = seconds(chars)
+        assert now < 30 * before
+        before = now
