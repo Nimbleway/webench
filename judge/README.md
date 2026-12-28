@@ -753,8 +753,8 @@ Cost per answer depends on the model, the provider's prices and the answer. What
 - **Model calls.** The verifier runs a tool-use loop: one model call per step, until it writes its report.
   The judge then makes one call per dimension that applies.
 - **Web calls.** The verifier's budget is 16 searches and page reads per answer (the turn that reaches it
-  can run a few more), each billed by the
-  evidence provider.
+  can run a few more), each billed by the evidence provider. When every one of them fails, the verifier starts
+  again, and only the last round's calls are counted and priced.
 - **Tokens.** Long answers, many citations and long pages read mean more input tokens.
 - **Prompt caching.** Each verifier step sends its whole history again, so its calls are marked for prompt
   caching where the host supports it (Valar, and Claude on Bedrock or through LiteLLM; OpenAI caches a repeated
