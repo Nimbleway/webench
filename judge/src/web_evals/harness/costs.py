@@ -44,8 +44,9 @@ from web_evals.harness.records import Cost, ScoreRecord
 from web_evals.types import Usage
 
 # The WebRouter price list's method for each of the verifier's web tools (``verifier.TOOL_HANDLERS``; a test keeps
-# the two in step, so a new tool is priced, not silently unknown).
-_WEB_TOOL_METHODS = {"web_search": "search", "fetch_page": "extract"}
+# the two in step, so a new tool is priced, not silently unknown). A page is paid for once however often it is searched,
+# so counting every ``find_in_page`` as a read can only overstate a cost.
+_WEB_TOOL_METHODS = {"web_search": "search", "fetch_page": "extract", "find_in_page": "extract"}
 
 
 @validated_dataclass(frozen=True)
