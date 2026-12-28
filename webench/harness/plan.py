@@ -21,7 +21,13 @@ UNUSED_MAX_CALLS, UNUSED_MAX_TURNS = 10, 14
 ``AgentConfig`` requires them. Fixed here (at the agent loop's values when harness runs began, so their hashes hold),
 not read from ``agent_configs.toml``, so editing the agent loop's limits never changes a harness config's hash."""
 SERVER_SECTIONS: Mapping[Server, tuple[str, ...]] = MappingProxyType(
-    {"nimble-mcp": ("nimble",), "webrouter-mcp": ("webrouter",), "webrouter-nimble-only": ("webrouter", "nimble_only")}
+    {
+        "nimble-mcp": ("nimble",),
+        "exa-mcp": ("exa",),
+        "parallel-mcp": ("parallel",),
+        "webrouter-mcp": ("webrouter",),
+        "webrouter-nimble-only": ("webrouter", "nimble_only"),
+    }
 )
 """The ``harness_configs.toml`` sections each server's launch reads."""
 

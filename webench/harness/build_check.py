@@ -28,9 +28,12 @@ def model_keys(arm: HarnessArm, codex_auth: Path | None) -> tuple[str, ...]:
 
 
 def server_keys(arm: HarnessArm, settings: HarnessSettings, build_key_names: tuple[str, ...]) -> tuple[str, ...]:
-    """The keys the arm's MCP server reads: every key ``build_key_names`` gives for WebRouter's, else Nimble's (the
-    Nimble MCP's bearer, and the Nimble-only router's one provider)."""
-    return build_key_names if arm.server == "webrouter-mcp" else (settings.nimble.bearer_env,)
+    """The keys the arm's MCP server reads: every key ``build_key_names`` gives for WebRouter's, a hosted server's
+    own, else Nimble's (the Nimble MCP's bearer, and the Nimble-only router's one provider)."""
+    if arm.server == "webrouter-mcp":
+        return build_key_names
+    hosted = {"exa-mcp": settings.exa, "parallel-mcp": settings.parallel}.get(arm.server)
+    return (hosted.key_env if hosted else settings.nimble.bearer_env,)
 
 
 def any_of(names: Sequence[str]) -> KeyNeed:

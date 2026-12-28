@@ -1,10 +1,11 @@
 """What each call costs at list price. Nimble's MCP states no cost, so its calls are priced from their arguments
 before they are sent; WebRouter states a finished call's cost, and a research or browse job is priced when it
-starts. Prices come from WebRouter's own price list (``Estimate``), the one its router budgets with."""
+starts. Prices come from WebRouter's own price list (``Estimate``), the one its router budgets with. Other companies'
+hosted servers are priced in ``webench.harness.proxy.hosted``."""
 
 from collections.abc import Callable, Mapping
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Protocol
 
 from webench.harness.arms import NIMBLE
 from webench.harness.settings import NimblePrices
@@ -32,8 +33,12 @@ STATED_COST = "cost_usd"
 """How a call is priced when WebRouter's result states its cost."""
 SETTLED_COST = "job cost_usd less its start price"
 """How a job's finished status is priced: the cost WebRouter states, less what the job was charged at its start."""
-REPORTED_HOWS = frozenset({STATED_COST, SETTLED_COST})
-"""The prices WebRouter stated rather than ones estimated here."""
+HOSTED_STATED = "stated by the server"
+"""How a call to another company's hosted MCP server is priced when the server states its cost."""
+HOSTED_SETTLED = "job's stated cost less its start price"
+"""How a call is priced whose result says what an earlier call's job cost at such a server."""
+REPORTED_HOWS = frozenset({STATED_COST, SETTLED_COST, HOSTED_STATED, HOSTED_SETTLED})
+"""The prices a server stated rather than ones estimated here."""
 
 
 AGENT_EFFORT_MODES = MappingProxyType(
@@ -43,6 +48,18 @@ AGENT_EFFORT_MODES = MappingProxyType(
 FREE = Price(usd=0.0, how="free")
 
 OPEN_JOB_STATES = ("running", "pending", "queued", None)
+
+
+class ListPricer(Protocol):
+    """Prices a call from its arguments, before it is sent, and again from its answer."""
+
+    def price(self, tool: str, args: Mapping[str, Any]) -> Price: ...
+
+    def settled(
+        self, price: Price, tool: str, args: Mapping[str, Any], body: Mapping[str, Any], meta: Mapping[str, Any] | None
+    ) -> Price:
+        """What the answered call cost: ``price``, unless its result (``body``, ``meta``) says otherwise."""
+        ...
 
 
 class NimblePricer:
@@ -74,6 +91,11 @@ class NimblePricer:
             self._agent_efforts[str(name)] = str(args["effort"]).lower()
         found = self._priced[tool](args) if tool in self._priced else self._fixed.get(tool, FREE)
         return found.model_copy(update={"provider": NIMBLE})
+
+    def settled(
+        self, price: Price, tool: str, args: Mapping[str, Any], body: Mapping[str, Any], meta: Mapping[str, Any] | None
+    ) -> Price:
+        return price  # Nimble's MCP states no cost
 
     def _search(self, args: Mapping[str, Any]) -> Price:
         depth = str(args.get("search_depth") or "standard").lower()

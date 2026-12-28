@@ -585,11 +585,12 @@ uv run webench agent --harness codex --model gpt-6.2-sol --arm webrouter-mcp --c
 uv run webench check --rules harness-health --run runs/agent/<nimble> --run runs/agent/<wr>
 ```
 
-- **Arms** are three options, never a name to parse: `--arm nimble-mcp|webrouter-mcp|webrouter-nimble-only`
-  (Nimble's hosted MCP; `web-router-mcp` serving `web_run`; WebRouter with Nimble as its only provider through its
-  own `provider_config` chain, `webench.harness.nimble_only`), `--cost-budget none|enforced|told` and
-  `--time-budget none|told`. A WebRouter version is a build (`--webrouter`, `--release`), not an arm. What each arm
-  sends (prompt wording, blocked Nimble tools, served, hidden and stripped tools, time limits, budget draws) is in
+- **Arms** are three options, never a name to parse:
+  `--arm nimble-mcp|exa-mcp|parallel-mcp|webrouter-mcp|webrouter-nimble-only`
+  (Nimble's, Exa's or Parallel's hosted MCP; `web-router-mcp` serving `web_run`; WebRouter with Nimble as its only
+  provider through its own `provider_config` chain, `webench.harness.nimble_only`),
+  `--cost-budget none|enforced|told` and `--time-budget none|told`. A WebRouter version is a build (`--webrouter`, `--release`), not an arm. What each arm
+  sends (prompt wording, a hosted server's address, prices and blocked tools, served, hidden and stripped tools, time limits, budget draws) is in
   `harness_configs.toml`. The config's hash covers those settings for its arm and model and the CLI's version.
   Answers of different versions never pool. Editing `[provider_check]` or another model's prices keeps the hash.
   A resume with a question left to ask whose config hash differs from the one its folder holds under that name (a
@@ -612,8 +613,13 @@ uv run webench check --rules harness-health --run runs/agent/<nimble> --run runs
   and the median time of its cost-told `nimble-mcp` answers (its no-budget ones when it has none), times 2^u per
   question, stratified by tool and seeded (`[budgets.*]`). It sets only the kinds the arm has. The draw is kept in
   the run's `budgets.json`; a resume reads it and refuses another reference, seed, `--budgets-ids` or question set
-  (`BudgetsChanged`). Nimble's MCP has no budget of its own, so the proxy reserves each call's price before sending
-  it and refuses one that doesn't fit; WebRouter keeps its own (`WEB_ROUTER_MCP_MAX_COST_USD`).
+  (`BudgetsChanged`). A hosted MCP (Nimble's, Exa's, Parallel's) gets no budget, so the proxy reserves each call's
+  price before sending it and refuses one that doesn't fit; WebRouter keeps its own (`WEB_ROUTER_MCP_MAX_COST_USD`).
+- **Exa's and Parallel's servers** need `EXA_API_KEY` or `PARALLEL_API_KEY`. A call costs what the server states for
+  it, else its list price (`[exa.prices]`, `[parallel.prices]`: read them again on the price pages before a paid
+  run). A stated $0 is an account's free allowance, so it counts at list price. A call with neither is of unknown
+  cost and flagged, never free. An Exa Agent run counts at its effort's price, a metered one at its cap and flagged,
+  until it ends and states its cost. The vendor of the arm never fact-checks its own answers.
 - **Provider check:** before a WebRouter arm asks anything, `python -m webench.harness.providers` makes one small
   real call to every backend its build's router can pick (a search, an extract; a research or browse job submitted,
   not waited on); a failed search or extract is tried once more (both attempts kept and counted, the backend judged

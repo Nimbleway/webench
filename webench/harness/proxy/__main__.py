@@ -10,6 +10,7 @@ import json
 import os
 import signal
 import time
+from collections.abc import Mapping
 from contextlib import AsyncExitStack
 from pathlib import Path
 
@@ -29,30 +30,34 @@ from web_router.prices import estimate
 
 from webench.harness.calls import CallRecord
 from webench.harness.proxy.server import UPSTREAM_READ_TIMEOUT_S, ProxyRules, proxy_server
-from webench.harness.settings import NimblePrices
+from webench.harness.settings import HostedPrices, NimblePrices
 from webench.secrets import redactor
 from webench.vendors.keys import secret_values
 
 
 def main(argv: list[str] | None = None) -> None:
     """Parses the flags (``--upstream-url`` with ``--bearer-env``, or ``--upstream-cmd`` with ``--pass-env``;
-    ``--hide-tools``; ``--strip-args tool:arg,arg`` repeated; ``--price nimble|webrouter``; ``--nimble-prices``;
-    ``--budget``; ``--log``) and serves."""
+    ``--key-header``; ``--hide-tools``; ``--strip-args tool:arg,arg`` repeated; ``--price nimble|hosted|webrouter``;
+    ``--nimble-prices``; ``--hosted-prices``; ``--budget``; ``--log``) and serves."""
     parser = argparse.ArgumentParser(prog="python -m webench.harness.proxy")
     upstream = parser.add_mutually_exclusive_group(required=True)
     upstream.add_argument("--upstream-cmd", type=json.loads, help="the upstream's stdio command, as a JSON list")
     upstream.add_argument("--upstream-url", help="the upstream's streamable HTTP URL")
-    parser.add_argument("--bearer-env", help="the environment variable holding the upstream URL's bearer token")
+    parser.add_argument("--bearer-env", help="the environment variable holding the upstream URL's key")
+    parser.add_argument("--key-header", help="the header the key is sent in as it is (default: as a bearer token)")
     parser.add_argument(
         "--pass-env", default="", help="variables the stdio upstream gets, comma-separated; it gets no other"
     )
     parser.add_argument("--hide-tools", default="", help="tools not offered, comma-separated")
     parser.add_argument("--strip-args", action="append", default=[], help="tool:arg,arg taken out of that tool")
-    parser.add_argument("--price", choices=["nimble", "webrouter"], required=True)
+    parser.add_argument("--price", choices=["nimble", "hosted", "webrouter"], required=True)
     parser.add_argument(
         "--nimble-prices", type=NimblePrices.model_validate_json, help="Nimble's list prices as JSON (--price nimble)"
     )
-    parser.add_argument("--budget", type=float, help="the question's web budget in USD (Nimble)")
+    parser.add_argument(
+        "--hosted-prices", type=HostedPrices.model_validate_json, help="a hosted server's list prices as JSON"
+    )
+    parser.add_argument("--budget", type=float, help="the question's web budget in USD (not for WebRouter)")
     parser.add_argument("--log", type=Path, required=True, help="the file each call is appended to as a JSON line")
     args = parser.parse_args(argv)
     strip: dict[str, frozenset[str]] = {}
@@ -65,8 +70,17 @@ def main(argv: list[str] | None = None) -> None:
         price=args.price,
         budget_usd=args.budget,
         nimble_prices=args.nimble_prices,
+        hosted_prices=args.hosted_prices,
     )
     asyncio.run(_serve(args, rules))
+
+
+def upstream_headers(key_env: str | None, key_header: str | None, env: Mapping[str, str]) -> dict[str, str] | None:
+    """The headers that carry the upstream's key, the value of ``key_env``: in ``key_header`` as it is, else as a
+    bearer token. None for an upstream without a key."""
+    if key_env is None:
+        return None
+    return {key_header: env[key_env]} if key_header else {"Authorization": f"Bearer {env[key_env]}"}
 
 
 async def _serve(args: argparse.Namespace, rules: ProxyRules) -> None:
@@ -97,7 +111,7 @@ async def _proxy(args: argparse.Namespace, rules: ProxyRules) -> None:
             target = StdioServerParameters(command=command[0], args=command[1:], env=passed)
             client = Client(target, read_timeout_seconds=UPSTREAM_READ_TIMEOUT_S)
         else:
-            headers = {"Authorization": f"Bearer {os.environ[args.bearer_env]}"} if args.bearer_env else None
+            headers = upstream_headers(args.bearer_env, args.key_header, os.environ)
             http = await stack.enter_async_context(create_mcp_http_client(headers=headers))
             transport = streamable_http_client(args.upstream_url, http_client=http)
             client = Client(transport, read_timeout_seconds=UPSTREAM_READ_TIMEOUT_S)

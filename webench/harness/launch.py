@@ -8,7 +8,7 @@ from types import MappingProxyType
 from typing import Any, Literal
 
 from webench.harness.arms import HarnessArm, QuestionBudget
-from webench.harness.settings import HarnessSettings
+from webench.harness.settings import HarnessSettings, HostedPrices, HostedServer
 from webench.models import Record, Server
 
 UV_DIRS: Mapping[str, tuple[str, ...]] = MappingProxyType(
@@ -45,7 +45,7 @@ class ServerLaunch(Record):
     """The arm's MCP server: its name as the agent sees it, its command, the settings it gets besides keys, and the
     names of the keys it reads: its CLI hands it those and no other key, the model's included."""
 
-    name: Literal["nimble", "webrouter"]
+    name: Literal["nimble", "exa", "parallel", "webrouter"]
     command: tuple[str, ...]
     env: dict[str, str]
     key_names: tuple[str, ...]
@@ -101,10 +101,45 @@ def _nimble_server(given: _ServerArgs) -> ServerLaunch:
     return ServerLaunch(name="nimble", command=command, env={}, key_names=given.key_names)
 
 
+def _hosted_server(given: _ServerArgs, provider: Literal["exa", "parallel"], hosted: HostedServer) -> ServerLaunch:
+    """The proxy in front of another company's hosted MCP, pricing each call by what that server states, else by its
+    list prices, and holding the cost budget."""
+    header = ("--key-header", hosted.key_header) if hosted.key_header else ()
+    command = (
+        *given.proxy,
+        "--upstream-url",
+        hosted.url,
+        "--bearer-env",
+        hosted.key_env,
+        *header,
+        "--price",
+        "hosted",
+        "--hosted-prices",
+        HostedPrices(provider=provider, tools=hosted.prices).model_dump_json(),
+        "--hide-tools",
+        ",".join(hosted.blocked_tools),
+        *_strip_args(hosted.strip),
+    )
+    if given.arm.cost_budget != "none":
+        command += ("--budget", f"{given.budget.cost_usd:.6f}")
+    return ServerLaunch(name=provider, command=command, env={}, key_names=given.key_names)
+
+
+def _exa_server(given: _ServerArgs) -> ServerLaunch:
+    return _hosted_server(given, "exa", given.settings.exa)
+
+
+def _parallel_server(given: _ServerArgs) -> ServerLaunch:
+    return _hosted_server(given, "parallel", given.settings.parallel)
+
+
+def _strip_args(strip: Mapping[str, Sequence[str]]) -> tuple[str, ...]:
+    return tuple(part for tool, args in sorted(strip.items()) for part in ("--strip-args", f"{tool}:{','.join(args)}"))
+
+
 def _webrouter_server(given: _ServerArgs, upstream: _Upstream) -> ServerLaunch:
     """The proxy in front of a stdio WebRouter server, which gets the budgets as its own settings."""
     webrouter = given.settings.webrouter
-    strip_args = [("--strip-args", f"{tool}:{','.join(args)}") for tool, args in sorted(upstream.strip.items())]
     env = {}
     if webrouter.served:
         env = {
@@ -126,7 +161,7 @@ def _webrouter_server(given: _ServerArgs, upstream: _Upstream) -> ServerLaunch:
         "webrouter",
         "--hide-tools",
         ",".join(webrouter.hidden),
-        *(part for pair in strip_args for part in pair),
+        *_strip_args(upstream.strip),
     )
     return ServerLaunch(name="webrouter", command=command, env=env, key_names=given.key_names)
 
@@ -148,7 +183,13 @@ def _webrouter_nimble_only(given: _ServerArgs) -> ServerLaunch:
 
 
 SERVER_LAUNCHES: Mapping[Server, Callable[[_ServerArgs], ServerLaunch]] = MappingProxyType(
-    {"nimble-mcp": _nimble_server, "webrouter-mcp": _webrouter_mcp, "webrouter-nimble-only": _webrouter_nimble_only}
+    {
+        "nimble-mcp": _nimble_server,
+        "exa-mcp": _exa_server,
+        "parallel-mcp": _parallel_server,
+        "webrouter-mcp": _webrouter_mcp,
+        "webrouter-nimble-only": _webrouter_nimble_only,
+    }
 )
 
 

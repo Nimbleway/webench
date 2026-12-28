@@ -40,6 +40,38 @@ class NimbleServer(Record):
     prices: NimblePrices
 
 
+class ListPrice(Record):
+    """The published price (USD) of one call to a tool of another company's hosted MCP server: ``usd``, or the
+    ``usd_by`` of the value the argument ``by`` has, plus ``each_usd`` for every item past ``included``. The items are
+    those of the first name in ``count`` that the result, else the arguments, hold: a list's length, or a number.
+    ``usd`` None: not known."""
+
+    usd: float | None = None
+    by: str | None = None
+    usd_by: dict[str, float] = {}
+    capped: list[str] = []  # the values of ``by`` whose price is the most such a call may cost
+    count: list[str] = []
+    each_usd: float = 0.0
+    included: int = 0
+    job: str | None = None  # the argument naming a job already started: that call is free, the job costs what it states
+
+
+class HostedPrices(Record):
+    provider: str
+    tools: dict[str, ListPrice]
+
+
+class HostedServer(Record):
+    """Another company's own MCP server, as it hosts it for its users."""
+
+    url: str
+    key_env: str
+    key_header: str | None = None  # None: sent as a bearer token
+    blocked_tools: list[str] = []
+    strip: dict[str, list[str]] = {}
+    prices: dict[str, ListPrice]
+
+
 class WebRouterServer(Record):
     """How the WebRouter server is set up. With nothing in ``served`` it gets none of these settings: a default
     installation."""
@@ -105,6 +137,8 @@ class HarnessSettings(Record):
     time_cap_x: float
     wording: Wording
     nimble: NimbleServer
+    exa: HostedServer
+    parallel: HostedServer
     webrouter: WebRouterServer
     webrouter_setups: dict[str, WebRouterServer] = {}
     nimble_only: NimbleOnlyServer

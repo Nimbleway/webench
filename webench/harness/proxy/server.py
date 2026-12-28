@@ -13,17 +13,19 @@ from mcp.types import CallToolRequestParams, CallToolResult, ListToolsResult, Pa
 from pydantic import Field, model_validator
 
 from webench.harness.calls import CallRecord
+from webench.harness.proxy.hosted import HostedPricer
 from webench.harness.proxy.ledger import BudgetUsedUp, Ledger
 from webench.harness.proxy.pricing import (
     SETTLED_COST,
     STATED_COST,
     Estimate,
+    ListPricer,
     NimblePricer,
     Price,
     is_status_poll,
     webrouter_price,
 )
-from webench.harness.settings import NimblePrices
+from webench.harness.settings import HostedPrices, NimblePrices
 from webench.models import Record
 
 BUDGET_MESSAGE = (
@@ -57,14 +59,17 @@ class ProxyRules(Record):
 
     hide: frozenset[str] = frozenset()
     strip: dict[str, frozenset[str]] = Field(default_factory=dict)  # tool -> arguments taken out
-    price: Literal["nimble", "webrouter"]
-    budget_usd: float | None = None  # kept by the proxy for Nimble; WebRouter keeps its own
+    price: Literal["nimble", "hosted", "webrouter"]
+    budget_usd: float | None = None  # kept by the proxy for Nimble and hosted servers; WebRouter keeps its own
     nimble_prices: NimblePrices | None = None  # Nimble's list prices, from the run's harness settings
+    hosted_prices: HostedPrices | None = None  # another hosted server's, from there too
 
     @model_validator(mode="after")
-    def _nimble_has_prices(self) -> "ProxyRules":
+    def _has_prices(self) -> "ProxyRules":
         if self.price == "nimble" and self.nimble_prices is None:
             raise ValueError("Nimble pricing needs nimble_prices: pass --nimble-prices")
+        if self.price == "hosted" and self.hosted_prices is None:
+            raise ValueError("a hosted server's pricing needs hosted_prices: pass --hosted-prices")
         return self
 
 
@@ -158,8 +163,7 @@ class PricedUpstream:
         self._redact = redact
         self._offered = offered
         self._ledger = Ledger(rules.budget_usd)
-        prices = rules.nimble_prices  # set whenever rules.price is "nimble" (ProxyRules checks it)
-        self._pricer = NimblePricer(estimate, prices) if rules.price == "nimble" and prices is not None else None
+        self._pricer = _pricer(rules, estimate)
         self._job_starts: dict[str, Price] = {}  # a job's price when it started, by handle
         self._settled_jobs: set[str] = set()  # handles of jobs whose stated cost has been charged
 
@@ -174,12 +178,13 @@ class PricedUpstream:
             dropped_args=sorted(stripped & set(args)),
         )
         if self._pricer is not None:
-            return await self._nimble(call, self._pricer)
+            return await self._reserved(call, self._pricer)
         return await self._webrouter(call)
 
-    async def _nimble(self, call: _Call, pricer: NimblePricer) -> CallToolResult:
-        """Priced from its arguments and reserved before it is sent. Refunded when the upstream answered with an
-        error or the call never reached it; kept when the upstream raised after it was sent, as Nimble may bill it."""
+    async def _reserved(self, call: _Call, pricer: ListPricer) -> CallToolResult:
+        """Priced from its arguments and reserved before it is sent, then charged at what its result settles.
+        Refunded when the upstream answered with an error or the call never reached it; kept when the upstream raised
+        after it was sent, as it may be billed."""
         price = pricer.price(call.tool, call.args)
         try:
             self._ledger.reserve(price.usd)
@@ -187,12 +192,17 @@ class PricedUpstream:
             await self._log(self._record(call, price, usd=0.0, refused=True, would_cost_usd=price.usd))
             return _error_result(BUDGET_MESSAGE.format(budget=e.budget_usd, spent=e.spent_usd, price=e.price_usd))
         sent = await self._send(call, price.model_copy(update={"how": f"{price.how}; {IN_FLIGHT}"}))
+        reserved_usd = price.usd
         if sent.result is None and sent.reached:
             price = price.model_copy(update={"how": f"{price.how}; {MAY_BE_BILLED}", "flagged": True})
         billed = sent.reached if sent.result is None else not sent.result.is_error
-        if not billed:
-            self._ledger.refund(price.usd)
-        await self._log(self._record(call, price, usd=price.usd if billed else 0.0, sent=sent))
+        if billed and sent.result is not None:
+            price = pricer.settled(price, call.tool, call.args, result_body(sent.result), sent.result.meta)
+        usd = price.usd if billed else 0.0
+        if usd != reserved_usd:
+            self._ledger.refund(reserved_usd)
+            self._ledger.charge(usd)
+        await self._log(self._record(call, price, usd=usd, sent=sent))
         return sent.result or _error_result(str(sent.error))
 
     async def _webrouter(self, call: _Call) -> CallToolResult:
@@ -297,8 +307,17 @@ class PricedUpstream:
         )
 
 
+def _pricer(rules: ProxyRules, estimate: Estimate) -> ListPricer | None:
+    """What prices a call before it is sent; None for WebRouter, whose results state their cost."""
+    if rules.price == "nimble" and rules.nimble_prices is not None:
+        return NimblePricer(estimate, rules.nimble_prices)
+    if rules.price == "hosted" and rules.hosted_prices is not None:
+        return HostedPricer(rules.hosted_prices)
+    return None
+
+
 def result_body(result: CallToolResult) -> dict[str, Any]:
-    """The JSON object a WebRouter result states its cost in: its structured content, else its first text block
+    """The JSON object a result states its cost in: its structured content, else its first text block
     that is a JSON object."""
     if isinstance(result.structured_content, dict):
         return result.structured_content

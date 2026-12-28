@@ -12,7 +12,7 @@ from webench.parity.check import ParityReport, judge_server, refuse_unnamed
 from webench.parity.facts import Facts, ProbeAsk, providers_line
 from webench.parity.rules import PARITY_RULES, load_parity_rules
 
-NIMBLE_SERVER = "nimble-mcp"
+HOSTED_SERVERS = frozenset({"nimble-mcp", "exa-mcp", "parallel-mcp"})
 NIMBLE_ONLY_SERVER = "webrouter-nimble-only"
 PER_QUESTION = "each question's budget"
 
@@ -53,8 +53,9 @@ def check_harness_parity(
     key_names: list[str],
 ) -> ParityReport:
     """ServerDiffersFromDefault when the arm's WebRouter server differs from a default installation in a way the run
-    rules don't name for ``setup``. Nimble's own server isn't ours to install, so its arm has nothing to compare."""
-    if arm.server == NIMBLE_SERVER:
+    rules don't name for ``setup``. A server its company hosts isn't ours to install, so its arm has nothing to
+    compare."""
+    if arm.server in HOSTED_SERVERS:
         return ParityReport()
     run_programs = programs(root, installed)
     calls = installed / "parity-calls.jsonl"  # the proxy's log; the check asks it for no call

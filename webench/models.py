@@ -254,7 +254,7 @@ class WebToolBuild(NamedTuple):
 
 Harness = Literal["claude-code", "codex"]
 """The coding-agent CLI a harness run answers with."""
-Server = Literal["nimble-mcp", "webrouter-mcp", "webrouter-nimble-only"]
+Server = Literal["nimble-mcp", "exa-mcp", "parallel-mcp", "webrouter-mcp", "webrouter-nimble-only"]
 """The one MCP server a harness run reaches the web through."""
 CostBudget = Literal["none", "enforced", "told"]
 TimeBudget = Literal["none", "told"]

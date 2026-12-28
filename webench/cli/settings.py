@@ -620,7 +620,8 @@ class AgentRun(BaseModel):
 
     model: str = Field(description="A model in agent_configs.toml.")
     arm: str = Field(
-        description="alone, native or webrouter; with --harness: nimble-mcp, webrouter-mcp or webrouter-nimble-only."
+        description="alone, native or webrouter; with --harness: nimble-mcp, exa-mcp, parallel-mcp, webrouter-mcp "
+        "or webrouter-nimble-only."
     )
     suite: str = Field(
         description="A suite in data_sets/suites/, or a dataset folder or s3:// location with a manifest.toml."
@@ -657,8 +658,8 @@ class AgentRun(BaseModel):
         default=None,
         description="Answer with a coding-agent CLI instead of the agent loop: claude-code (claude -p) or codex "
         "(codex exec), each in a clean config home, with the --arm MCP server as its only web access. Then --arm is "
-        "nimble-mcp, webrouter-mcp or webrouter-nimble-only, and --webrouter/--release name the WebRouter build that "
-        "runs the server and prices every call.",
+        "nimble-mcp, exa-mcp, parallel-mcp, webrouter-mcp or webrouter-nimble-only, and --webrouter/--release name "
+        "the WebRouter build that runs the server and the proxy.",
     )
     cost_budget: Literal["none", "enforced", "told"] = Field(
         default="none",

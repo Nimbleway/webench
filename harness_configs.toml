@@ -37,6 +37,43 @@ map_usd = 0.001
 crawl_page_usd = 0.001
 crawl_default_limit = 100
 
+[exa]
+# Exa's hosted MCP server with every tool it lists, as Exa's users get it.
+url = "https://mcp.exa.ai/mcp"
+key_env = "EXA_API_KEY"
+key_header = "x-api-key"
+strip = { agent_run = ["budget"] }  # it can raise a metered run's cap to $100
+
+[exa.prices]
+# List prices (USD) of exa.ai/pricing and Exa's Agent docs, read 2026-12-28. The cost Exa states in a result wins.
+web_search_exa = { usd = 0.007, count = ["numResults"], included = 10, each_usd = 0.001 }
+web_fetch_exa = { usd = 0.0, count = ["urls"], each_usd = 0.001 }
+# A run is charged at its effort's price, or at the cap of a metered one, until it ends and states its cost.
+agent_run = { usd = 0.025, by = "effort", usd_by = { minimal = 0.012, low = 0.025, medium = 0.10, high = 0.50, xhigh = 1.00, auto = 5.00, ultra = 20.00 }, capped = ["auto", "ultra"], job = "runId" }
+agent_run_status = { usd = 0.0, job = "runId" }
+
+[parallel]
+# Parallel's hosted MCP server, as Parallel's users get it, but for the tools that set up or end a monitor: a run
+# leaves nothing behind in the account.
+url = "https://mcp.parallel.ai/mcp"
+key_env = "PARALLEL_API_KEY"
+blocked_tools = ["web_monitor_create", "web_monitor_cancel"]
+
+[parallel.prices]
+# List prices (USD) of docs.parallel.ai/getting-started/pricing, read 2026-12-28. The cost Parallel states wins, but
+# for the $0 of an account's free allowance. The MCP server searches in fast mode; web_fetch states fast's price.
+web_search = { usd = 0.001, count = ["results"], included = 10, each_usd = 0.001 }
+web_fetch = { usd = 0.0, count = ["results", "urls"], each_usd = 0.001 }
+web_decisions = { usd = 0.001 }
+image_search = { usd = 0.005, by = "mode", usd_by = { fast = 0.001, advanced = 0.005 } }
+find_verticals = { usd = 0.0 }
+web_monitor_list = { usd = 0.0 }
+web_monitor_events = { usd = 0.0 }
+# With no effort named the server picks one: known only when it states the cost.
+[parallel.prices.web_research]
+by = "reasoning_effort"
+usd_by = { low = 0.01, medium = 0.05, high = 0.25 }
+
 [webrouter]
 # A default installation: the server gets no setting but the question's budgets, and the agent sees every tool and
 # argument it serves.
