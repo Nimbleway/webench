@@ -19,6 +19,7 @@ same questions to each selected config.
 
 Search answers are written by one fixed answer writer, so search vendors are compared on their results. Research
 vendors write their own answers, except configs marked as using the answer writer (`exa.research@*.reader`).
+`exa.research@*.agent` is Exa's own research agent, asked at Exa's API because WebRouter doesn't serve it.
 
 A research call through WebRouter records cost in this order. A call with none is left out of the mean.
 

@@ -2,7 +2,7 @@
 
 import asyncio
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -41,7 +41,7 @@ COMPLETED = {
         "structured": None,
         "grounding": [
             {"field": "text", "citations": [{"url": "https://a.com", "title": "A"}, {"url": "https://b.com"}]},
-            {"field": "text", "citations": [{"url": "https://a.com", "title": "A"}]},
+            {"field": "text", "citations": [{"url": "https://a.com", "title": "A"}, {"title": "no address"}]},
         ],
     },
     "costDollars": {"total": 0.03, "agentCompute": 0.03},
@@ -56,6 +56,7 @@ class ExaService:
     created: tuple[int, Any] = (200, QUEUED)
     posts: list[tuple[str, Any, Mapping[str, str] | None]] = field(default_factory=list)
     gets: list[tuple[str, Mapping[str, str] | None]] = field(default_factory=list)
+    on_post: Callable[[], None] = lambda: None
 
     async def post(
         self,
@@ -66,6 +67,7 @@ class ExaService:
         auth: tuple[str, str] | None = None,
     ) -> httpx.Response:
         self.posts.append((url, json, headers))
+        self.on_post()
         return httpx.Response(self.created[0], json=self.created[1], request=httpx.Request("POST", url))
 
     async def get(self, url: str, *, headers: Mapping[str, str] | None = None) -> httpx.Response:
@@ -144,6 +146,15 @@ async def test_a_read_that_fails_can_be_repeated_and_the_whole_wait_counts() -> 
     assert len(exa.posts) == 1
     begun_long_ago = exa_agent.AgentRun("agent_run_1", time.monotonic() - 100, exa, {})
     assert (await begun_long_ago.aresult()).elapsed_s >= 100
+
+
+async def test_the_time_counts_from_before_the_run_is_started() -> None:
+    exa = ExaService([(200, COMPLETED)])
+    before = time.monotonic()
+    exa.on_post = lambda: time.sleep(0.05)
+    run = await exa_agent.ExaAgent(exa).submit_research("Who won?", provider="exa", api="agent", effort="low")
+    assert run.started - before < 0.05
+    assert (await run.aresult()).elapsed_s >= 0.05
 
 
 async def test_a_run_is_read_in_webrouters_rhythm(monkeypatch: pytest.MonkeyPatch) -> None:

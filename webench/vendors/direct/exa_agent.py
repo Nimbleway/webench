@@ -70,7 +70,7 @@ class AgentRun:
         return AgentAnswer(
             answer=output.get("text") or "",
             structured=output.get("structured"),
-            citations=[Source(url) for url in dict.fromkeys(source["url"] for source in cited)],
+            citations=[Source(url) for url in dict.fromkeys(source["url"] for source in cited if source.get("url"))],
             raw=run,
             request_id=self.job_id,
             cost_usd=(run.get("costDollars") or {}).get("total"),
@@ -100,6 +100,7 @@ class ExaAgent:
         if not (key := os.environ.get(KEY)):
             raise VendorFailure("ours", "config", message=f"{provider}: {KEY} isn't set")
         headers = MappingProxyType({"x-api-key": key})
+        started = time.monotonic()
         response = await self.http.post(RUNS_URL, json={"query": query, "effort": params["effort"]}, headers=headers)
         response.raise_for_status()
-        return AgentRun(job_id=response.json()["id"], started=time.monotonic(), http=self.http, headers=headers)
+        return AgentRun(job_id=response.json()["id"], started=started, http=self.http, headers=headers)
