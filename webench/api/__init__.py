@@ -7,7 +7,7 @@ The exit-code rules live here too, so the CLI stays thin.
 
 from webench.api.check import RunHealthOutcome, check, check_harness
 from webench.api.checks import checks
-from webench.api.commands import board, judge, plan, plan_judge, run, suites, summary
+from webench.api.commands import board, judge, marks, plan, plan_judge, run, suites, summary
 from webench.api.costs import ReconciledConfig, ReconcileOutcome, reconcile_costs
 from webench.api.exit_codes import (
     blocks_run,
@@ -177,6 +177,7 @@ __all__ = [
     "runs_dir",
     "missing_judge_keys",
     "secret_values",
+    "marks",
     "suites",
     "suites_dir",
     "summary",

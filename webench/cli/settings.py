@@ -15,7 +15,7 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
-from webench.models import Server
+from webench.models import Server, Split
 from webench.scoring.checks import closed_book, pairwise, planted_errors
 from webench.scoring.policy import EvidencePolicy
 from webench.validation.stages import Replay, Stage
@@ -119,6 +119,20 @@ class Board(BaseModel):
     labels: list[str] | None = Field(
         default=None,
         description="Also write board-<label>.json and summary-<label>.md for each, over only that label's prompts.",
+    )
+
+
+class Marks(BaseModel):
+    """Show which of the judge's marks each quality gap comes from: every vendor config against the best of its tool.
+    Writes marks.json and marks.md; makes no call."""
+
+    run: Path
+    split: Split = Field(default="test", description="Which split's questions to read.")
+    reference: str | None = Field(
+        default=None, description="The vendor config the others of its tool are set against (default: the best scored)."
+    )
+    scorer_version: str | None = Field(
+        default=None, description="Which verdict file to use; needed only when the run has several."
     )
 
 
@@ -735,6 +749,7 @@ class Webench(BaseSettings):
     run: CliSubCommand[Run] = Field(description=Run.__doc__)
     judge: CliSubCommand[Judge] = Field(description=Judge.__doc__)
     board: CliSubCommand[Board] = Field(description=Board.__doc__)
+    marks: CliSubCommand[Marks] = Field(description=Marks.__doc__)
     summary: CliSubCommand[Summary] = Field(description=Summary.__doc__)
     check: CliSubCommand[Check] = Field(description=Check.__doc__)
     costs: CliSubCommand[Costs] = Field(description=Costs.__doc__)
