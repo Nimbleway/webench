@@ -26,7 +26,8 @@ def test_load_harness_settings_reads_the_file_and_refuses_a_missing_broken_or_un
     assert loaded.timeout_s == 1800
     assert loaded.time_cap_x == 2.0
     assert loaded.nimble.url == "https://mcp.nimbleway.com/mcp"
-    assert loaded.webrouter.strip == {"web_run": ["max_cost_usd", "time_limit_s"]}
+    assert (loaded.webrouter.served, loaded.webrouter.hidden, loaded.webrouter.strip) == ([], [], {})
+    assert loaded.webrouter_setups["planned-methods"].strip == {"web_run": ["max_cost_usd", "time_limit_s"]}
     assert loaded.nimble_only.strip["web_run"] == ["max_cost_usd", "time_limit_s", "provider"]
 
     shipped = SETTINGS_FILE.read_text()
