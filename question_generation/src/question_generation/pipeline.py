@@ -15,7 +15,14 @@ from question_generation.builds import BuildRecipe
 from question_generation.checking import check, drop_reason, noweb
 from question_generation.llm import LLM, Asker, Spend
 from question_generation.overlap import fr_document
-from question_generation.pages import MIN_PAGE_CHARS, fetch_pages, urls_of, urls_of_row, with_feed_text
+from question_generation.pages import (
+    MIN_PAGE_CHARS,
+    fetch_pages,
+    stands_for_its_page,
+    urls_of,
+    urls_of_row,
+    with_feed_text,
+)
 from question_generation.planning import plan
 from question_generation.records import Candidate, Cell, Event, FeedStat, Json
 from question_generation.report import report
@@ -92,6 +99,10 @@ def candidate_record(c: Candidate) -> Json:
     return rec | {"event": {k: v for k, v in c["event"].items() if k != "page_text"}}
 
 
+class NoEvents(ValueError):
+    """The events can't make the build that was asked for. The message says what to do."""
+
+
 def targets(opts: Options) -> dict[Cell, int]:
     """The recipe's or the mode's quotas, scaled to --per-cat and limited to --categories."""
     if (recipe := opts.recipe) is not None:
@@ -133,6 +144,9 @@ async def candidates_and_pages(
     urls = sorted({url for c in cands if "page_text" not in c["event"] for url in urls_of(c["event"])})
     got = await fetch_pages(urls)
     pages = with_feed_text(got.text, events)
+    for c in cands:
+        if stands_for_its_page(c["event"], got.text.get(c["event"]["url"], "")):
+            c["reference_date"] = c["event"]["read_on"]
     fetched = sum(1 for u in urls if len(pages.get(u, "")) >= MIN_PAGE_CHARS)
     print(f"[2] {len(cands)} candidates; fetched {fetched}/{len(urls)} pages", flush=True)
     if got.refused:
@@ -142,7 +156,9 @@ async def candidates_and_pages(
 
 def ingest(out: Path, read: Sequence[feeds.Feed], per_feed: int, seed: int) -> tuple[list[Event], dict[str, FeedStat]]:
     """Read the feeds (step 1) and write their events and per-feed counts to `out`. No model is asked."""
-    events, stats = feeds.discover(per_feed=per_feed, seed=seed, feeds=list(read))
+    found, stats = feeds.discover(per_feed=per_feed, seed=seed, feeds=list(read))
+    today = dt.date.today().isoformat()
+    events: list[Event] = [{**event, "read_on": today} for event in found]
     write_events(out, events, stats)
     return events, stats
 
@@ -157,9 +173,11 @@ def write_events(out: Path, events: list[Event], stats: dict[str, FeedStat]) -> 
 
 
 def ingested(folder: Path, read: Sequence[feeds.Feed]) -> tuple[list[Event], dict[str, FeedStat]]:
-    """What `ingest` wrote to `folder`, of the feeds in `read` only."""
+    """What `ingest` wrote to `folder`, of the feeds in `read` only. NoEvents when it doesn't say when it was read."""
     names = {feed.name for feed in read}
     events = [e for e in cast(list[Event], read_jsonl(folder / EVENTS_FILE)) if e["feed"] in names]
+    if not all(e.get("read_on") for e in events):
+        raise NoEvents(f"{folder} doesn't say when its events were read: read the feeds again with `feeds --out`")
     stats = json.loads((folder / FEED_STATS_FILE).read_text())
     return events, {key: stat for key, stat in stats.items() if key.rsplit(":", 1)[-1] in names}
 
@@ -179,7 +197,13 @@ async def run(opts: Options) -> Json:
     else:
         events, feed_stats = ingest(opts.out, read, opts.per_feed, opts.seed)
     tgt = targets(opts)
-    cands, pages = await candidates_and_pages(opts, usable_events(events, opts), tgt, random.Random(opts.seed))
+    usable = usable_events(events, opts)
+    if opts.recipe and (empty := {category for _, category in tgt} - {e["category"] for e in usable}):
+        raise NoEvents(
+            f"no events for {', '.join(sorted(empty))}: read the feeds again, or build the recipe's other categories "
+            "with --categories"
+        )
+    cands, pages = await candidates_and_pages(opts, usable, tgt, random.Random(opts.seed))
     v1, examples = v1_inputs(opts.v1_data)
     spend = Spend()
     llm = LLM(spend, opts.concurrency)

@@ -1,6 +1,7 @@
 """Recipe files and the `feeds` step: what a file may say, what is refused, and that a build follows it."""
 
 import asyncio
+import datetime as dt
 import json
 import random
 import tomllib
@@ -12,6 +13,7 @@ from conftest import FakeLLM, make_event
 
 from question_generation import builds, cli, pipeline, planning
 from question_generation.feeds import Feed
+from question_generation.pages import Fetched
 from question_generation.pipeline import Options
 from question_generation.recipes import RecipeError
 from question_generation.records import Event
@@ -142,6 +144,72 @@ def test_a_build_from_ingested_events_reads_no_feed_and_keeps_its_recipe(
         "gov/legal:federal_register_rule",
     }
     assert report["totals"]["kept"] == 0  # every page is too short, so no model was asked
+
+
+LONG = "The invented widget weighs 4 kg and costs 9 euros. " * 6
+
+
+def test_a_question_is_dated_to_the_day_its_text_was_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fetch(urls: list[str]) -> Fetched:
+        return Fetched({url: LONG if url.endswith("opens") else "" for url in urls}, frozenset())
+
+    monkeypatch.setattr(pipeline, "fetch_pages", fetch)
+    record = make_event("news", "https://example.com/record", page_text=LONG)
+    summary = make_event("news", "https://example.com/closed", summary=LONG)
+    page = make_event("news", "https://example.com/opens", summary=LONG)
+    folder = ingested_folder(tmp_path / "earlier", [record, summary, page])
+    today = dt.date.today().isoformat()
+    ingested = (folder / "events.jsonl").read_text()
+    assert ingested.count(f'"read_on": "{today}"') == 3
+    (folder / "events.jsonl").write_text(ingested.replace(today, "2026-11-20"))
+    events, _ = pipeline.ingested(folder, [Feed("news", record["feed"], lambda *_: [])])
+    opts = Options(mode="smoke", out=tmp_path, recipe=recipe(tmp_path))
+    cands, _ = asyncio.run(pipeline.candidates_and_pages(opts, events, {("research", "news"): 4}, random.Random(7)))
+    dates = {cand["event"]["url"].rsplit("/", 1)[-1]: cand["reference_date"] for cand in cands}
+    assert dates == {"record": "2026-11-20", "closed": "2026-11-20", "opens": today}
+
+
+def test_events_that_do_not_say_when_they_were_read_are_refused(tmp_path: Path) -> None:
+    folder = ingested_folder(tmp_path / "old", [make_event("news", feed="bbc_world")])
+    rows = [json.loads(line) for line in (folder / "events.jsonl").read_text().splitlines()]
+    (folder / "events.jsonl").write_text("".join(json.dumps(row | {"read_on": None}) + "\n" for row in rows))
+    with pytest.raises(pipeline.NoEvents, match="read the feeds again"):
+        pipeline.ingested(folder, list(builds.every_feed().values()))
+
+
+def build_of(folder: Path, events: Path, *more: str) -> None:
+    recipe(folder)
+    argv = ["--recipe-file", str(folder / "wide_lists.toml"), "--events", str(events), "--out", str(folder / "build")]
+    cli.run_build(cli.command([*argv, *more]))
+
+
+@pytest.fixture
+def writer(monkeypatch: pytest.MonkeyPatch) -> FakeLLM:
+    llm = FakeLLM({"write": '{"skip": true}'})
+    for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.setenv(name, "unused")
+    monkeypatch.setattr(pipeline, "LLM", lambda spend, concurrency: llm)
+    return llm
+
+
+def test_a_category_of_the_recipe_without_events_stops_the_build_before_any_model_call(
+    tmp_path: Path, writer: FakeLLM
+) -> None:
+    events = ingested_folder(tmp_path / "today", [make_event("news", feed="bbc_world", page_text=LONG)])
+    with pytest.raises(SystemExit, match="no events for gov/legal"):
+        build_of(tmp_path, events)
+    assert writer.calls == []
+    build_of(tmp_path, events, "--categories", "news")
+    assert len(writer.calls) == 10
+
+
+def test_the_command_builds_from_the_folder_and_the_recipe_it_is_given(tmp_path: Path, writer: FakeLLM) -> None:
+    news = make_event("news", "https://example.com/a", feed="bbc_world", page_text=LONG)
+    law = make_event("gov/legal", "https://example.com/b", feed="federal_register_rule", page_text=LONG)
+    build_of(tmp_path, ingested_folder(tmp_path / "today", [news, law]))
+    prompts = [prompt for _, _, prompt, *_ in writer.calls]
+    assert len(prompts) == 20
+    assert sum("Ask for a list whose {entries} stand on pages of their own." in prompt for prompt in prompts) == 10
 
 
 def test_the_command_line_takes_a_mode_or_a_recipe_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

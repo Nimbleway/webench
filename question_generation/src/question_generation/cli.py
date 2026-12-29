@@ -23,7 +23,7 @@ from question_generation.assistants import Assistants
 from question_generation.llm import API_KEYS, LLM, Spend
 from question_generation.modes import CATEGORIES, MODES
 from question_generation.pages import fetch_pages, urls_of_row, with_feed_text
-from question_generation.pipeline import Options, ingest, reselect, run
+from question_generation.pipeline import NoEvents, Options, ingest, reselect, run
 from question_generation.records import Json
 from question_generation.selection import read_jsonl
 
@@ -270,7 +270,10 @@ def run_build(args: argparse.Namespace) -> None:
         recipe=args.recipe_file,
         events=args.events,
     )
-    rep = asyncio.run(run(opts))
+    try:
+        rep = asyncio.run(run(opts))
+    except NoEvents as ex:
+        sys.exit(str(ex))
     print(json.dumps(rep["totals"], indent=1), f"categories go: {rep['categories_go']}/{len(CATEGORIES)}", flush=True)
 
 

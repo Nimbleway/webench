@@ -89,8 +89,10 @@ uv run question-generation --recipe-file recipes/example.toml --events runs/feed
 ```
 
 `feeds` reads the feeds and writes `events.jsonl` and `feed_stats.json`, with no key and no model call. `--events`
-builds from such a folder and reads no feed, so several recipes can be tried on the same day's events. It names each
-feed that gave nothing, and exits 1 when none gave an event.
+builds from such a folder and reads no feed, so several recipes can be tried on the same day's events. A question
+written from a feed's own text carries the day the feed was read; one whose page is fetched carries the day of the build.
+`feeds` names each feed that gave nothing, and exits 1 when none gave an event. A category of the recipe without any
+event stops the build before a model is asked.
 
 ### Deep sources
 
