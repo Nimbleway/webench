@@ -348,9 +348,12 @@ def test_two_processes_never_ask_the_same_trial(tmp_path: Path) -> None:
             with pytest.raises(LockHeld):
                 asker.ask(plan)
             gate.wait(WAIT_S)
-    finally:
+    except BaseException:
         gate.abort()
+        raise
+    finally:
         other.join(WAIT_S)
+    assert other.exitcode == 0
     assert asker.sides.events == []
 
     asked = asker.ask(plan)
