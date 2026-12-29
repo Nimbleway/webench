@@ -83,7 +83,8 @@ def test_a_copy_made_by_the_readme_steps_runs_the_users_rows_under_the_users_nam
     blocks = SH_BLOCK.findall(section(quick_start(), OWN_DATA))
     assert blocks, f"{OWN_DATA!r} has no sh block"
     data_sets = tmp_path / "data_sets"
-    shutil.copytree(DATA_SETS, data_sets)
+    # A developer who followed the steps has a `mydata` of their own.
+    shutil.copytree(DATA_SETS, data_sets, ignore=shutil.ignore_patterns("mydata", "mydata.toml"))
     before = _files_outside_the_copy(data_sets)
     example_ids = [
         prompt.id for prompt in load_prompts(load_suite("example", data_sets=data_sets), data_sets=data_sets)
