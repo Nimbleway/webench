@@ -697,6 +697,7 @@ answer reaches the file. Fields, rows left off and refusals: `docs/site-export.m
 | `harness_configs.toml`, `harness_rules.toml` | Coding-agent harness settings, and the rule sets `check --rules` runs |
 | `data_sets/` | `suites/` and the question files, one `.toml` manifest per file, pinned by sha256 |
 | `docs/` | Public methodology, limitations, and the run-rules template |
+| `docs/components.md` | The parts that can be changed on their own: where each lives, its files in and out, and what others may use |
 | `judge/` | web-evals, the judge, developed here (its own uv project and `AGENTS.md`) |
 | `question_generation/` | Builds new questions (its own uv project) |
 | `webrouter_data_driven/` | webrouter's data-driven router, published to PyPI as `webrouter-data-driven` (its own uv project and `AGENTS.md`; released by `ddrm-v*` tags) |
