@@ -16,12 +16,14 @@ from webench.compare import TIER_ORDER
 from webench.models import Prompt, Record
 from webench.rules import fully_correct, headline_quality, response_quality
 from webench.runner.plan import at_its_tier
+from webench.stats import Z
 
 FRIEDMAN_MIN_PROVIDERS = 3
 FRIEDMAN_MIN_QUESTIONS = 5
 NOISE_MIN_PAIRS = 10
 NOISE_DRAWS = 4000
-Z95 = 1.96
+MARGIN_MIN_QUESTIONS = 30
+"""Fewer give a range that luck alone can make small."""
 
 
 class Saturation(Record):
@@ -177,7 +179,7 @@ def _gap_margin(table: Mapping[str, Mapping[str, float]]) -> GapMargin | None:
     for a, b in itertools.combinations(vendors, 2):
         gaps = [row[a] - row[b] for row in table.values() if a in row and b in row]
         if len(gaps) >= 2:
-            margins.append((Z95 * statistics.stdev(gaps) / len(gaps) ** 0.5, len(gaps)))
+            margins.append((Z * statistics.stdev(gaps) / len(gaps) ** 0.5, len(gaps)))
     if not margins:
         return None
     margin, questions = sorted(margins)[len(margins) // 2]

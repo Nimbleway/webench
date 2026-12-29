@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
 
 from webench.check.health import ConfigHealth, config_labels
-from webench.check.quality import ToolQuality
+from webench.check.quality import MARGIN_MIN_QUESTIONS, ToolQuality
 from webench.check.thresholds import CheckThresholds
 from webench.models import Record
 
@@ -87,8 +87,15 @@ def _margin_failure(quality: ToolQuality, bar: float) -> str | None:
     gap = quality.gap_margin
     if gap is None:
         return f"{quality.tool}: no two vendors scored on the same two questions"
+    if gap.questions < MARGIN_MIN_QUESTIONS:
+        return (
+            f"{quality.tool}: {gap.questions} questions with two vendors scored are too few to tell how far a gap may "
+            f"be off; ask {MARGIN_MIN_QUESTIONS} or more"
+        )
     if gap.margin == 0:
-        return f"{quality.tool}: every vendor scored the same on every question"
+        return (
+            f"{quality.tool}: two vendors are equally far apart on every question, so their gap's range can't be told"
+        )
     if gap.margin <= bar:
         return None
     needed = math.ceil(gap.questions * (gap.margin / bar) ** 2)

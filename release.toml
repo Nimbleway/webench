@@ -205,8 +205,9 @@ effort_alpha = 0.05
 [check.stages.probe]
 min_effort_pairs = 10
 
-# Can a set of questions rank vendors? Fixed before a set is asked, and blind to who leads: enough questions that a gap
-# between two vendors is off by at most 3 points, and at most a third that nearly every vendor's lowest tier answers.
+# Can a set of questions rank vendors? Starting values: a smaller gap than 3 points rarely decides between two vendors,
+# and with a third of the questions answered by nearly everyone, two thirds still tell vendors apart. Change them before
+# a set is asked, never after.
 [check.stages.vendor-questions]
 max_gap_margin = 0.03
 max_saturated_share = 0.33
