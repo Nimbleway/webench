@@ -22,7 +22,11 @@ from webench.store import append_jsonl
 
 ROOT = Path(__file__).resolve().parents[1]
 QUESTIONS = range(50)
-RULE = load_rule(ROOT / "change_rule.toml").model_copy(update={"swaps": 25_000, "resamples": 4_000})
+# The repo's own rule, with time and cost decided on totals: what these tests are about.
+ON_TOTALS = (ROOT / "change_rule.toml").read_text().replace('time_and_cost = "typical"', 'time_and_cost = "total"')
+RULE = load_rule(ROOT / "change_rule.toml").model_copy(
+    update={"swaps": 25_000, "resamples": 4_000, "time_and_cost": "total"}
+)
 SPEED = RULE.model_copy(update={"measures": ("latency_s",)})
 Rows = list[dict[str, Any]]
 
@@ -304,7 +308,7 @@ def test_a_rule_that_could_not_be_broken_or_rests_on_too_few_draws_is_refused(
     tmp_path: Path, written: str, wrong: str, why: str
 ) -> None:
     rule = tmp_path / "rule.toml"
-    rule.write_text((ROOT / "change_rule.toml").read_text().replace(written, wrong))
+    rule.write_text(ON_TOTALS.replace(written, wrong))
     with pytest.raises(InvalidChangeRule, match=why):
         api.try_input(write(tmp_path / "input", rows(time=0.6)), rule=rule)
 
@@ -317,7 +321,7 @@ def test_a_name_the_answers_do_not_have_is_refused() -> None:
 
 def test_answers_read_once_are_not_read_by_another_rule_or_after_more_were_added(tmp_path: Path) -> None:
     folder, rule = write(tmp_path / "input", rows(time=0.6)), tmp_path / "rule.toml"
-    rule.write_text((ROOT / "change_rule.toml").read_text())
+    rule.write_text(ON_TOTALS)
     first = api.try_input(folder, rule=rule)
     rule.write_text(rule.read_text() + "# a remark\n")
     write(folder, rows(time=0.6)[::-1])
@@ -325,7 +329,7 @@ def test_answers_read_once_are_not_read_by_another_rule_or_after_more_were_added
     rule.write_text(rule.read_text().replace("alpha = 0.025", "alpha = 0.2"))
     with pytest.raises(ChangeAlreadyRead, match="by another rule"):
         api.try_input(folder, rule=rule)
-    rule.write_text((ROOT / "change_rule.toml").read_text())
+    rule.write_text(ON_TOTALS)
     write(folder, rows(time=0.5))
     with pytest.raises(ChangeAlreadyRead, match="on other answers"):
         api.try_input(folder, rule=rule)
@@ -345,7 +349,7 @@ def harness_run(tmp_path: Path, name: str, server: str, *, seconds: float, quest
 @pytest.fixture
 def few(tmp_path: Path) -> Path:
     rule = tmp_path / "few.toml"
-    rule.write_text((ROOT / "change_rule.toml").read_text().replace("min_questions = 40", "min_questions = 12"))
+    rule.write_text(ON_TOTALS.replace("min_questions = 40", "min_questions = 12"))
     return rule
 
 
@@ -377,8 +381,14 @@ def test_a_run_that_lost_an_answer_leaves_no_verdict_even_when_both_sides_did(tm
     assert not (today / CHANGE_FILE).exists()
 
 
+def try_command(folder: Path) -> list[str]:
+    rule = folder.parent / "on-totals.toml"
+    rule.write_text(ON_TOTALS)
+    return ["try", "--input", str(folder), "--rule", str(rule)]
+
+
 def printed(folder: Path, capsys: pytest.CaptureFixture[str]) -> str:
-    cli.run(["try", "--input", str(folder)], root=ROOT)
+    cli.run(try_command(folder), root=ROOT)
     return capsys.readouterr().out
 
 
@@ -427,7 +437,7 @@ def test_the_command_says_the_word_and_its_exit_code(
     unpriced[1]["web_cost_usd"] = None
     for name, answers, code in (("keep", rows(time=0.6), 0), ("drop", rows(time=1.5), 1), ("none", unpriced, 2)):
         folder = write(tmp_path / name, answers)
-        assert cli.run(["try", "--input", str(folder)], root=ROOT) == code
+        assert cli.run(try_command(folder), root=ROOT) == code
         assert (folder / CHANGE_FILE).exists() == (code != 2)
     out, err = capsys.readouterr()
     assert out.startswith("KEEP: new vs old (50 questions, 100 pairs of answers)") and "\nDROP: new vs old" in out

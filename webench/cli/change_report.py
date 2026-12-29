@@ -2,22 +2,39 @@
 
 from webench.api.change import ChangeReport
 from webench.change.verdict import ContrastVerdict, FloorVerdict, MeasureVerdict
+from webench.stats import PairedDiff
 
 SECONDS, DOLLARS, METRIC = "{:,.1f} s", "${:,.4f}", "{:.3f}"
 UNITS = {"latency_s": SECONDS, "total_cost_usd": DOLLARS, "web_cost_usd": DOLLARS, "model_cost_usd": DOLLARS}
+DECIDED_ON = {
+    "total": "total: the sum of all answers",
+    "typical": "typical answer: how many times as long, or as dear, each answer became, averaged. Better also needs a "
+    "total that didn't rise",
+}
+
+
+def _typical_change(one: MeasureVerdict, typical: PairedDiff) -> str:
+    low, high = typical.ci95
+    change = f"a change of {typical.mean_diff:+.1%} ({low:+.1%} to {high:+.1%})"
+    if one.shown == "not shown":
+        rose = ", but the total rose, so nothing is shown" if one.total_rose else ""
+        return f"{change} for the typical answer{rose}"
+    better, worse = ("faster", "slower") if one.measure == "latency_s" else ("cheaper", "dearer")
+    return f"the typical answer is {better if one.shown == 'better' else worse}, {change}"
 
 
 def _measure(one: MeasureVerdict, pairs: int) -> str:
     unit = UNITS.get(one.measure, METRIC)
     has_total = one.measure in UNITS and one.reference_mean
-    total = f" ({one.later_mean / one.reference_mean - 1:+.0%} in total)" if has_total else ""
+    digits = 0 if one.typical is None else 1  # a total that rose a little and holds a gain back isn't +0%
+    total = f" ({one.later_mean / one.reference_mean - 1:+.{digits}%} in total)" if has_total else ""
+    means = f"{unit.format(one.reference_mean)} -> {unit.format(one.later_mean)} an answer{total}"
+    shown = f"  {one.label}: {one.shown}, p {one.p:.4f}"
+    if one.typical is not None:
+        return f"{shown}: {_typical_change(one, one.typical)}. {means}"
     low, high = one.change.ci95
     some = f", {one.change.n} pairs have one" if one.change.n != pairs else ""
-    return (
-        f"  {one.label}: {one.shown}, p {one.p:.4f}. {unit.format(one.reference_mean)} -> "
-        f"{unit.format(one.later_mean)} an answer{total}, a change of {one.change.mean_diff:+.4g} "
-        f"({low:+.4g} to {high:+.4g}){some}"
-    )
+    return f"{shown}. {means}, a change of {one.change.mean_diff:+.4g} ({low:+.4g} to {high:+.4g}){some}"
 
 
 def _floor(one: FloorVerdict, allowed: float) -> str:
@@ -35,7 +52,7 @@ def _highest(measures: list[MeasureVerdict]) -> str:
     )
 
 
-def _typical(measures: list[MeasureVerdict]) -> str:
+def _medians(measures: list[MeasureVerdict]) -> str:
     medians = [(one, UNITS.get(one.measure, METRIC)) for one in measures]
     return ", ".join(
         f"{one.label} {unit.format(one.reference_median)} -> {unit.format(one.later_median)}" for one, unit in medians
@@ -62,7 +79,7 @@ def _print_verdict(one: ContrastVerdict, floor_chance: float) -> None:
         if counts:
             priced = ", ".join(f"{n} calls {how}" for how, n in counts.items())
             print(f"  CHECK THE PRICES of {arm}: {priced}. The cost counts them at that")
-    print(f"  the typical answer, which decides nothing: {_typical(one.measures)}")
+    print(f"  the median answer, which decides nothing: {_medians(one.measures)}")
     if highest := _highest(one.measures):
         print(
             f"  the highest, as a multiple of the average: {highest}. Rare ones on one side alone can mislead the test"
@@ -74,6 +91,8 @@ def print_change(report: ChangeReport) -> None:
         _print_verdict(one, report.rule.floor_chance)
     for left in report.exclusions:
         print(f"left out before: {left.count} {left.what}, {left.reason}")
+    if UNITS.keys() & set(report.rule.measures):
+        print(f"time and cost were decided on the {DECIDED_ON[report.rule.time_and_cost]}")
     tests = len(report.verdicts) * len(report.rule.measures)
     print(
         f"each p is corrected for {tests} comparisons ({report.rule.correction}) and has to be below "

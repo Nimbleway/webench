@@ -2,6 +2,7 @@
 and for a WebRouter arm the provider check, its results kept in the run folder."""
 
 from collections.abc import Mapping, Sequence
+from datetime import timedelta
 from pathlib import Path
 from types import MappingProxyType
 
@@ -38,12 +39,30 @@ def any_of(names: Sequence[str]) -> KeyNeed:
 
 
 class CheckedBuild(Record):
-    """The build's environment, installed and checked, and the keys the run's processes get."""
+    """The build's environment, installed, with what its provider check found, and the keys the run's processes get."""
 
     installed: Path
     keys: dict[str, str]
     server_key_names: list[str]  # those of ``keys`` the arm's MCP server reads
     provider_check: list[ProviderResult] = Field(default_factory=list)  # empty when no check ran
+
+
+def unchecked_build(
+    arm: HarnessArm,
+    settings: HarnessSettings,
+    installed: Path,
+    env: Mapping[str, str],
+    *,
+    environment: BuildEnvironment,
+    codex_auth: Path | None,
+) -> CheckedBuild:
+    """The build that ``environment`` installed at ``installed``, with the keys the run's processes get. Calls no
+    provider. MissingKeys when no key its server reads is set."""
+    build_key_names = environment.key_names(installed) if arm.server == "webrouter-mcp" else ()
+    needed = server_keys(arm, settings, build_key_names)
+    require_keys([any_of(needed)], env)
+    keys = {name: env[name] for name in (*model_keys(arm, codex_auth), *needed) if is_set(name, env)}
+    return CheckedBuild(installed=installed, keys=keys, server_key_names=[name for name in needed if name in keys])
 
 
 def checked_build(
@@ -63,19 +82,26 @@ def checked_build(
     WebRouter arm runs the provider check (``CHECKED_SERVERS``) unless ``skip_provider_check``, its results kept in
     the run ``folder`` and returned: ProvidersFailing when a backend not on the known-fail list fails."""
     installed = environment.install(webrouter, into)
-    build_key_names = environment.key_names(installed) if arm.server == "webrouter-mcp" else ()
-    needed = server_keys(arm, settings, build_key_names)
-    require_keys([any_of(needed)], env)
-    keys = {name: env[name] for name in (*model_keys(arm, codex_auth), *needed) if is_set(name, env)}
-    server_key_names = [name for name in needed if name in keys]
+    build = unchecked_build(arm, settings, installed, env, environment=environment, codex_auth=codex_auth)
     if skip_provider_check or arm.server not in CHECKED_SERVERS:
-        return CheckedBuild(installed=installed, keys=keys, server_key_names=server_key_names)
-    out = RunFolder(folder).provider_check(clock.now())
+        return build
+    results = check_providers(build, arm, RunFolder(folder), environment=environment, clock=clock)
+    return build.model_copy(update={"provider_check": results})
+
+
+def check_providers(
+    build: CheckedBuild, arm: HarnessArm, folder: RunFolder, *, environment: BuildEnvironment, clock: Clock
+) -> list[ProviderResult]:
+    """The provider check of ``arm``, whose server is one of ``CHECKED_SERVERS``. It bills, so its results stay in
+    ``folder``, beside those of other checks. ProvidersFailing when a backend not on the known-fail list fails."""
+    at = clock.now()
+    while (out := folder.provider_check(at)).exists():
+        at += timedelta(microseconds=1)
     out.parent.mkdir(parents=True, exist_ok=True)
-    server = {name: keys[name] for name in server_key_names}
-    results = environment.check_providers(installed, server, CHECKED_SERVERS[arm.server], out)
+    server = {name: build.keys[name] for name in build.server_key_names}
+    results = environment.check_providers(build.installed, server, CHECKED_SERVERS[arm.server], out)
     _refuse_failing(results)
-    return CheckedBuild(installed=installed, keys=keys, server_key_names=server_key_names, provider_check=results)
+    return results
 
 
 def _refuse_failing(results: list[ProviderResult]) -> None:

@@ -9,7 +9,7 @@ from webench.errors import HarnessCliMissing, InvalidAgentConfigs
 from webench.harness.answer import FINAL_ERRORS
 from webench.harness.arms import HarnessArm
 from webench.harness.kinds import HARNESSES
-from webench.harness.settings import HarnessSettings
+from webench.harness.settings import DEFAULT_SETUP, HarnessSettings
 from webench.hashing import canonical_json, sha256_hex
 from webench.models import AgentConfig, Harness, HarnessSetup, Response, Server
 from webench.validation.config import SideBuild
@@ -24,6 +24,17 @@ SERVER_SECTIONS: Mapping[Server, tuple[str, ...]] = MappingProxyType(
     {"nimble-mcp": ("nimble",), "webrouter-mcp": ("webrouter",), "webrouter-nimble-only": ("webrouter", "nimble_only")}
 )
 """The ``harness_configs.toml`` sections each server's launch reads."""
+NIMBLE_ONLY_BASE = "planned-methods"  # the setup the nimble-only arm's own settings go over
+
+
+def setup_of(arm: HarnessArm, server_setup: str) -> str:
+    """The setup (``settings.with_setup``) the server of ``arm`` starts from when ``server_setup`` is asked for.
+    InvalidAgentConfigs when another than the default one is asked for the nimble-only arm, which has its own."""
+    if arm.server != "webrouter-nimble-only":
+        return server_setup
+    if server_setup != DEFAULT_SETUP:
+        raise InvalidAgentConfigs(f"--server-setup {server_setup} is for webrouter-mcp; {arm.server} has its own")
+    return NIMBLE_ONLY_BASE
 
 
 def answer_settings_sha256(settings: HarnessSettings, arm: HarnessArm, model: str) -> str:

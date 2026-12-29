@@ -48,6 +48,7 @@ from webench.cli.settings import (
     TryChange,
     Validate,
 )
+from webench.cli.trial import try_trial
 from webench.errors import HarnessCliMissing, InvalidAgentConfigs, NotARunFolder, SiteExportRefused, StageNeedsInput
 from webench.harness.arms import HarnessArm
 from webench.models import Vertical
@@ -349,6 +350,15 @@ class Commands:
         return 0 if outcome.passed else 1
 
     def try_change(self, cmd: TryChange) -> int:
+        if cmd.experiment is not None:
+            return try_trial(
+                self.api,
+                self.root,
+                self.env,
+                resolve(self.root, cmd.experiment),
+                dry_run=cmd.dry_run,
+                skip_provider_check=cmd.skip_provider_check,
+            )
         rule = resolve(self.root, cmd.rule)
         if cmd.input is not None:
             report = self.api.try_input(resolve(self.root, cmd.input), rule=rule)

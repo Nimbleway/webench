@@ -20,7 +20,7 @@ from webench.harness.budgets import BudgetsFile, BudgetSources
 from webench.harness.build_check import CheckedBuild, checked_build, model_keys, server_keys
 from webench.harness.environment import PROXY_REQUIREMENTS, BuildEnvironment, programs
 from webench.harness.launch import inherited_env
-from webench.harness.plan import cli_version, harness_config, redo
+from webench.harness.plan import cli_version, harness_config, redo, setup_of
 from webench.harness.providers import submitted
 from webench.harness.session import HarnessPlan, HarnessSession, RunProcess, run_process
 from webench.harness.settings import DEFAULT_SETUP, HARNESS_SETTINGS, HarnessSettings, load_harness_settings, with_setup
@@ -39,8 +39,6 @@ from webench.validation.run import ValidationTally, WorkerSession, run_validatio
 from webench.vendors.keys import require_keys, secret_values
 
 ANSWER_MARGIN_S = 120.0  # past a run's own time limit, how long its killed process gets before the answer is lost
-
-NIMBLE_ONLY_BASE = "planned-methods"  # the setup the nimble-only arm's own settings go over
 
 
 class HarnessRunPlan(Record):
@@ -94,11 +92,8 @@ def plan_harness(
             f"--webrouter {build.webrouter} can't be installed by a harness run; pass a pinned requirement such as "
             "webrouter[all]==0.18.0, or a commit as webrouter @ git+https://github.com/<org>/webrouter@<commit>"
         )
-    nimble_only = arm.server == "webrouter-nimble-only"
-    if nimble_only and server_setup != DEFAULT_SETUP:
-        raise InvalidAgentConfigs(f"--server-setup {server_setup} is for webrouter-mcp; {arm.server} has its own")
-    loaded_settings = load_harness_settings(root / HARNESS_SETTINGS)
-    settings = with_setup(loaded_settings, NIMBLE_ONLY_BASE if nimble_only else server_setup)
+    setup = setup_of(arm, server_setup)
+    settings = with_setup(load_harness_settings(root / HARNESS_SETTINGS), setup)
     config = harness_config(settings, model, arm, build, (version or cli_version)(arm.harness))
     data_sets = root / "data_sets"
     loaded = load_suite(suite, data_sets)

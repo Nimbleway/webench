@@ -57,6 +57,14 @@ served = ["web_run", "search", "extract", "research", "research_status", "browse
 hidden = ["search", "extract", "research", "browse"]
 strip = { web_run = ["max_cost_usd", "time_limit_s"] }
 
+[webrouter_setups.without-fetch-raw]
+# The default installation without fetch_raw, the tool that hands over a result again, page by page. For trials.
+router = "off"
+router_config = {}  # none: the server takes a router config only with a router
+served = ["answer", "budget_start", "budget_status", "extract", "research", "research_status", "search", "web_run"]
+hidden = []
+strip = {}
+
 [nimble_only]
 # WebRouter with Nimble as its only provider; the agent can't name another provider either.
 router_config = { browse = false }

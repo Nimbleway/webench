@@ -225,9 +225,20 @@ class Explain(BaseModel):
 
 class TryChange(BaseModel):
     """Say whether one change is worth keeping: KEEP, DROP or NOT SHOWN for each changed arm against the reference, by a
-    rule written before the run. Reads saved answers and spends nothing. Writes change.json to every folder it reads.
-    Exit 0 when every change is a KEEP, 1 when one isn't, 2 when the answers can carry no verdict."""
+    rule written before the run. With --run or --input it reads saved answers, spends nothing and writes change.json to
+    every folder it reads. With a trial's file it first starts every side for free and says what stands in the way.
+    Exit 0 when every change is a KEEP, 1 when one isn't, 2 when the answers can carry no verdict or the trial is
+    refused; a dry run exits 0 when nothing is refused, else 1."""
 
+    experiment: CliPositionalArg[Path | None] = Field(
+        default=None, description="A trial's file: starts, asks and judges every side it names, then reads it once."
+    )
+    dry_run: bool = Field(
+        default=False, description="With a trial's file: start each side for free, print cost and chances, pay nothing."
+    )
+    skip_provider_check: bool = Field(
+        default=False, description="With a trial's file: don't check the providers first."
+    )
     run: list[Path] | None = Field(
         default=None, description="webench run folders of one suite: today's version first, then each changed one."
     )
@@ -246,8 +257,17 @@ class TryChange(BaseModel):
 
     @model_validator(mode="after")
     def one_source(self) -> "TryChange":
-        if (self.run is None) == (self.input is None):
-            raise ValueError("give either --run or --input")
+        if sum(source is not None for source in (self.experiment, self.run, self.input)) != 1:
+            raise ValueError("give exactly one of a trial's file, --run and --input")
+        if self.experiment is None:
+            others, why = {"dry_run", "skip_provider_check"}, "only with a trial's file"
+        else:
+            others, why = (
+                {"rule", "reference", "scorer_version"},
+                "not with a trial's file: it names its rule and sides",
+            )
+        if given := sorted(others & self.model_fields_set):
+            raise ValueError(f"{', '.join('--' + name.replace('_', '-') for name in given)}: {why}")
         if self.input is not None and (self.reference or self.scorer_version):
             raise ValueError("--reference and --scorer-version only work with --run: an input's manifest says both")
         return self

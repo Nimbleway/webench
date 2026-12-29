@@ -63,20 +63,23 @@ from webench.api.router_build_providers import BuildMethodTableRequest, MethodTa
 from webench.api.runtime import Runtime, ToolsFactory
 from webench.api.setup import read_ids, validate_request
 from webench.api.site_export import SiteExportOutcome, SiteExportRequest, export_site
+from webench.api.trial import read_before, run_trial, start_trial
 from webench.api.validation import plan_validation, replay, validate, validation_runtime
 from webench.errors import WebenchError
 from webench.harness.arms import HarnessArm
-from webench.harness.build_check import CHECKED_SERVERS
+from webench.harness.build_check import CHECKED_SERVERS, model_keys
 from webench.harness.environment import UvEnvironment
 from webench.router.e2e import RouterE2EOutcome, RouterE2ERequest, router_e2e
 from webench.router.eval import RouterEvalOutcome, RouterEvalRequest, evaluate_router
 from webench.scoring.repeat import Repeat
 from webench.secrets import redactor
+from webench.trial.estimate import price_trial
+from webench.trial.plan import plan_trial
 from webench.validation.commands import ValidateOutcome, ValidatePlan
 from webench.validation.replay import summary as replay_summary
 from webench.validation.replay_command import ReplayOutcome, ReplayRequest
 from webench.validation.setup import ValidateRequest
-from webench.vendors.keys import missing_judge_keys, secret_values
+from webench.vendors.keys import missing_judge_keys, missing_keys, secret_values
 
 __all__ = [
     "VENDOR_CONFIGS_FILE",
@@ -177,6 +180,11 @@ __all__ = [
     "reconcile_costs",
     "try_input",
     "try_runs",
+    "plan_trial",
+    "price_trial",
+    "read_before",
+    "run_trial",
+    "start_trial",
     "redactor",
     "release_report",
     "release_run",
@@ -185,6 +193,8 @@ __all__ = [
     "run",
     "runs_dir",
     "missing_judge_keys",
+    "missing_keys",
+    "model_keys",
     "secret_values",
     "suites",
     "suites_dir",

@@ -845,3 +845,12 @@ class NoVerdict(WebenchError):
 
 class ChangeAlreadyRead(WebenchError):
     """A verdict was given before, on other answers or by another rule."""
+
+
+class InvalidExperiment(WebenchError):
+    """The experiment file for ``webench try`` can't be read, or describes a trial that could never be carried out."""
+
+
+class TrialChanged(WebenchError):
+    """A trial's folder was begun with something else than what its file says now. Answers of both would be read as one
+    trial: undo the change, or give the changed trial a file of its own."""

@@ -3,6 +3,7 @@ calls the proxy logged. A run stopped at its time limit, or one that reached pas
 answer whatever it said."""
 
 import json
+import re
 from collections.abc import Sequence
 
 from webench.agent.loop import Call, Turn
@@ -15,6 +16,7 @@ from webench.harness.settings import ModelPrices
 from webench.models import Harness, Record
 from webench.scoring.used import served_mode
 from webench.validation.records import EMPTY_ANSWER
+from webench.vendors.errors import is_out_of_credit
 
 TIMEOUT = "timeout"  # an answer's error starts with it when the run was stopped at its time limit
 ISOLATION = "isolation"  # ... when the run reached past its one MCP server
@@ -22,11 +24,49 @@ SERVER_FAILED = "server failed"  # ... when the CLI couldn't connect an MCP serv
 REFUSED = "refused: over the web budget"  # a web call's error when the proxy refused it for the budget
 FINAL_ERRORS = (TIMEOUT, ISOLATION)
 """Failed answers that are final: asking again would favour the arm that misbehaved."""
+FLAGGED = "is_error"  # what ``parse_claude_code`` gives for a failed run that no subtype names
+WORDS_KEPT = 300  # characters of what such a run said
+# Endings that ``_failure`` or the CLI's own result names: those in brackets are the whole error, the others its start.
+OWN_ENDING = re.compile(
+    rf"{TIMEOUT}|{ISOLATION}|{SERVER_FAILED}|the CLI exited"
+    rf"|({EMPTY_ANSWER}|no result|no answer|no turn completed|error_\w+)$",
+    re.IGNORECASE,
+)
+STATUS = r"\b(API Error:( repeated)?|HTTP|status:?|request rejected) \(?"  # what stands before an HTTP status
+NUMBER_ENDS = r"(?!\w|[.,]\d)"
+# Not ``vendors.errors.ACCOUNT_WIDE``: a request that is refused for its own fault can say some of its words too, such
+# as "forbidden" or "not supported".
+EVERY_REQUEST_FAILS = re.compile(
+    rf"{STATUS}(401|402|403|429|5\d\d){NUMBER_ENDS}"
+    r"|authentication_error|invalid.?api.?key|rate_limit_error|temporarily limiting requests|overloaded_error"
+    r"|unable to connect to API|can['’]t reach the API|\bconnection error\b"
+    r"|\busage limits?\b|\bdisabled organization\b|\borganization (has been|is) disabled\b",
+    re.IGNORECASE,
+)
+THIS_REQUEST_FAILS = re.compile(
+    rf"{STATUS}413{NUMBER_ENDS}|\bAPI Error: 400{NUMBER_ENDS}|\brequest[ _]too[ _]large\b"
+    r"|\b(prompt|input) (is too long|exceeds the context window)\b|\bran out of room in the model['’]s context window\b"
+    r"|\bexceeded the \d+ output token maximum\b"
+    r"|\boutput blocked by content filtering policy\b|\brequest rejected as unprocessable\b"
+    r"|\b(request|prompt)\b[^.]*\bviolat\w+ our usage policy\b",
+    re.IGNORECASE,
+)
 
 
 def was_stopped(error: str | None) -> bool:
     """Whether an answer's ``error`` says its run was stopped at its time limit."""
     return (error or "").startswith(TIMEOUT)
+
+
+def provider_served_nobody(error: str) -> bool:
+    """Whether an answer's ``error`` says that the model's provider would have failed any other answer too, or doesn't
+    say whose fault it is. False for the side's own failure: an ending with a name, or a fault of this one request."""
+    if OWN_ENDING.match(error):
+        return False
+    if is_out_of_credit(error) or EVERY_REQUEST_FAILS.search(error):
+        return True
+    # Words nobody has seen yet stop the trial: that costs one block asked again, where a final 0 can't be taken back.
+    return THIS_REQUEST_FAILS.search(error) is None
 
 
 class ProcessResult(Record):
@@ -142,6 +182,8 @@ def _failure(run: AgentRun, server: str, process: ProcessResult, server_started:
         return f"{SERVER_FAILED}: {', '.join(failed)}"
     if breaks:
         return f"{ISOLATION}: " + "; ".join(breaks)
+    if run.error == FLAGGED and (words := run.answer.strip()):
+        return f"{FLAGGED}: {words[:WORDS_KEPT]}"
     if run.error is not None:
         return run.error
     if process.exit_code != 0:
