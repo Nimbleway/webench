@@ -13,6 +13,7 @@ from pydantic_settings import get_subcommand
 from webench import api as real_api
 from webench.api.harness_run import HarnessRunPlan
 from webench.api.one_arm import AnsweredPlan
+from webench.cli.change_report import print_change
 from webench.cli.explain_report import print_explained, print_standard
 from webench.cli.harness_report import print_harness_check
 from webench.cli.settings import (
@@ -44,6 +45,7 @@ from webench.cli.settings import (
     Site,
     SiteExport,
     Summary,
+    TryChange,
     Validate,
 )
 from webench.errors import HarnessCliMissing, InvalidAgentConfigs, NotARunFolder, SiteExportRefused, StageNeedsInput
@@ -345,6 +347,21 @@ class Commands:
             )
         print_explained(outcome)
         return 0 if outcome.passed else 1
+
+    def try_change(self, cmd: TryChange) -> int:
+        out, rule = resolve(self.root, cmd.out) if cmd.out is not None else None, resolve(self.root, cmd.rule)
+        if cmd.input is not None:
+            report = self.api.try_input(resolve(self.root, cmd.input), rule=rule, out=out)
+        else:
+            report = self.api.try_runs(
+                [resolve(self.root, run) for run in cmd.run or []],
+                rule=rule,
+                reference=cmd.reference,
+                scorer_version=cmd.scorer_version,
+                out=out,
+            )
+        print_change(report)
+        return 0 if all(one.word == "KEEP" for one in report.verdicts) else 1
 
     def costs(self, cmd: Costs) -> int:
         target = subcommand(cmd, CostsReconcile)
@@ -966,6 +983,7 @@ def dispatch(sub: object, root: Path, run_env: dict[str, str], api: Any = None) 
         Board: commands.board,
         Check: commands.check,
         Explain: commands.explain,
+        TryChange: commands.try_change,
         Summary: commands.summary,
         Costs: commands.costs,
         Router: commands.router,

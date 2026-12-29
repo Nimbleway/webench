@@ -5,6 +5,7 @@ output and picks an exit code.
 The exit-code rules live here too, so the CLI stays thin.
 """
 
+from webench.api.change import ChangeReport, try_input, try_runs
 from webench.api.check import RunHealthOutcome, check, check_harness
 from webench.api.checks import checks
 from webench.api.commands import board, judge, plan, plan_judge, run, suites, summary
@@ -105,6 +106,7 @@ __all__ = [
     "ReleaseRunRequest",
     "ReplayOutcome",
     "ReplayRequest",
+    "ChangeReport",
     "ExplainOutcome",
     "RunHealthOutcome",
     "RunOutcome",
@@ -173,6 +175,8 @@ __all__ = [
     "plan_validation",
     "read_ids",
     "reconcile_costs",
+    "try_input",
+    "try_runs",
     "redactor",
     "release_report",
     "release_run",

@@ -1,0 +1,20 @@
+# The rule `webench try` keeps a change by. For a test with other bars, copy this file, change it and commit it before
+# the run. Nobody can choose a bar after seeing the answers: a folder read once can't be read by another rule.
+
+description = "Keep a change that is surely better, faster or cheaper, and surely worse in none of the three."
+
+# "Surely better" and "surely worse" are asked of these. To accept a trade, such as dearer but faster, leave the
+# measure that may get worse out.
+measures = ["quality", "latency_s", "total_cost_usd"]
+
+# The chance of naming any difference when there is none, shared by every measure of every change in the test. 0.025
+# and not 0.05: the test names a few too many when one side has rare, very slow answers.
+alpha = 0.025
+correction = "holm"
+
+# Quality may surely not be more than 2 points (of 100) worse, whatever else is better: the lower end of its 95%
+# interval. webench's quality runs from 0 to 1.
+floors = { quality = -0.02 }
+floor_chance = 0.025
+
+min_questions = 40

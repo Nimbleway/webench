@@ -833,3 +833,15 @@ class InvalidExplainInput(WebenchError):
 
 class NothingToCompare(WebenchError):
     """No question was answered by both arms of a contrast, so there is no difference to explain."""
+
+
+class InvalidChangeRule(WebenchError):
+    """The rule for ``webench try`` can't be read, or names a contrast or measure the answers don't have."""
+
+
+class NoVerdict(WebenchError):
+    """The answers can't carry a verdict on the change: some have no price, score or partner, or there are too few."""
+
+
+class ChangeAlreadyRead(WebenchError):
+    """A verdict was given before, on other answers or by another rule."""

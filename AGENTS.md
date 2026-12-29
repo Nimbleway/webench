@@ -132,6 +132,33 @@ When there is nothing to compare, `board` and `validate` say so and finish as us
 the report, and `--verify` checks its totals against the benchmark's own report. Higher quality, lower total cost and
 faster answers are each a win; a tool that goes with better answers is an observation, not a cause.
 
+## Deciding on one change
+
+`webench try` says whether one change is worth keeping: today's arm and the changed one on the same questions, read by
+a rule written before the run. It reads what `explain` reads, calls nothing and spends nothing.
+
+```sh
+uv run webench try --run runs/agent/<today> --run runs/agent/<changed>   # change.json in <changed>
+uv run webench try --input <folder> --rule <rule.toml>                   # any benchmark, in the input format
+```
+
+| Word | When | Exit |
+|---|---|---|
+| KEEP | a measure of the rule is surely better, none is surely worse, and every floor holds | 0 |
+| DROP | one is surely worse, whatever else is better | 1 |
+| NOT SHOWN | neither. Today's version stays; it isn't proof that nothing changed | 1 |
+| no verdict | an answer has no price, score or partner, or there are too few questions. No figure is printed | 2 |
+
+- **The rule** is `change_rule.toml`, or a copy committed before the run. To accept a trade, such as dearer but faster,
+  leave the measure that may get worse out of its `measures`. One folder is read by one rule, once: other bars or more
+  answers after the first reading are refused.
+- **"Surely"** is a test that swaps the two sides of whole questions, on totals: every answer to a question stays
+  together, and a few very slow answers count. Its bar is shared by every measure of every change in the test. When a
+  result is within a fifth of its bar, the report says that the word could easily have been another.
+- **An answer that failed or ran out of time counts** with its score, and its time and cost until it ended.
+- Two versions asked one after the other also differ by the hour. Ask both sides at the same time. When the two arms
+  differ in more than one setting, the report says so: the word is then about all of them together.
+
 ## Checking the judge
 
 `webench judge-check <check>` answers "can the judge be trusted?" with numbers. Each check writes
@@ -713,6 +740,7 @@ answer reaches the file. Fields, rows left off and refusals: `docs/site-export.m
 |---|---|
 | `webench/` | `api/` (what the CLI calls), `vendors/`, `runner/`, `store/`, `scoring/`, `report/`, `cli/` |
 | `webench/explain/` | Why arms differ (`webench explain`): accounting, usage, associations, the report |
+| `webench/change/`, `change_rule.toml` | Whether one change is worth keeping (`webench try`), and the rule it is kept by |
 | `tests/` | Offline tests with fake vendors and a fake judge |
 | `webench/router/`, `release.toml` | Building the router's files (`webench router build`) and what a release builds from |
 | `vendor_configs.toml` | Vendor configs (one vendor at one tier, fixed params) and the answer writer |

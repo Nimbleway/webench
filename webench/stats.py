@@ -5,14 +5,19 @@
 itself from a repeat pass.
 """
 
+import bisect
 import math
 import random
 import statistics
 from collections.abc import Mapping, Sequence
+from typing import Literal
 
 from webench.models import Record
 
 Z = 1.96
+Correction = Literal["holm", "bonferroni"]
+"""How several tests share one chance of a false find: ``bonferroni`` gives each the same part of it, ``holm`` the
+smallest p the smallest part and each next one more."""
 TOLERANCE = 1e-9
 """Float sums drift: a value at a threshold counts as on it (a call that fills a budget exactly still fits)."""
 
@@ -73,29 +78,66 @@ def paired_bootstrap(
     return clustered_bootstrap({key: [a[key] - b[key]] for key in shared}, seed=seed, resamples=resamples)
 
 
+def _totals(groups: Mapping[str, Sequence[float]]) -> list[tuple[float, int]]:
+    """Each group's sum and size, sorted by key: no result depends on dict order. ValueError if there are none."""
+    if not (kept := [groups[key] for key in sorted(groups) if groups[key]]):
+        raise ValueError("needs at least one difference")
+    return [(math.fsum(diffs), len(diffs)) for diffs in kept]
+
+
+def _redrawn_means(totals: Sequence[tuple[float, int]], seed: int, resamples: int) -> list[float]:
+    """The mean difference of each redraw of whole groups, sorted."""
+    if resamples < 1:
+        raise ValueError(f"resamples must be at least 1, got {resamples}")
+    rng = random.Random(seed)
+    draws = (rng.choices(totals, k=len(totals)) for _ in range(resamples))
+    return sorted(math.fsum(total for total, _ in draw) / sum(size for _, size in draw) for draw in draws)
+
+
 def clustered_bootstrap(groups: Mapping[str, Sequence[float]], *, seed: int = 0, resamples: int = 2000) -> PairedDiff:
     """The mean of paired differences grouped by prompt, with a seeded bootstrap interval that draws whole groups: a
     prompt several models answered is one draw, not several. With one difference per prompt it is
     ``paired_bootstrap``. ``n`` counts the differences. ValueError if there are none."""
-    kept = [groups[key] for key in sorted(groups) if groups[key]]  # sorted: the result doesn't depend on dict order
-    if not kept:
-        raise ValueError("clustered_bootstrap needs at least one difference")
-    if resamples < 1:
-        raise ValueError(f"resamples must be at least 1, got {resamples}")
-    totals = [(math.fsum(diffs), len(diffs)) for diffs in kept]
-    rng = random.Random(seed)
-    draws = (rng.choices(totals, k=len(totals)) for _ in range(resamples))
-    means = sorted(math.fsum(total for total, _ in draw) / sum(size for _, size in draw) for draw in draws)
+    totals = _totals(groups)
+    means = _redrawn_means(totals, seed, resamples)
     ci95 = (means[int(0.025 * resamples)], means[max(0, int(0.975 * resamples) - 1)])
     n = sum(size for _, size in totals)
     return PairedDiff(
         n=n,
         mean_diff=math.fsum(total for total, _ in totals) / n,
         ci95=ci95,
-        significant=len(kept) > 1 and (ci95[0] > 0 or ci95[1] < 0),
+        significant=len(totals) > 1 and (ci95[0] > 0 or ci95[1] < 0),
         seed=seed,
         resamples=resamples,
     )
+
+
+def redrawn_below(groups: Mapping[str, Sequence[float]], value: float, *, seed: int, resamples: int) -> float:
+    """The share of redraws of whole groups whose mean difference is below ``value``: the one-sided chance that
+    ``clustered_bootstrap``'s interval would be read at."""
+    return bisect.bisect_left(_redrawn_means(_totals(groups), seed, resamples), value) / resamples
+
+
+def swap_p(groups: Mapping[str, Sequence[float]], *, seed: int, swaps: int) -> float:
+    """How often the summed difference is at least as far from 0 when the two sides of whole groups are swapped at
+    random. The ratio of the sides' totals gives the same p: with their sum fixed, it moves with the difference."""
+    gaps = [total for total, _ in _totals(groups)]
+    seen = abs(math.fsum(gaps)) - TOLERANCE
+    rng = random.Random(seed)
+    far = sum(abs(math.sumprod(rng.choices((1.0, -1.0), k=len(gaps)), gaps)) >= seen for _ in range(swaps))
+    return (far + 1) / (swaps + 1)
+
+
+def corrected(ps: Sequence[float], correction: Correction) -> list[float]:
+    """Each p for being one of several, in the order given: below alpha exactly when ``correction`` lets it pass."""
+    if correction == "bonferroni":
+        return [min(1.0, p * len(ps)) for p in ps]
+    passed = [0.0] * len(ps)
+    highest = 0.0  # a p can't pass where a smaller one failed
+    for rank, position in enumerate(sorted(range(len(ps)), key=ps.__getitem__)):
+        highest = max(highest, min(1.0, ps[position] * (len(ps) - rank)))
+        passed[position] = highest
+    return passed
 
 
 class JudgeNoise(Record):

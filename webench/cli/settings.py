@@ -223,6 +223,37 @@ class Explain(BaseModel):
         return self
 
 
+class TryChange(BaseModel):
+    """Say whether one change is worth keeping: KEEP, DROP or NOT SHOWN for each changed arm against the reference, by a
+    rule written before the run. Reads saved answers and spends nothing. Writes change.json. Exit 0 when every change is
+    a KEEP, 1 when one isn't, 2 when the answers can carry no verdict."""
+
+    run: list[Path] | None = Field(
+        default=None, description="webench run folders of one suite: today's version first, then each changed one."
+    )
+    input: Path | None = Field(
+        default=None, description="Instead of --run: a folder with manifest.json and answers.jsonl (docs/explain.md)."
+    )
+    rule: Path = Field(
+        default=Path("change_rule.toml"), description="The rule, committed before the run (default: the repo's)."
+    )
+    reference: str | None = Field(
+        default=None, description="With --run: the arm the others are compared with (default: the first run's first)."
+    )
+    scorer_version: str | None = Field(
+        default=None, description="With --run: which verdict file to use; needed only when a run has several."
+    )
+    out: Path | None = Field(default=None, description="Folder to write to (default: --input, or the last --run).")
+
+    @model_validator(mode="after")
+    def one_source(self) -> "TryChange":
+        if (self.run is None) == (self.input is None):
+            raise ValueError("give either --run or --input")
+        if self.input is not None and (self.reference or self.scorer_version):
+            raise ValueError("--reference and --scorer-version only work with --run: an input's manifest says both")
+        return self
+
+
 class CostsReconcile(BaseModel):
     """Replace a run's estimated or unknown costs with measured ones where the vendor reports them later (Tavily
     research credits; Firecrawl agent jobs from run-attributed credits). Others are listed and left alone."""
@@ -770,6 +801,8 @@ class Webench(BaseSettings):
     summary: CliSubCommand[Summary] = Field(description=Summary.__doc__)
     check: CliSubCommand[Check] = Field(description=Check.__doc__)
     explain: CliSubCommand[Explain] = Field(description=Explain.__doc__)
+    # Named by its alias: ``try`` itself is a Python keyword.
+    try_change: CliSubCommand[TryChange] = Field(alias="try", description=TryChange.__doc__)
     costs: CliSubCommand[Costs] = Field(description=Costs.__doc__)
     router: CliSubCommand[Router] = Field(description=Router.__doc__)
     judge_check: CliSubCommand[JudgeCheck] = Field(description=JudgeCheck.__doc__)
