@@ -79,6 +79,14 @@ def test_each_missing_required_option_is_named_with_its_command_and_help(
     assert (result.code, result.out, fake.calls) == (2, "", [])
 
 
+def test_an_empty_positional_is_named_as_the_usage_names_it(
+    validating: ValidateApi, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.run(["validate", "", "--suite", "x"], root=ROOT) == 2
+    assert capsys.readouterr().err == "webench: validate needs STAGE; see `webench validate --help`\n"
+    assert validating.calls == []
+
+
 def test_an_invalid_value_keeps_its_own_message(fake: FakeApi, capsys: pytest.CaptureFixture[str]) -> None:
     both = typed(capsys, "judge --workers z")
     needs = [line for line in both.err.splitlines() if "needs" in line]
