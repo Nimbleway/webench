@@ -271,7 +271,7 @@ def _plan(
     only: Collection[rules.Key] | None = None,
     response_ids: Collection[str] | None = None,
 ) -> tuple[list[ScoreItem], int]:
-    """``responses_to_score`` as items to score, and how many lack a prompt."""
+    """``responses_to_score`` as items to score, the fewest failed verdicts first, and how many lack a prompt."""
     prompts = {prompt.id: prompt for prompt in read_jsonl(folder.prompts, Prompt)}
     to_score = responses_to_score(folder, scorer.scorer_version, judge_pass, only, response_ids)
     items = [
@@ -284,7 +284,12 @@ def _plan(
         for response in to_score
         if response.prompt_id in prompts
     ]
-    return items, len(to_score) - len(items)
+    # Known limit: an answer that itself stops the judge (a 403 for it alone) leaves no verdict, so it stays among the
+    # untried and can stop each new attempt before the failed ones get their turn.
+    failures = Counter(
+        verdict.response_id for verdict in read_jsonl(judge_pass.verdict_file, Verdict) if verdict.status != "ok"
+    )
+    return sorted(items, key=lambda item: failures[item.response.response_id]), len(to_score) - len(items)
 
 
 class _Workers:
@@ -343,6 +348,9 @@ def score_run(
     ``judge_pass`` is where verdicts and evidence go (the run's first pass if unset); ``response_ids`` limits scoring
     to those responses (a repeat pass's sample). ``max_usd`` stops starting items once that much known judge spend
     is reached, as ``ScoringStopped``.
+
+    The answers with the fewest failures on record come first, those no attempt has tried before all, each in the
+    run's order: three old refusals in a row would otherwise stop every attempt before the others.
 
     A failed ``check()`` returns ``stopped=<reason>`` with nothing scored. A billing or auth failure mid-run raises
     ScoringStopped, whose ``summary.stopped`` names the reason; finished verdicts are kept. So does the same
