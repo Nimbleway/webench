@@ -613,8 +613,8 @@ uv run webench check --rules harness-health --run runs/agent/<nimble> --run runs
   didn't report. Harness models have their own price table because a model in `agent_configs.toml` is in every
   `webench validate` run. With `--codex-auth <file>` (a ChatGPT login, copied into each home, never into the run
   folder) Codex's model cost is unknown: `--max-usd` counts those answers' web spend only and says so.
-- **Keys:** the CLI gets its model key (`ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` unless `--codex-auth`), and the server
-  `NIMBLE_API_KEY` or the provider keys the build itself names (`python -m webench.harness.providers --key-names`,
+- **Keys:** the CLI gets its model key (`ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` unless `--codex-auth`, passed on as
+  `CODEX_API_KEY`, the only name `codex exec` reads), and the server `NIMBLE_API_KEY` or the provider keys the build itself names (`python -m webench.harness.providers --key-names`,
   run in its environment); nothing else from the environment. A missing model or server key stops a paid run before
   the provider check (`MissingKeys`). Nimble never checks a harness answer as evidence.
 - **Rules:** `webench check --rules <name> --run <first> --run <later> ...` runs a rule set from `harness_rules.toml`

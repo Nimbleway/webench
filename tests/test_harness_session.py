@@ -306,8 +306,7 @@ async def test_session_never_writes_a_key_into_the_config_home(tmp_path: Path) -
         for name, content in seen.files.items():
             for value in keys.values():
                 assert value not in content, f"{value[:6]}... written into {name}"
-        for name, value in keys.items():
-            assert seen.env[name] == value
+        assert set(keys.values()) <= set(seen.env.values())
         assert not seen.cwd.exists()
 
 
@@ -494,6 +493,17 @@ async def test_session_gives_uv_its_python_install_dir_outside_the_clean_home(ha
     await answer_of(arm, again, scratch, inherited_env(pythons))
     assert len(again.envs) == 1
     assert again.envs[0].get("UV_PYTHON_INSTALL_DIR") == str(tmp_path / "uv-pythons")
+
+
+@pytest.mark.parametrize(
+    ("harness", "read", "key"), [("claude-code", "ANTHROPIC_API_KEY", "sk-1"), ("codex", "CODEX_API_KEY", "sk-2")]
+)
+async def test_the_cli_gets_its_model_key_only_under_the_name_it_reads(
+    harness: Harness, read: str, key: str, tmp_path: Path
+) -> None:
+    run = AnsweringRun(stream_of(harness, "webrouter", "Lima."), log="")
+    await answer_of(HarnessArm(harness=harness, server="webrouter-mcp"), run, tmp_path)
+    assert [{name for name, value in env.items() if value == key} for env in run.envs] == [{read}]
 
 
 @pytest.mark.parametrize("harness", ["claude-code", "codex"])
