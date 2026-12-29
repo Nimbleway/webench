@@ -98,23 +98,23 @@ threshold = 0.5
 
 # What `webench benchmark` asks to train the provider table: each tool's suite (its test split) on every vendor config a
 # run picks by default, then the judge and the board. Before it asks anything, it reserves judge_estimate_usd for each
-# answer still to judge, the harness rules' figure for a judged answer.
+# answer still to judge.
 [benchmark]
 suites = { search = "v2-search", research = "v2-research" }
-judge_estimate_usd = 0.03
+judge_estimate_usd = 0.08
 
 [validation]
-# What judging one answer costs, in USD (about $0.033 a verdict in the first pilots, with some room). Answering holds
-# it back from the stage's cap for each answer made.
-judge_usd_per_answer = 0.04
+# What judging one answer costs, in USD: tokens and the fact-check's web calls (about $0.074 a verdict, with some
+# room). Answering holds it back from the stage's cap for each answer made.
+judge_usd_per_answer = 0.08
 
 # What a validation stage (`webench validate`) may spend, in USD, when no --max-usd is given. A cap always applies. It
 # holds answers and judging of the questions the stage adds to the one before (pilot 2, half 13 per tool, full the
 # rest: 230 of router-e2e's 256 per agent config), over every attempt. Pilot and half are those questions times every
 # model's budget per question in agent_configs.toml on its three arms (base, candidate, alone), plus judging. Full is
-# below that bound (about $518): it is the spend the pilots show, where an answer uses most of its budget, with room.
+# below that bound (about $601): it is the spend the pilots show, where an answer uses most of its budget, with room.
 [validation.max_usd]
-pilot = 10.0
+pilot = 12.0
 half = 60.0
 full = 450.0
 
