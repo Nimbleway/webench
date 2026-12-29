@@ -4,10 +4,12 @@ A gate reads per-config health and the thresholds, and names every config that f
 the exact share of the counts, not the rounded one the report shows: 2 of 3 is under a bar of 0.666667.
 """
 
+import math
 from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
 
 from webench.check.health import ConfigHealth, config_labels
+from webench.check.quality import ToolQuality
 from webench.check.thresholds import CheckThresholds
 from webench.models import Record
 
@@ -79,3 +81,46 @@ def run_gates(
 ) -> list[GateResult]:
     """Every gate of ``gates``, in order."""
     return [gate(health, thresholds) for gate in gates.values()]
+
+
+def _margin_failure(quality: ToolQuality, bar: float) -> str | None:
+    gap = quality.gap_margin
+    if gap is None:
+        return f"{quality.tool}: no two vendors scored on the same two questions"
+    if gap.margin == 0:
+        return f"{quality.tool}: every vendor scored the same on every question"
+    if gap.margin <= bar:
+        return None
+    needed = math.ceil(gap.questions * (gap.margin / bar) ** 2)
+    return (
+        f"{quality.tool}: a gap between two vendors may be off by {100 * gap.margin:.1f} points on {gap.questions} "
+        f"questions, over {100 * bar:.1f}; about {needed} questions like these would do"
+    )
+
+
+def _saturated_failure(quality: ToolQuality, bar: float) -> str | None:
+    counts = quality.saturation
+    if not counts.checked:
+        return f"{quality.tool}: no question with two vendors scored"
+    if counts.saturated / counts.checked <= bar:
+        return None
+    share, shown_bar = _pcts(counts.saturated / counts.checked, bar)
+    return (
+        f"{quality.tool}: {share} of the questions ({counts.saturated} of {counts.checked}) are answered fully by "
+        f"nearly every vendor's lowest tier, over {shown_bar}: they need harder ones"
+    )
+
+
+def question_gates(quality: Sequence[ToolQuality], thresholds: CheckThresholds) -> list[GateResult]:
+    """Can the questions rank vendors: enough of them, and with room to differ. Neither gate reads who leads. Only
+    the limits that are set."""
+    limits = (
+        ("gap_margin", thresholds.max_gap_margin, _margin_failure),
+        ("saturated_share", thresholds.max_saturated_share, _saturated_failure),
+    )
+    gates = []
+    for name, bar, failure_of in limits:
+        if bar is not None:
+            failures = [failure for tool in quality if (failure := failure_of(tool, bar)) is not None]
+            gates.append(GateResult(name=name, passed=not failures, failures=failures))
+    return gates

@@ -204,3 +204,9 @@ effort_alpha = 0.05
 # A small recipe probe (a few dozen questions): the same health bars, an effort verdict from 10 pairs.
 [check.stages.probe]
 min_effort_pairs = 10
+
+# Can a set of questions rank vendors? Fixed before a set is asked, and blind to who leads: enough questions that a gap
+# between two vendors is off by at most 3 points, and at most a third that nearly every vendor's lowest tier answers.
+[check.stages.vendor-questions]
+max_gap_margin = 0.03
+max_saturated_share = 0.33

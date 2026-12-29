@@ -298,6 +298,89 @@ def test_friedman_and_spread_over_vendors(tmp_path: Path) -> None:
     assert quality.spread is not None and quality.spread.mean == pytest.approx(0.6)
 
 
+def vendors_run(root: Path, coverage: dict[str, Sequence[float]]) -> RunFolder:
+    """One research config per vendor, scored ``coverage[vendor][i]`` on question i."""
+    names = [f"{vendor}.research@low" for vendor in coverage]
+    prompt_ids = ids(len(next(iter(coverage.values()))))
+    responses = [response(i, name) for name in names for i in prompt_ids]
+    verdicts = [
+        scored(r, {**FULL, "coverage": coverage[r.vendor_config[0]][prompt_ids.index(r.prompt_id)]}) for r in responses
+    ]
+    return write_run(root, names, prompt_ids, responses, verdicts)
+
+
+def question_gate(folder: RunFolder, name: str, **limits: float) -> tuple[bool, list[str]]:
+    report = check_of(load_check(folder), CheckThresholds.model_validate(limits), created_at=T0)
+    [gate] = [gate for gate in report.gates if gate.name == name]
+    assert gate.passed or not report.passed
+    return gate.passed, gate.failures
+
+
+def test_the_gap_margin_is_half_the_95_range_of_the_middle_pair(tmp_path: Path) -> None:
+    # b's coverage is 5.4 of 10 lower on every second question, a third of the quality: gaps of 0 and 0.18
+    folder = vendors_run(tmp_path, {"a": [9.0, 9.0] * 5, "b": [9.0, 3.6] * 5})
+    [quality] = check_of(load_check(folder), CheckThresholds(), created_at=T0).quality
+    assert quality.gap_margin is not None
+    assert (quality.gap_margin.pairs, quality.gap_margin.questions) == (1, 10)
+    assert quality.gap_margin.margin == pytest.approx(1.96 * 0.094868 / 10**0.5, abs=1e-5)
+
+
+def test_too_few_questions_fail_and_the_failure_says_how_many_would_do(tmp_path: Path) -> None:
+    folder = vendors_run(tmp_path, {"a": [9.0, 9.0] * 5, "b": [9.0, 3.6] * 5})
+    passed, failures = question_gate(folder, "gap_margin", max_gap_margin=0.03)
+    assert not passed
+    assert failures == [
+        "research: a gap between two vendors may be off by 5.9 points on 10 questions, over 3.0; about 39 questions "
+        "like these would do"
+    ]
+    assert question_gate(folder, "gap_margin", max_gap_margin=0.07) == (True, [])
+
+
+def test_the_question_gates_never_read_who_leads(tmp_path: Path) -> None:
+    ahead = vendors_run(tmp_path / "ahead", {"a": [9.0, 9.0] * 5, "b": [9.0, 3.6] * 5})
+    behind = vendors_run(tmp_path / "behind", {"a": [9.0, 3.6] * 5, "b": [9.0, 9.0] * 5})
+    for name, limit in (("gap_margin", {"max_gap_margin": 0.03}), ("saturated_share", {"max_saturated_share": 0.3})):
+        assert question_gate(ahead, name, **limit) == question_gate(behind, name, **limit)
+
+
+def test_questions_nearly_every_vendor_answers_fail_the_saturated_gate(tmp_path: Path) -> None:
+    folder = vendors_run(tmp_path, {"a": [9.0] * 10, "b": [9.0] * 5 + [3.0] * 5})
+    assert question_gate(folder, "saturated_share", max_saturated_share=0.5) == (True, [])
+    passed, failures = question_gate(folder, "saturated_share", max_saturated_share=0.33)
+    assert not passed
+    assert failures == [
+        "research: 50.0% of the questions (5 of 10) are answered fully by nearly every vendor's lowest tier, over "
+        "33.0%: they need harder ones"
+    ]
+
+
+def test_questions_every_vendor_scores_the_same_on_cannot_rank_them(tmp_path: Path) -> None:
+    folder = vendors_run(tmp_path, {"a": [3.0] * 10, "b": [3.0] * 10})
+    assert question_gate(folder, "gap_margin", max_gap_margin=0.03) == (
+        False,
+        ["research: every vendor scored the same on every question"],
+    )
+
+
+def test_one_vendor_alone_cannot_pass_a_question_gate(tmp_path: Path) -> None:
+    folder = healthy(tmp_path)
+    limits = {"max_gap_margin": 0.03, "max_saturated_share": 0.33}
+    assert question_gate(folder, "gap_margin", **limits)[1] == [
+        "research: no two vendors scored on the same two questions"
+    ]
+    assert question_gate(folder, "saturated_share", **limits)[1] == ["research: no question with two vendors scored"]
+
+
+def test_the_question_gates_run_only_when_their_limit_is_set(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    release = read_check_release(root / "release.toml")
+    data = load_check(healthy(tmp_path))
+    default = check_of(data, release.for_stage(None), created_at=T0)
+    assert [gate.name for gate in default.gates] == list(GATES)
+    stage = check_of(data, release.for_stage("vendor-questions"), created_at=T0)
+    assert [gate.name for gate in stage.gates] == [*GATES, "gap_margin", "saturated_share"]
+
+
 def test_friedman_needs_five_questions(tmp_path: Path) -> None:
     names = ("a.research@low", "b.research@low", "c.research@low")
     responses, verdicts = answered(names, ids(4))
@@ -373,6 +456,8 @@ def test_check_writes_both_files_and_echoes_thresholds(tmp_path: Path) -> None:
         "min_judged_share": 0.95,
         "min_effort_pairs": 10,
         "effort_alpha": 0.2,
+        "max_gap_margin": None,
+        "max_saturated_share": None,
     }
     assert out.check_md.read_text() == SNAPSHOT
 
@@ -406,6 +491,7 @@ Thresholds: answered ≥ 90.0%, judged ≥ 95.0%; the effort verdict needs ≥ 1
 
 Saturated: 0 of 0 questions (lower is better): fully correct at each scored vendor's lowest eligible tier, \
 or of all but one of four or more.
+Gap between two vendors: not measured (needs two vendors on two questions).
 Vendor spread: none (needs two vendors on a question).
 Lowest-tier representatives: exa (exa.research@low).
 Friedman test: not run (needs 3 vendors on 5 questions).

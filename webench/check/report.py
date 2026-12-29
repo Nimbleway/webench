@@ -5,7 +5,7 @@ from typing import Literal
 
 from webench.check.data import CheckData
 from webench.check.effort import EffortCheck, LadderOrder, effort_checks, ladder_orders
-from webench.check.gates import GateResult, run_gates
+from webench.check.gates import GateResult, question_gates, run_gates
 from webench.check.health import ConfigHealth, config_health
 from webench.check.quality import ToolQuality, tool_quality
 from webench.check.thresholds import CheckThresholds
@@ -49,14 +49,17 @@ def check_of(
     stage: str | None = None,
     seed: int = 0,
 ) -> CheckReport:
-    """The check of a run's data: every vendor config by name, every gate in ``gates.GATES``."""
+    """The check of a run's data: every vendor config by name, every gate in ``gates.GATES``, and the question gates
+    whose limit is set."""
     prompts = select_prompts(data.prompts, split=split)
     configs = data.manifest.vendor_configs
     by_hash = {config_hash: config_health(data, prompts, config_hash) for config_hash in configs}
     health = sorted(by_hash.values(), key=lambda row: (row.vendor_config, row.vendor_config_hash))
-    gates = run_gates(health, thresholds)
     pending = sum(row.pending for row in health)
     tools = sorted({entry.tool for entry in configs.values()})
+    quality = [tool_quality(data, prompts, tool, seed=seed) for tool in tools]
+    asked = {prompt.vertical for prompt in prompts}
+    gates = run_gates(health, thresholds) + question_gates([q for q in quality if q.tool in asked], thresholds)
     return CheckReport(
         run_hash=data.manifest.run_hash,
         scorer_version=data.scorer_version,
@@ -72,7 +75,7 @@ def check_of(
         health=health,
         effort=effort_checks(data, prompts, thresholds),
         ladders=ladder_orders(data, by_hash),
-        quality=[tool_quality(data, prompts, tool, seed=seed) for tool in tools],
+        quality=quality,
         seed=seed,
         created_at=created_at,
     )

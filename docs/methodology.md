@@ -16,6 +16,7 @@ same questions to each selected config.
 | Quality | `judge` writes a score per dimension. `board` then writes quality: the mean of the scored dimensions except `schema_compliance`, divided by 10, so 0–1. | `uv run webench judge`, then `uv run webench board` |
 | Board | On the test split: two quality means, each with a 95% interval (normal approximation, clipped to 0–1; a single answer gives a zero-width interval): `quality` (a `vendor_error` counts as 0) and `quality_scored` (scored answers only). Also mean cost per answered question, latency median and 95th percentile (answered questions only), the answer writer's cost and latency beside them, and tiers. | `uv run webench board` |
 | Run health | Answered and judged shares, the effort check, and whether the run passes the thresholds in `release.toml`. | `uv run webench check` |
+| Question sets | How far a gap between two vendors may be off, and how many questions nearly every vendor answers. | `uv run webench check --run <folder> --stage vendor-questions` |
 
 Search answers are written by one fixed answer writer, so search vendors are compared on their results. Research
 vendors write their own answers, except configs marked as using the answer writer (`exa.research@*.reader`).
