@@ -69,7 +69,7 @@ def resolve_location(root: Path, uri: str) -> str:
 
 
 def subcommand[T: BaseModel](parent: BaseModel, kind: type[T]) -> T:
-    """``parent``'s subcommand, which is a ``kind``; pydantic-settings exits with the usage when none was given."""
+    """``parent``'s subcommand, which is a ``kind``; the CLI has already refused a command line without one."""
     sub = get_subcommand(parent, is_required=True)
     if not isinstance(sub, kind):
         raise TypeError(f"{type(parent).__name__}'s subcommand is a {type(sub).__name__}, not a {kind.__name__}")

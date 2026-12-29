@@ -52,20 +52,51 @@ LIST_FLAGS: dict[type[BaseModel], set[str]] = {
 }
 
 
+def subcommands(model: type[BaseModel]) -> dict[str, type[BaseModel]]:
+    """The names the CLI accepts after ``model``'s own, each with its settings model; empty for a command."""
+    return {
+        field.alias or name.replace("_", "-"): kind
+        for name, field in model.model_fields.items()
+        for kind in get_args(field.annotation)
+        if isinstance(kind, type) and issubclass(kind, BaseModel)
+    }
+
+
 def command_model(argv: list[str]) -> type[BaseModel]:
     """The settings model of the command ``argv`` starts with, e.g. ``release benchmark`` -> ``ReleaseBenchmark``."""
     model: type[BaseModel] = Webench
     for word in argv:
-        subcommands = {
-            field.alias or name.replace("_", "-"): kind
-            for name, field in model.model_fields.items()
-            for kind in get_args(field.annotation)
-            if isinstance(kind, type) and issubclass(kind, BaseModel)
-        }
-        if word not in subcommands:
+        names = subcommands(model)
+        if word not in names:
             break
-        model = subcommands[word]
+        model = names[word]
     return model
+
+
+def missing_options(loc: list[str]) -> list[str]:
+    """One line per required option missing at ``loc``: a command's words, then the option unless all are missing."""
+    model = command_model(loc)
+    if command_model(loc[:-1]) is model:
+        words, options = loc[:-1], loc[-1:]
+    else:
+        words = loc
+        options = [name.replace("_", "-") for name, field in model.model_fields.items() if field.is_required()]
+    command = " ".join(words)
+    return [f"{command} needs --{option}; see `webench {command} --help`" for option in options]
+
+
+def missing_subcommand(settings: Webench) -> str | None:
+    """The error for a group typed without one of its subcommands; None when a command was given."""
+    path = ["webench"]
+    model: BaseModel = settings
+    while names := subcommands(type(model)):
+        chosen = get_subcommand(model, is_required=False)
+        if not isinstance(chosen, BaseModel):
+            command = " ".join(path)
+            return f"{command} needs a subcommand: {', '.join(names)}; see `{command} --help`"
+        path += [name for name, kind in names.items() if kind is type(chosen)]
+        model = chosen
+    return None
 
 
 def join_lists(argv: list[str]) -> list[str]:
@@ -92,8 +123,13 @@ def run(argv: list[str], root: Path | None = None) -> int:
         settings = Webench(_cli_parse_args=join_lists(argv))
     except ValidationError as exc:
         for error in exc.errors():
-            field = ".".join(str(part).replace("_", "-") for part in error["loc"])
-            print(f"webench: {field}: {error['msg']}", file=sys.stderr)
+            loc = [str(part).replace("_", "-") for part in error["loc"]]
+            lines = missing_options(loc) if error["type"] == "missing" else [f"{'.'.join(loc)}: {error['msg']}"]
+            for line in lines:
+                print(f"webench: {line}", file=sys.stderr)
+        return 2
+    if message := missing_subcommand(settings):
+        print(message, file=sys.stderr)
         return 2
     sub = get_subcommand(settings, is_required=True)
     try:
