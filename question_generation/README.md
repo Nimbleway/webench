@@ -68,7 +68,9 @@ Three steps run after the builds, with no vendor or model answer involved:
 2. **Merge** (`merge`): every build's kept rows (Research rows only when fit) by tool, sorted by id, shuffled by one
    random stream seeded once, in the order search, research, extract, browse; the first `--per-tool` of each are taken.
    Each row gets `tool_built`, `build` (the build folder's name) and, if given, `split`. Writes `questions.jsonl` and
-   `merge_report.json` to a new output folder.
+   `merge_report.json` to a new output folder. With `--split pick` or `--split test`, the names webench reads, it also
+   writes a `manifest.toml`, so the folder is a dataset: `uv run webench run research --suite <folder>`. `--license`
+   names the questions' license in it.
 3. **Overlap check** (inside `merge`): the set must share nothing with any `--exclude` set, by id, by normalised text
    (case, spacing, punctuation and the "Asked as of" suffix ignored), by source page, or by Federal Register document
    number (older sets stored federalregister.gov URLs, newer ones govinfo.gov). Nor may two rows of the set repeat an

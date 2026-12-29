@@ -1,0 +1,2 @@
+{"id": "v2:search:006", "tool": "search", "category": "people", "query": "Invented search question 6?", "source_url": "https://example.com/search/6", "tool_built": "search", "build": "s", "split": "test"}
+{"id": "v2:research:004", "tool": "research", "category": "people", "query": "Invented research question 4?", "source_url": "https://example.com/research/4", "tool_built": "research", "build": "r", "split": "test"}

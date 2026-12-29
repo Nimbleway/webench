@@ -136,3 +136,10 @@ def test_a_paired_dataset_asks_every_test_question_of_each_tools_paired_config(r
     for tool, config in (("search", "nimble.search@base"), ("research", "nimble.research@medium")):
         plan = api.plan(root, RunRequest(tool=tool, suite=str(folder)))
         assert {row.vendor_config: row.calls for row in plan.rows} == {config: 2 * ROWS_PER_SPLIT}
+
+
+def test_a_set_the_question_generator_wrote_is_a_suite_as_it_is() -> None:
+    """`question-generation merge` writes these two files byte for byte (its own test holds it to that)."""
+    prompts = load_prompts(load_suite(str(Path(__file__).parent / "data/generated_set")))
+    assert [(p.vertical, p.split) for p in prompts] == [("search", "test"), ("research", "test")]
+    assert all(p.text.startswith("Invented") for p in prompts)
