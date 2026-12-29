@@ -25,7 +25,8 @@ vendors write their own answers, except configs marked as using the answer write
 - `page_starts` (the default): each result's title, address and first 2,500 characters.
 - `server_reply`: the reply an assistant gets from the `search` tool of WebRouter's MCP server. The installed server's
   own code makes it from the vendor's response, so it is cut, and gives a date or a written answer, exactly as the
-  server does. A vendor WebRouter doesn't serve is put through the same code.
+  server does. A vendor WebRouter doesn't serve is put through the same code. A `WEB_ROUTER_*` setting changes the
+  reply only when the shell sets it, not from an env file.
 
 The two ways never share a run folder or a config hash, and neither do two servers that reply differently.
 

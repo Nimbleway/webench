@@ -104,7 +104,7 @@ async def search(
     )
     if results_as != "server_reply":
         return found
-    from webench.vendors.server_reply import server_reply
+    from webench.vendors.server_reply import server_reply  # it loads WebRouter's server: only when needed
 
     return found.model_copy(update={"server_reply": await server_reply(response)})
 

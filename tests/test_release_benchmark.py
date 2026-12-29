@@ -131,6 +131,19 @@ def _live_keys(plan: BenchmarkPlan) -> api.Check:
 REFUSED = FakeProviderError("HTTP 401: invalid key exa-secret-value-123456", kind="auth", status_code=401)
 
 
+def test_a_folder_started_with_another_answer_writer_is_refused_before_any_call(root: Path) -> None:
+    """Its answers would go to a run folder of their own, and the judge would read the first one and miss them."""
+    api.benchmark(root, _request(max_usd=50), ENV, _runtime(FakeRouter(search_returns=search_response())))
+    configs = root / "vendor_configs.toml"
+    configs.write_text(configs.read_text().replace("results_chars = 30000", "results_chars = 20000"))
+    router = FakeRouter(search_returns=search_response())
+
+    with pytest.raises(BenchmarkNotReady, match="run folder: .*another answer writer or suite"):
+        api.benchmark(root, _request(max_usd=50), ENV, _runtime(router))
+
+    assert router.calls == []
+
+
 def test_a_benchmark_asks_judges_and_boards_every_vendor_config_and_writes_its_spend(root: Path) -> None:
     router = FakeRouter(search_returns=search_response())
     out = api.benchmark(root, _request(max_usd=50, reserve_usd=15), ENV, _runtime(router))

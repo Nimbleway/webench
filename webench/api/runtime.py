@@ -54,8 +54,10 @@ _WEBROUTER_NAMES: Mapping[str, str] = MappingProxyType({"BRAVE_API_KEY": "BRAVE_
 def _export(env: Env) -> None:
     """WebRouter, litellm, web-evals and the Valar gateway read keys from the process environment: make it ``env``,
     the environment the key checks read, so a run calls with the keys it checked (not a stale shell value). A key
-    under a name WebRouter doesn't read is also set under the one it does, unless ``env`` has that one too."""
-    os.environ.update(env)
+    under a name WebRouter doesn't read is also set under the one it does, unless ``env`` has that one too.
+    A setting of WebRouter's own (``WEB_ROUTER_*``) counts from the shell only: one from an env file would change the
+    server's reply, and with it the configs' hashes, halfway through a command."""
+    os.environ.update({name: value for name, value in env.items() if not name.startswith("WEB_ROUTER_")})
     os.environ.update({read: env[name] for name, read in _WEBROUTER_NAMES.items() if name in env and read not in env})
 
 
@@ -72,13 +74,16 @@ def _search_timeouts(configs: config.VendorConfigs) -> dict[str, dict[str, Any]]
 
 async def _check_server_reply(writer: AnswerWriterConfig) -> None:
     """ServerReplyChanged when the server, under the environment just exported, no longer replies as the run's hash
-    says it does: a setting in ``.env`` can change how long a reply may be."""
+    says it does."""
     if writer.results_as != "server_reply":
         return
-    from webench.vendors.server_reply import server_reply_sha256
+    from webench.vendors.server_reply import server_reply_sha256  # it loads WebRouter's server: only when needed
 
     if (now := await server_reply_sha256()) != writer.server_reply_sha256:
-        raise ServerReplyChanged(f"WebRouter's search reply is {now}, but the run's is {writer.server_reply_sha256}")
+        raise ServerReplyChanged(
+            f"WebRouter's search reply is {now}, but the run's is {writer.server_reply_sha256}: run the command again, "
+            "with the same WebRouter and the same WEB_ROUTER_* settings throughout"
+        )
 
 
 @asynccontextmanager

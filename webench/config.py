@@ -198,7 +198,7 @@ def _with_server_reply(writer: AnswerWriterConfig) -> AnswerWriterConfig:
     """``writer`` with the digest of the installed server's reply, when that is how it reads results."""
     if writer.results_as != "server_reply":
         return writer
-    from webench.vendors.server_reply import server_reply_sha256
+    from webench.vendors.server_reply import server_reply_sha256  # it loads WebRouter's server: only when needed
 
     return writer.model_copy(update={"server_reply_sha256": asyncio.run(server_reply_sha256())})
 

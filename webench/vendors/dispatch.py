@@ -25,7 +25,7 @@ async def search_vendor(
         found = await direct.search(config, query, http=http, price_for=price_for)
         if results_as != "server_reply":
             return found
-        from webench.vendors.server_reply import as_response, server_reply
+        from webench.vendors.server_reply import as_response, server_reply  # loads WebRouter's server
 
         return found.model_copy(update={"server_reply": await server_reply(as_response(found, query))})
     return await webrouter.search(config, query, router, results_as)

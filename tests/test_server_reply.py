@@ -1,6 +1,7 @@
 """``results_as = "server_reply"``: the answer writer reads the reply WebRouter's own MCP server gives an assistant."""
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ from web_router.types import SearchResponse, SearchResult
 
 from tests.fixtures import WRITER, FakeWriter
 from tests.vendor_fakes import EXA_HIGH, JINA, SEARCH_PROMPT, VENDOR_CONFIGS, FakeRouter, ctx
-from webench.api.runtime import _check_server_reply
+from webench.api.runtime import _check_server_reply, _export
 from webench.config import VendorConfigs, load_vendor_configs
 from webench.errors import InvalidVendorConfigs, ServerReplyChanged
 from webench.hashing import vendor_config_hash
@@ -143,6 +144,17 @@ def test_a_server_that_replies_differently_changes_the_hash(tmp_path: Path, monk
     shorter = _configs(tmp_path, "server_reply")
     assert installed.answer_writer.server_reply_sha256 != shorter.answer_writer.server_reply_sha256
     assert set(installed.configs) != set(shorter.configs)
+
+
+def test_a_server_setting_in_an_env_file_changes_no_hash_halfway(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A command loads its configs, exports the env files and may load the configs again."""
+    monkeypatch.setattr(os, "environ", {**os.environ})
+    planned = _configs(tmp_path, "server_reply")
+    _export({MAX_CHARS_ENV: "4000", "EXA_API_KEY": "exa-secret"})
+    assert os.environ["EXA_API_KEY"] == "exa-secret"
+    assert _configs(tmp_path, "server_reply") == planned
 
 
 def test_an_unknown_way_to_read_results_is_refused(tmp_path: Path) -> None:

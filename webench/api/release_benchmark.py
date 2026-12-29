@@ -279,6 +279,14 @@ def plan_benchmark(root: Path, request: BenchmarkRequest, env: Env, runtime: Run
                 detail=f"the folder was started with --limit {first.limit}: resume it with the same --limit",
             )
         )
+    if first is not None and [tool.run for tool in first.tools.values()] != [t.run for t in remaining.tools.values()]:
+        found.append(
+            Check(
+                name="run folder",
+                ok=False,
+                detail="the folder was started with another answer writer or suite: put it back, or use a new --out",
+            )
+        )
     return BenchmarkPlan(
         out=out,
         estimate=first or remaining,
