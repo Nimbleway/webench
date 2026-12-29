@@ -30,6 +30,11 @@ SUPPORTED_CANDIDATE_SCHEMAS = (1, CANDIDATE_SCHEMA, EVALUATED_CANDIDATE_SCHEMA)
 """The schema_versions this code reads."""
 
 
+class MeasuredDays(Record):
+    first_day: date
+    last_day: date
+
+
 class Artifact(Record):
     """One built file of the candidate."""
 
@@ -42,6 +47,8 @@ class Artifact(Record):
     """The arms whose rows were copied from the previous table, not measured."""
     carried_from_version: str | None = None
     """The WebRouter release whose table the carried rows came from; None for a table given only as a file."""
+    measured_on: dict[str, MeasuredDays] = Field(default_factory=dict, exclude_if=lambda value: not value)
+    """When each arm with new numbers was asked, for a table that keeps the numbers of its other arms."""
     file: str
     version: str
     trained_at: date

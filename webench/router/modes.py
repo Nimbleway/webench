@@ -18,12 +18,12 @@ from typing import Any
 
 from web_router.exceptions import WebRouterError
 from web_router.providers._pinning import pinned_request
-from web_router.registry import available_providers, get_provider_class
+from web_router.registry import available_providers, available_research_providers, get_provider_class
 from web_router.types import SearchRequest
 
 from webench.config import DIRECT_SEARCH, VendorConfig
 from webench.errors import ModeNotSendable
-from webench.models import Record
+from webench.models import Record, Vertical
 
 SEARCH_PARAMS = frozenset({"max_results", "search_depth", "effort"})
 """What a measured search's request may set: WebRouter's measured call is ``search(query, max_results=10,
@@ -46,6 +46,11 @@ result's content to a snippet at ``lite`` alone, so a routed Brave result can be
 writer was measured on. Naming ``lite`` instead would drop the row: the pinned WebRouter offers no candidate for a
 mode whose body is its default's. Release 0.2.0 shipped the row this way and it stays so until WebRouter carries the
 depth (AGENTS.md, "Provider tiers"). Any other config in this state is refused, never added here unseen."""
+
+
+def providers_of(tool: Vertical) -> list[str]:
+    """The providers the installed WebRouter has a ``tool`` backend for, with a key or without."""
+    return available_providers() if tool == "search" else available_research_providers()
 
 
 class Tier(Record):

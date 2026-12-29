@@ -63,6 +63,20 @@ def nearest_rank(sorted_values: Sequence[float], q: float) -> float:
     return sorted_values[round(q * (len(sorted_values) - 1))]
 
 
+def _redrawn_means(diffs: Sequence[float], *, seed: int, resamples: int) -> list[float]:
+    """The mean of each seeded redraw of ``diffs``, in the order drawn."""
+    if resamples < 1:
+        raise ValueError(f"resamples must be at least 1, got {resamples}")
+    rng = random.Random(seed)
+    return [statistics.fmean(rng.choices(diffs, k=len(diffs))) for _ in range(resamples)]
+
+
+def share_above_zero(diffs: Sequence[float], *, seed: int = 0, resamples: int = 2000) -> float:
+    """The share of ``paired_bootstrap``'s redraws whose mean is above 0."""
+    means = _redrawn_means(diffs, seed=seed, resamples=resamples)
+    return sum(mean > 0 for mean in means) / resamples
+
+
 def paired_bootstrap(
     a: Mapping[str, float], b: Mapping[str, float], *, seed: int = 0, resamples: int = 2000
 ) -> PairedDiff:
@@ -70,11 +84,8 @@ def paired_bootstrap(
     shared = sorted(a.keys() & b.keys())  # sorted, so the result doesn't depend on dict order
     if not shared:
         raise ValueError("paired_bootstrap needs at least one key both sides have")
-    if resamples < 1:
-        raise ValueError(f"resamples must be at least 1, got {resamples}")
     diffs = [a[k] - b[k] for k in shared]
-    rng = random.Random(seed)
-    means = sorted(statistics.fmean(rng.choices(diffs, k=len(diffs))) for _ in range(resamples))
+    means = sorted(_redrawn_means(diffs, seed=seed, resamples=resamples))
     ci95 = (means[int(0.025 * resamples)], means[max(0, int(0.975 * resamples) - 1)])
     return PairedDiff(
         n=len(diffs),

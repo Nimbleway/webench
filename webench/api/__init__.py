@@ -58,6 +58,13 @@ from webench.api.router_build import (
     web_router_version,
 )
 from webench.api.router_build_providers import BuildMethodTableRequest, MethodTableOutcome, build_method_table
+from webench.api.router_compare_providers import CompareProvidersRequest, ProviderChoice, compare_providers
+from webench.api.router_provider_final import (
+    ProviderFinal,
+    ProviderFinalRequest,
+    exit_code_for_final,
+    read_provider_final,
+)
 from webench.api.runtime import Runtime, ToolsFactory
 from webench.api.setup import read_ids, validate_request
 from webench.api.site_export import SiteExportOutcome, SiteExportRequest, export_site
@@ -107,6 +114,10 @@ __all__ = [
     "RunHealthOutcome",
     "RunOutcome",
     "RunRequest",
+    "CompareProvidersRequest",
+    "ProviderChoice",
+    "ProviderFinal",
+    "ProviderFinalRequest",
     "RouterE2EOutcome",
     "RouterE2ERequest",
     "RouterEvalOutcome",
@@ -137,6 +148,7 @@ __all__ = [
     "data_sets_dir",
     "exit_code_for_check",
     "exit_code_for_dry_run",
+    "exit_code_for_final",
     "exit_code_for_judge",
     "evaluate_router",
     "export_site",
@@ -146,6 +158,7 @@ __all__ = [
     "judge_ready",
     "judge_check",
     "plan",
+    "compare_providers",
     "router_e2e",
     "plan_judge",
     "plan_judge_check",
@@ -167,6 +180,7 @@ __all__ = [
     "plan_benchmark",
     "plan_validation",
     "read_ids",
+    "read_provider_final",
     "reconcile_costs",
     "redactor",
     "release_report",

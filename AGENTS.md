@@ -270,6 +270,123 @@ Three things the frozen 0.2.0 rows don't show:
   (`DEFAULT_DROPS_DEPTH` in `router/modes.py`).
 - **Research request shape.** The frozen export records no request shape. Its historical row comparison uses the published quality, cost and latency.
 
+### Comparing providers
+
+`webench router compare-providers` says which provider and tier is worth a test against the router's choice of today,
+and what a table built from the winner would change. It reads judged answers, calls nothing and spends nothing.
+
+```sh
+uv run webench run search --suite <suite> --vendor-configs <today> <rival> <rival>   # results_as = "server_reply"
+uv run webench judge --run runs/v3/<folder>
+uv run webench router compare-providers search --run runs/v3/<folder> --rule <rule.toml> \
+  [--previous <method_table.json>] [--candidate <candidate folder>] [--today <vendor config>]
+```
+
+| Word | When |
+|---|---|
+| TEST | shown to be ahead, by about enough to notice on a whole answer; or much cheaper or faster, with a loss above `may_lose_points_per_call` ruled out |
+| SHARED TEST | a real gain too small for a test of its own, with no added cost or time: add it to the next test of something else |
+| NO | neither, or it surely adds more cost or time than the rule allows, or WebRouter can't run it, or your callers hold no key for it |
+| STILL IN, OUT | a first look, before the planned questions are asked. It only drops rivals |
+| NO VERDICT | too many failures, too few complete questions, an answer without a price, or a cost or time too uncertain to rule out |
+
+- **Today's choice** is read from the method table (the installed one, or `--previous`) with the installed router's own
+  pick code. The run has to hold it, asked with the request its row sends. `--today <vendor config>` compares with
+  another one, such as what runs when the router is off.
+- **The text has to be the one assistants read.** Search answers written from anything but the server's reply
+  (`results_as = "server_reply"`) are refused: another text can rank providers differently.
+- **A question is one draw,** however many answers it has. For a second answer, list it twice in the suite, with the
+  same text under two ids. A provider's failure counts as 0, also after `run --retry-failed` got an answer. Only the
+  `test` split is read.
+- **A call is only part of an answer.** The rule says how often an average answer uses the tool, and what one costs and
+  takes. The points are the most an answer can gain, as if one call's lead carried over whole. Added cost and time are
+  as if calls ran one after another. They leave out failed calls, and what a longer result costs the assistant's model.
+- **How sure:** a single rival has to lead in the share of redraws `lead` asks for. With several, one leads by luck
+  more often, so the bar rises with their number: 0.95 becomes 0.975 for two and 0.9875 for four. Name that number in
+  the rule (`rivals`): more are then refused, and fewer don't lower the bar. A rival your callers can't get doesn't
+  count. Few rivals make a sharper test. A loss, a saving and an added cost are held to the far end of their 95% interval, whatever the number
+  of rivals, so one very slow answer can't make a TEST. How large a lead is comes from the average.
+- **The winner is flattered** by the questions that picked it. A TEST is a reason to ask new questions, not to ship.
+- **The whole line** (`--candidate`): both tables are read by the installed router's code under every preference and
+  limit where today's picks something. The new one FAILS when a pick is surely worse than `may_lose_points_per_call`
+  allows or surely adds too much cost or time, when the call with no preference or limit could do either, when the
+  average over all limits could lose too much, or when setting a limit can lead to a dearer pick than setting none, by
+  more dollars than in today's table. In that average every preference and limit counts the same. PASSES means that no
+  loss above `may_lose_points_per_call` was shown: a smaller one still passes. It covers the tiers of one tool, not
+  which tool runs. A changed pick the run doesn't hold is no verdict: ask it too, or name the providers your callers
+  hold no key for in the rule's `without_key`.
+- **One reading.** The verdict goes to `provider_choice-<today>.json` in the run folder. Once answers were compared, the
+  bars and the rivals are fixed: a rival that joins later would get a lead by luck more often. So ask all of them in one
+  run. More answers may follow a first look or NO VERDICT: ask them only of today's choice and of the rivals without a
+  word, because a word stands and other answers to it are refused. Every reading of a new table stays on record. A new
+  run of the same questions is another folder, which this can't see.
+- Exit 0 when every rival got a word and the new table PASSES or changes nothing, 1 when not, 2 when the run can't say.
+
+The rule is written and committed before the run. These numbers are made up: take `answer` from your own assistant's
+saved answers, and `worth_a_test` from what a test of the size you can afford would show.
+
+```toml
+description = "Replace a provider only for a gain a user would notice."
+lead = 0.95             # the share of redraws a single rival has to lead in; the bar rises with each other rival
+rivals = 2              # how many the run is going to have, today's choice not counted
+may_lose_points_per_call = 2.0  # of 100: a loss to rule out before cheaper or faster counts
+may_add_pct = 10.0      # of a whole answer's cost, and of its time
+least_pct = 1.0         # less than this is no difference
+max_failed_share = 0.1
+min_complete_share = 0.9
+without_key = []        # providers your callers hold no key for, so the router can't pick them
+
+[worth_a_test]          # on a whole answer
+points = 1.0
+cost_pct = 10.0
+time_pct = 10.0
+
+[search]                # and [research], when it is compared
+first_look = 40         # questions
+verdict = 120
+time_limits_s = [1.0, 3.0]
+answer = { share_using = 0.5, calls = 2.0, cost_usd = 0.10, seconds = 30.0 }
+```
+
+### The final test of a provider
+
+`compare-providers --final` reads one rival against today's choice on questions neither was picked on, with two judges.
+It reads saved answers and scores, once, and makes no call.
+
+```sh
+uv run webench run search --suite <new questions> --vendor-configs <today> <rival>
+uv run webench judge --run runs/v3/<folder>          # the first judge
+uv run webench router compare-providers search --run runs/v3/<folder> --rule <rule.toml> --final \
+  --scorer-version <the first judge's>
+```
+
+**Not in webench yet:** a command for the second judge. `webench judge` always uses the same judge models. Until there is
+one, another judge's program has to write its verdicts to `verdicts/<its scorer version>.jsonl` in the run folder, in the
+form `webench judge` writes. The run then has two judges' files, so `--scorer-version` has to name the first.
+
+The rule file gets one more table, committed before the run. These numbers are made up:
+
+```toml
+[final]
+deciding = ["<source>", "<source>"]   # at least two: only their questions decide
+beside = ["<source>"]                 # shown, never deciding; a source in neither list is refused
+questions = 130                       # the deciding ones planned
+second_judge = "<scorer version>"     # a judge by another maker, with verdicts in the same run folder
+lead_average = 0.95                   # the average of both judges is above 0 in this share of redraws
+lead_each = 0.90                      # and so is each judge alone
+```
+
+- **`confirmed`** when all three bars hold: the average, each judge, and `may_add_pct` for the cost and time a whole
+  answer could gain. Else `not shown`, with the bar that failed; it says so when only one judge sees the gain.
+- A question's source is its `source_feed`, else its `source`, else its category. One that is listed under a `deciding`
+  and a `beside` source doesn't decide.
+- **Two judges:** a scorer version that differs only after its `+` is the same judge with other evidence vendors left
+  out, and is refused as the second one.
+- **A rival users can't get** is refused: WebRouter can't run it as measured, or your callers hold no key for it.
+- **Read once.** The result stands in `provider_final.json`. With another rule, answer or score it is refused: ask new
+  questions. So is a run whose answers `compare-providers` without `--final` compared before.
+- Exit 0 for `confirmed`, 1 for `not shown`, 2 when the run can't say.
+
 ### Evaluating a candidate
 
 `webench router eval` scores a candidate's tool table, and its depth model when it has one, on labelled sets. No keys,
@@ -694,7 +811,7 @@ answer reaches the file. Fields, rows left off and refusals: `docs/site-export.m
 |---|---|
 | `webench/` | `api/` (what the CLI calls), `vendors/`, `runner/`, `store/`, `scoring/`, `report/`, `cli/` |
 | `tests/` | Offline tests with fake vendors and a fake judge |
-| `webench/router/`, `release.toml` | Building the router's files (`webench router build`) and what a release builds from |
+| `webench/router/`, `release.toml` | Building the router's files (`webench router build`), comparing its providers (`webench router compare-providers`) and what a release builds from |
 | `vendor_configs.toml` | Vendor configs (one vendor at one tier, fixed params) and the answer writer |
 | `agent_configs.toml` | The agent models: budgets, token prices, arms, worker packages |
 | `harness_configs.toml`, `harness_rules.toml` | Coding-agent harness settings, and the rule sets `check --rules` runs |

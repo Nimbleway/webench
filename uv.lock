@@ -2848,7 +2848,7 @@ requires-dist = [
     { name = "scipy", marker = "extra == 'train'", specifier = ">=1.13" },
     { name = "web-evals", editable = "judge" },
     { name = "webrouter", specifier = "==0.20.0" },
-    { name = "webrouter-data-driven", specifier = "==0.2.0" },
+    { name = "webrouter-data-driven", editable = "webrouter_data_driven" },
 ]
 provides-extras = ["s3", "train"]
 
@@ -2882,10 +2882,17 @@ wheels = [
 [[package]]
 name = "webrouter-data-driven"
 version = "0.2.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/68/5d/d3bb522a45ce680ff2105c931d9723e7cf31fac569a4c7c933b79b5777e6/webrouter_data_driven-0.2.0.tar.gz", hash = "sha256:967811c8eda28889d801f7af42cb1a971adaf1cbd064d1ffb8b090742542925a", size = 536656, upload-time = "2026-12-20T20:51:04.122Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/31/78/c58f5c5601aa39333b7330e826ede97f1acdb5582a340b308c0e8ef882df/webrouter_data_driven-0.2.0-py3-none-any.whl", hash = "sha256:e092ce9051ffb27e36a239bd8871ba929457929f431c63e917ed41afc3e10092", size = 422448, upload-time = "2026-12-20T20:51:02.285Z" },
+source = { editable = "webrouter_data_driven" }
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "build", specifier = ">=1.2" },
+    { name = "mypy", specifier = ">=1.13" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "ruff", specifier = ">=0.8" },
+    { name = "webrouter", git = "https://github.com/Nimbleway/webrouter?rev=d6ac745beae14ea65be9c339c786183336dadd4a" },
 ]
 
 [[package]]

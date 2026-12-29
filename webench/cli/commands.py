@@ -14,12 +14,14 @@ from webench import api as real_api
 from webench.api.harness_run import HarnessRunPlan
 from webench.api.one_arm import AnsweredPlan
 from webench.cli.harness_report import print_harness_check
+from webench.cli.provider_report import print_provider_choice, print_provider_final
 from webench.cli.settings import (
     AgentRun,
     Board,
     Check,
     CheckFlags,
     ClosedBook,
+    CompareProviders,
     Costs,
     CostsReconcile,
     DatasetBuild,
@@ -44,7 +46,14 @@ from webench.cli.settings import (
     Summary,
     Validate,
 )
-from webench.errors import HarnessCliMissing, InvalidAgentConfigs, NotARunFolder, SiteExportRefused, StageNeedsInput
+from webench.errors import (
+    HarnessCliMissing,
+    InvalidAgentConfigs,
+    NoProviderVerdict,
+    NotARunFolder,
+    SiteExportRefused,
+    StageNeedsInput,
+)
 from webench.harness.arms import HarnessArm
 from webench.models import Vertical
 from webench.release import RELEASE_FILE
@@ -350,11 +359,43 @@ class Commands:
             return self.router_eval(cmd.eval)
         if cmd.e2e is not None:
             return self.router_e2e(cmd.e2e)
+        if cmd.compare_providers is not None:
+            return self.compare_providers(cmd.compare_providers)
         build = subcommand(cmd, RouterBuild)
         if build.plan_providers is not None:
             return self.plan_providers(build.plan_providers)
         target = subcommand(build, DatasetBuild)
         return self.dataset_build(target)
+
+    def compare_providers(self, cmd: CompareProviders) -> int:
+        if cmd.final:
+            if cmd.candidate is not None:
+                raise NoProviderVerdict("--final reads one rival's answers and no table: drop --final or --candidate")
+            final = self.api.read_provider_final(
+                self.api.ProviderFinalRequest(
+                    tool=cmd.tool,
+                    run=resolve(self.root, cmd.run),
+                    rule=resolve(self.root, cmd.rule),
+                    previous=None if cmd.previous is None else resolve(self.root, cmd.previous),
+                    today=cmd.today,
+                    scorer_version=cmd.scorer_version,
+                )
+            )
+            print_provider_final(final)
+            code: int = self.api.exit_code_for_final(final)
+            return code
+        request = self.api.CompareProvidersRequest(
+            tool=cmd.tool,
+            run=resolve(self.root, cmd.run),
+            rule=resolve(self.root, cmd.rule),
+            previous=None if cmd.previous is None else resolve(self.root, cmd.previous),
+            candidate=None if cmd.candidate is None else resolve(self.root, cmd.candidate),
+            today=cmd.today,
+            scorer_version=cmd.scorer_version,
+        )
+        choice = self.api.compare_providers(request)
+        print_provider_choice(choice)
+        return 0 if choice.passed else 1
 
     def plan_providers(self, cmd: PlanProviders) -> int:
         request = self.api.BuildMethodTableRequest(
@@ -369,6 +410,8 @@ class Commands:
             f"wrote {result.file} ({result.measured_rows} measured rows, {sum(result.carried.values())} carried, "
             f"sha256 {result.sha256})"
         )
+        if result.first_left_out:
+            print(f"left out the first choice of tools not carried: {', '.join(result.first_left_out)}")
         if result.ignored:
             print(f"ignored unlisted arms: {', '.join(result.ignored)}")
         return 0

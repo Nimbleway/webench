@@ -32,6 +32,7 @@ class MethodTableOutcome(Record):
     sha256: str
     measured_rows: int
     carried: dict[str, int]
+    first_left_out: tuple[str, ...]
     ignored: list[str]
 
 
@@ -93,5 +94,6 @@ def build_method_table(
             sha256=digest,
             measured_rows=len(measured.rows),
             carried=carried,
+            first_left_out=built.first_left_out,
             ignored=measured.ignored,
         )

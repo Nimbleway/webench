@@ -15,7 +15,7 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
-from webench.models import Server
+from webench.models import Server, Vertical
 from webench.scoring.checks import closed_book, pairwise, planted_errors
 from webench.scoring.policy import EvidencePolicy
 from webench.validation.stages import Replay, Stage
@@ -302,12 +302,41 @@ class RouterE2E(BaseModel):
     out: Path | None = Field(default=None, description="Where router_e2e.json goes; the run folder when unset.")
 
 
+class CompareProviders(BaseModel):
+    """Say which provider and tier is worth a test against the router's choice of today, by a rule written before the
+    run, and with --candidate what a new table changes over every preference and limit. Reads judged answers and
+    spends nothing. Exit 0 when every rival got a word and the new table shows no loss above the rule's
+    limit, 1 when not, 2 when the run can't say."""
+
+    tool: CliPositionalArg[Vertical]
+    run: Path = Field(description="The judged run folder; its verdict is written there.")
+    rule: Path = Field(description="The rule, committed before the run (AGENTS.md, 'Comparing providers').")
+    previous: Path | None = Field(
+        default=None, description="Today's method table; defaults to WebRouter's installed table."
+    )
+    candidate: Path | None = Field(
+        default=None, description="A candidate folder `webench router build plan-providers` wrote, with the new table."
+    )
+    today: str | None = Field(
+        default=None, description="Compare with this vendor config; defaults to the router's own first pick."
+    )
+    scorer_version: str | None = Field(default=None, description="Whose verdicts count, when a run has several.")
+    final: bool = Field(
+        default=False,
+        description="Instead, read the final test of the run's one rival, by the rule's [final] table and with both "
+        "judges' verdicts. Once. Exit 0 for `confirmed`, 1 for `not shown`. Not with --candidate.",
+    )
+
+
 class Router(BaseModel):
     """WebRouter's data-driven router: build the files a release candidate is made of, and score them."""
 
     build: CliSubCommand[RouterBuild] = Field(description=RouterBuild.__doc__)
     eval: CliSubCommand[RouterEval] = Field(description=RouterEval.__doc__)
     e2e: CliSubCommand[RouterE2E] = Field(description=RouterE2E.__doc__)
+    compare_providers: CliSubCommand[CompareProviders] = Field(
+        alias="compare-providers", description=CompareProviders.__doc__
+    )
 
 
 class Validate(EvidenceFlags):

@@ -25,6 +25,8 @@ train = ["numpy>=2", "scikit-learn>=1.10", "scipy>=1.13"]
 
 [tool.uv.sources]
 web-evals = { path = "judge", editable = true }
+# This repo's own router package: no release of it can name a first choice yet.
+webrouter-data-driven = { path = "webrouter_data_driven", editable = true }
 
 [project.scripts]
 webench = "webench.cli.__main__:main"

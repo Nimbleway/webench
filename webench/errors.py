@@ -821,3 +821,16 @@ class OldRunFolder(WebenchError):
 class StagesOutOfOrder(WebenchError):
     """A validation folder whose stages didn't run in order from the pilot, such as full without half. Run the
     missing stage first."""
+
+
+class InvalidProviderRule(WebenchError):
+    """The rule for ``webench router compare-providers`` can't be read, or doesn't cover the tool asked for."""
+
+
+class NoProviderVerdict(WebenchError):
+    """The run can't say which provider is better: it doesn't hold today's choice or a rival, or what it measured isn't
+    what an assistant gets."""
+
+
+class ProvidersAlreadyRead(WebenchError):
+    """These answers were read before by other bars, or a word given then would change. It stands: ask new questions."""
