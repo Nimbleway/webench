@@ -45,6 +45,7 @@ class Question(BaseModel):
     split: str | None = None
     # where a row names the pages the question was written from, as an address or a list or table of them
     source_url: object = None
+    linked_urls: object = None  # the generator's other pages of a question joined from several
     url: object = None
     source_urls: object = None
     sources: object = None

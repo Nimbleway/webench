@@ -174,6 +174,11 @@ def test_every_page_in_a_list_written_as_text_counts(register: Path, between: st
     assert checked(register, [prompt("new", sources=pages)]).worst() == {"new": "weaker"}
 
 
+def test_the_other_pages_of_a_question_joined_from_several_count(register: Path) -> None:
+    joined = prompt("new", source_url="https://example.org/a", linked_urls=["https://example.org/b", REPORT_PAGE])
+    assert checked(register, [joined]).worst() == {"new": "weaker"}
+
+
 def test_a_question_may_test_what_it_did_not_build(register: Path, tmp_path: Path) -> None:
     assert webench(
         "record", "--register", register, "--use", "built", "--subject", "stage2.json",
