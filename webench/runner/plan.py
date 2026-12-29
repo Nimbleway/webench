@@ -131,3 +131,8 @@ def _reason(final: Response | None, retry_failed: bool) -> Reason | None:
     if _retried_only_on_request(final):
         return "retry_failed" if retry_failed else None
     return _REASON_BY_STATUS.get(final.status)
+
+
+def still_to_ask(final: Response | None) -> bool:
+    """Whether a run without ``retry_failed`` makes the vendor call that has this final response."""
+    return _reason(final, retry_failed=False) is not None

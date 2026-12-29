@@ -13,9 +13,10 @@ from webench.api.models import Check, Env, RunRequest
 from webench.api.setup import KEYS_ADVICE, missing_vendor_keys, run_setup
 from webench.errors import InvalidPairTools, WebenchError
 from webench.models import uses_answer_writer
+from webench.scoring.policy import DEFAULT_POLICY, EvidencePolicy
 from webench.secrets import redactor
 from webench.store import RunFolder, read_manifest
-from webench.vendors.keys import JUDGE_KEYS, missing_judge_keys, secret_values
+from webench.vendors.keys import judge_keys, missing_judge_keys, secret_values
 
 
 def selected(root: Path, configs: config.VendorConfigs, request: RunRequest) -> list[config.VendorConfig]:
@@ -77,10 +78,10 @@ def _judge_check() -> Check:
     return Check(name="judge", ok=True, detail=f"web_evals {getattr(web_evals, '__version__', 'unknown')}")
 
 
-def _judge_keys_check(env: Env) -> Check:
-    if missing := missing_judge_keys(env):
+def _judge_keys_check(env: Env, evidence: EvidencePolicy) -> Check:
+    if missing := missing_judge_keys(env, evidence.exclude):
         return Check(name="judge keys", ok=False, detail=f"missing: {', '.join(missing)} (you can run, but not judge)")
-    return Check(name="judge keys", ok=True, detail=", ".join(JUDGE_KEYS) + " set")
+    return Check(name="judge keys", ok=True, detail=", ".join(judge_keys(evidence.exclude)) + " set")
 
 
 def _suite_check(root: Path, suite_name: str | None) -> tuple[Check, str | None]:
@@ -112,8 +113,9 @@ def _run_folder_and_suite_checks(root: Path, request: RunRequest) -> list[Check]
     return [Check(name="run folder", ok=ok, detail=detail), suite_check]
 
 
-def checks(root: Path, request: RunRequest, env: Env) -> list[Check]:
-    """The dry-run checks: vendor keys, answer writer, judge, judge keys, suite, run folder."""
+def checks(root: Path, request: RunRequest, env: Env, evidence: EvidencePolicy = DEFAULT_POLICY) -> list[Check]:
+    """The dry-run checks: vendor keys, answer writer, judge, judge keys (of a judge under ``evidence``), suite, run
+    folder."""
     configs: config.VendorConfigs | None = None
     try:
         configs = load_configs(root)
@@ -124,7 +126,7 @@ def checks(root: Path, request: RunRequest, env: Env) -> list[Check]:
         vendor_keys,
         *([_answer_writer_check(configs, env)] if _needs_answer_writer(root, configs, request) else []),
         _judge_check(),
-        _judge_keys_check(env),
+        _judge_keys_check(env, evidence),
         *_run_folder_and_suite_checks(root, request),
     ]
     redact = redactor(secret_values(env))

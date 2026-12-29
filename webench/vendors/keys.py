@@ -2,7 +2,7 @@
 and which env values are keys (``secret_values``), for ``secrets`` to redact.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from types import MappingProxyType
 
 from webench.errors import MissingKeys
@@ -85,9 +85,15 @@ def vendor_key_missing(vendor: str, env: Mapping[str, str]) -> list[str] | None:
     return None if _is_set(groups, env) else list(groups[0])
 
 
-def missing_judge_keys(env: Mapping[str, str]) -> list[str]:
-    """The ``JUDGE_KEYS`` not set (or blank) in ``env``. Never reads a value out."""
-    return [name for name in JUDGE_KEYS if not is_set(name, env)]
+def judge_keys(exclude: Collection[str] = ()) -> tuple[str, ...]:
+    """The ``JUDGE_KEYS`` that judging needs when the vendors in ``exclude`` check no answer."""
+    unused = {name for vendor in exclude for group in VENDOR_KEYS.get(vendor, ()) for name in group}
+    return tuple(name for name in JUDGE_KEYS if name not in unused)
+
+
+def missing_judge_keys(env: Mapping[str, str], exclude: Collection[str] = ()) -> list[str]:
+    """The ``judge_keys`` not set (or blank) in ``env``. Never reads a value out."""
+    return [name for name in judge_keys(exclude) if not is_set(name, env)]
 
 
 SECRET_SUFFIXES = ("_API_KEY", "_TOKEN", "_SECRET", "_SECRET_ACCESS_KEY", "_PASSWORD")

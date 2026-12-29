@@ -834,3 +834,19 @@ class NoProviderVerdict(WebenchError):
 
 class ProvidersAlreadyRead(WebenchError):
     """These answers were read before by other bars, or a word given then would change. It stands: ask new questions."""
+
+
+class InvalidRetrainSettings(WebenchError):
+    """The settings for ``webench router retrain providers`` can't be read, or name a rival that can't be compared."""
+
+
+class RetrainInputsChanged(WebenchError):
+    """The folder was started with other inputs than these: go on with the first ones, or use a new folder."""
+
+
+class RequestCheckFailed(WebenchError):
+    """The $0 check of the request a user's call sends couldn't be finished: its message holds the reason."""
+
+
+class RetrainNotReady(WebenchError):
+    """A check of ``webench router retrain providers`` says NO: nothing is asked."""

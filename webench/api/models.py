@@ -73,6 +73,7 @@ class RunOutcome(Record):
     cost_usd: float | None
     not_run: int = 0  # vendor calls asked for that left no record: the run was cancelled, or their vendor paused
     stopped: str | None = None  # why no new vendor call started: the spend cap was reached
+    cancelled: bool = False  # Ctrl-C ended it
     spent_usd: float = 0  # this call's known spend (vendor and answer writer); an earlier one's isn't in it
 
 
@@ -153,8 +154,14 @@ CheckName = Literal[
     "model key",
     "server key",
     "budgets",
+    "questions",
+    "text",
+    "request",
+    "evidence",
+    "prices",
+    "max-usd",
 ]
-"""``run``'s dry-run checks, then ``agent --harness``'s."""
+"""``run``'s dry-run checks, then ``agent --harness``'s, then ``router retrain providers``'."""
 
 
 class Check(Record):

@@ -1,4 +1,5 @@
-"""What ``webench router compare-providers`` prints: the word first, then what it rests on."""
+"""What ``webench router compare-providers`` prints: the word first, then what it rests on. ``router retrain
+providers`` prints a rival and the whole line the same way."""
 
 from collections import defaultdict
 

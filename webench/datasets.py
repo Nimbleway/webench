@@ -273,7 +273,10 @@ def _prompt(line: str, where: str) -> Prompt:
     try:
         return Prompt.model_validate(row)
     except ValidationError as error:
-        raise InvalidPrompt(f"{where}: {error}") from error
+        fields = ", ".join(
+            f"{'.'.join(map(str, found['loc']))} ({found['type']})" for found in error.errors(include_input=False)
+        )
+        raise InvalidPrompt(f"{where}: not a valid prompt: {fields}") from error
 
 
 def _file_prompts(data_sets: Path, file: PromptFile) -> list[tuple[str, Prompt]]:

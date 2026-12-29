@@ -6,7 +6,7 @@ Each wraps the records, configs, runner and scoring and returns a model from ``a
 import asyncio
 import functools
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -43,9 +43,10 @@ from webench.runner.plan import PlannedCalls, planned_calls
 from webench.runner.run import RunTally, run_calls
 from webench.scoring.policy import DEFAULT_POLICY, EvidencePolicy
 from webench.scoring.repeat import Repeat, fixed_sample, judge_noise_by_tool, planned_sample, score_repeat
-from webench.scoring.run import DEFAULT_WORKERS, responses_to_score, score_run
+from webench.scoring.run import DEFAULT_WORKERS, Charge, responses_to_score, score_run
 from webench.scoring.store import first_pass, repeat_pass
 from webench.secrets import redactor
+from webench.spend import SpendMeter
 from webench.store import RunFolder, read_jsonl, read_manifest
 from webench.store.folder import open_run
 from webench.store.locks import JUDGE_OWNER, RUN_OWNER, FileLock
@@ -194,6 +195,7 @@ def _outcome(
         cost_usd=total_cost_usd(every),
         not_run=len(asked - mine.keys()),
         stopped=tally.stopped if tally else None,
+        cancelled=tally is not None and tally.cancelled,
         spent_usd=tally.spent_usd if tally else 0,
     )
 
@@ -233,13 +235,16 @@ def judge(
     workers: int = DEFAULT_WORKERS,
     evidence: EvidencePolicy = DEFAULT_POLICY,
     repeat: Repeat | None = None,
+    only: Collection[Key] | None = None,
     max_usd: float | None = None,
+    charges: list[Charge] | None = None,
     runtime: Runtime | None = None,
 ) -> JudgeOutcome:
     """Scores every final ok response with no verdict from the current web-evals version, under the ``evidence``
     policy: its verdicts go to a file named for it, so scores under different policies never mix. With ``repeat``,
     instead judges a seeded sample of the answers already scored again, into the repeat pass the board never counts
-    (``scoring.repeat``). ``max_usd`` stops starting answers once that much known judge spend is reached."""
+    (``scoring.repeat``). ``max_usd`` stops starting answers once that much known judge spend is reached. ``only`` and
+    ``charges`` are those of ``score_run``, for a pass that isn't a repeat."""
     runtime = runtime or Runtime()
     folder = RunFolder(run_dir)
     manifest = read_manifest(folder)
@@ -250,28 +255,30 @@ def judge(
         return manifest.vendor_configs[vendor_config_hash].vendor
 
     judge_pass = first_pass(folder, version) if repeat is None else repeat_pass(folder, version)
+    meter = SpendMeter(max_usd)
     score = (
-        functools.partial(score_run, folder, scorer)
+        functools.partial(score_run, folder, scorer, only=only, meter=meter, charges=charges)
         if repeat is None
-        else functools.partial(score_repeat, folder, scorer, repeat, clock=runtime.clock)
+        else functools.partial(score_repeat, folder, scorer, repeat, clock=runtime.clock, max_usd=max_usd)
     )
-    stopped: str | None
-    spent: float | None
     try:
         judge_pass.verdict_file.parent.mkdir(parents=True, exist_ok=True)
         with FileLock(judge_pass.verdict_file, owner=JUDGE_OWNER, clock=runtime.clock):  # a second judge is refused
-            scored = score(vendor_of=vendor_of, workers=workers, max_usd=max_usd)
-        stopped, spent = scored.stopped, scored.cost_usd
+            scored = score(vendor_of=vendor_of, workers=workers)
     except ScoringStopped as error:
-        stopped, spent = error.reason, error.summary.cost_usd
+        scored = error.summary
     finals = _finals(folder)
-    ok = {response.response_id for response in finals.values() if response.status == "ok"}
+    ok = {
+        response.response_id
+        for key, response in finals.items()
+        if response.status == "ok" and (only is None or key in only)
+    }
     if repeat is not None:
         # The sample this pass fixed, not one drawn again now: a first pass scoring meanwhile changes what a new
         # draw would take, and none of that was ever this pass's to judge.
         ok &= set(fixed_sample(folder, version))
     left = unjudged(read_jsonl(judge_pass.verdict_file, Verdict), finals, version, ok)  # the board's rule
-    first_error = stopped or left.first_error
+    first_error = scored.stopped or left.first_error
     redact = redactor(secret_values(env))
     return JudgeOutcome(
         run_dir=run_dir,
@@ -280,7 +287,7 @@ def judge(
         unscored=len(left.response_ids),
         first_error=redact(first_error) if first_error else None,
         judge_pass="first" if repeat is None else "repeat",
-        spent_usd=spent or 0,
+        spent_usd=meter.spent_usd if repeat is None else scored.cost_usd or 0,
     )
 
 

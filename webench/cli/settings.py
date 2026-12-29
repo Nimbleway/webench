@@ -15,6 +15,7 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from webench.cli.router_retrain import RouterRetrain
 from webench.models import Server, Vertical
 from webench.scoring.checks import closed_book, pairwise, planted_errors
 from webench.scoring.policy import EvidencePolicy
@@ -337,6 +338,7 @@ class Router(BaseModel):
     compare_providers: CliSubCommand[CompareProviders] = Field(
         alias="compare-providers", description=CompareProviders.__doc__
     )
+    retrain: CliSubCommand[RouterRetrain] = Field(description=RouterRetrain.__doc__)
 
 
 class Validate(EvidenceFlags):

@@ -348,6 +348,86 @@ time_limits_s = [1.0, 3.0]
 answer = { share_using = 0.5, calls = 2.0, cost_usd = 0.10, seconds = 30.0 }
 ```
 
+### Retraining the provider choice
+
+`webench router retrain providers` goes from questions to a new method table in one command. It asks today's choice and
+a few rivals the same questions, judges the answers, compares them by a rule written before, and says one of three
+things:
+
+| Result | When | What it leaves |
+|---|---|---|
+| `candidate` | a rival earned TEST or SHARED TEST, and the new table's whole line doesn't fail | `candidate/`: today's table naming the rival first |
+| `keep today's` | every rival surely gains less than `worth_a_test.points`, or surely adds too much cost or time, or users can't get it | nothing to build |
+| `not shown` | anything else | the reason for each rival |
+
+```sh
+uv run webench router retrain providers --settings retrain.toml --out <folder> --max-usd <usd> --dry-run
+uv run webench router retrain providers --settings retrain.toml --out <folder> --max-usd <usd> --first-look-only
+uv run webench router retrain providers --settings retrain.toml --out <folder> --max-usd <usd> [--leave-out-unscored]
+```
+
+Three files, committed before the run: `retrain.toml`, the rule ("Comparing providers" above), and `vendor_configs.toml`
+with `results_as = "server_reply"` for search. These numbers are made up:
+
+```toml
+tool = "search"                 # or "research"
+suite = "<suite or dataset>"    # its test questions
+rivals = ["<vendor config>"]    # few: each one more raises the bar for all
+rule = "rule.toml"              # beside this file
+# previous = "method_table.json"  # beside this file: today's table, when it isn't the installed one
+version = "0.2.1"               # the new table's
+judge_usd_per_answer = 0.05     # for the estimate and the cap
+score_spread = 30.0             # how much one question's points differ between two providers; for the odds only
+may_differ = []                 # request fields that may differ from a user's call
+exclude_evidence = []           # vendors that never check an answer, as in `webench judge --exclude-evidence`
+```
+
+- **Today's choice** is read from the method table and is always asked again, in the same run, scored by the same judge.
+- **Every rival needs a row** in that table. For a provider without one, build a table that has it (`webench router build
+  plan-providers`, "Provider tiers" above) and name it as `previous`.
+- **Two steps.** After the rule's `first_look` questions, rivals that are behind are dropped. The others and today's
+  choice get the rest, up to `verdict`. The first look decides nothing else.
+- **Pay for the first look alone:** `--first-look-only` stops after it. Its cap has to cover only the first look. The
+  screen then names the dropped rivals, and nothing else about any rival. The same command without the option, with a cap
+  for the whole run, asks the rest.
+- **The same request.** For $0, the command compares the request the run measures with the one a user's call sends once
+  the table names the provider. A difference stops today's choice and leaves a rival out, unless `may_differ` names the
+  field: add one when the answer can't depend on it. A rival that no mode of WebRouter can run is left out too.
+- **The questions** have to be plain ones. A research question with instructions, a task and a schema goes to some
+  vendors as a job, which the router never sends: the dry run says NO when one would be asked that way.
+- **The dry run** shows answers and dollars for the first look and at most, the request check, every check that would
+  stop the run, and how often each result would come out if the rivals were equal, better or worse.
+- **`--max-usd`** covers answers and judging, over every attempt on the folder. A run that would pass it isn't started. At
+  the cap nothing new starts, but judgings already in flight finish (up to `--workers` of them), so a judge that is much
+  dearer than `judge_usd_per_answer` can end above it. What the judge charged without giving a score counts too
+  (`unscored_judging.json` keeps it). Calls whose cost nobody knows are counted apart, not in dollars.
+- **Failures:** a provider's failed call counts 0 and isn't asked again. A call that failed on our side is, except an
+  answer the writer's own length limit cut off: asked again it would end the same way, so its question counts as
+  incomplete.
+- **Who checks the facts:** all answers to one question are checked by the same vendor, and never by one the run asks:
+  a vendor can't check its own answers, so another one would check those. The dry run's `evidence` line names who checks.
+  With nobody left it says NO: compare fewer vendors that the judge searches with, or name fewer in `exclude_evidence`.
+  Scores with other vendors left out can't be compared with these.
+- **An answer the judge refuses each time** keeps the run from ending. When all else is there, the screen names
+  `--leave-out-unscored`: the run tries once more, then goes on without those scores, and their questions count as
+  incomplete for everybody. Use it when the judge works and still refuses these answers, because the result is final. It
+  never leaves out an answer the judge didn't try, or one it dropped for lack of credit, a key or the cap.
+- **Ctrl-C** ends the run and keeps what was answered and scored. A call still under way at that moment may be billed, and
+  nobody can count it.
+- **Resuming:** the same command again asks and judges only what is missing. While anything is missing it shows no word
+  on any rival. The settings, the rule, the table, the questions, the asked configs and rivals, the answer writer and the
+  judge version are fixed by the first paid call.
+- **The new table** has today's rows. Only the named first choice changes, and the cost and time of the providers asked
+  every question. `candidate.json` keeps the days they were measured. Their quality stays: it comes from other
+  questions.
+- **Two whole lines.** The one that decides has the new costs and times on both sides, so it judges the named choice
+  alone. The other compares today's table as it is with the new one, as `compare-providers --candidate` does. It shows
+  what the new costs and times move by themselves, such as a provider that no longer fits a limit. It never decides: read
+  it before you ship the table.
+- **A candidate is a reason to test, not to ship.** It won on the questions that picked it. Ask new ones ("The final
+  test of a provider" below), then run `webench validate`.
+- Exit 0 for each of the three results, 1 when something is still to ask or judge, 2 for a refusal.
+
 ### The final test of a provider
 
 `compare-providers --final` reads one rival against today's choice on questions neither was picked on, with two judges.
@@ -811,7 +891,7 @@ answer reaches the file. Fields, rows left off and refusals: `docs/site-export.m
 |---|---|
 | `webench/` | `api/` (what the CLI calls), `vendors/`, `runner/`, `store/`, `scoring/`, `report/`, `cli/` |
 | `tests/` | Offline tests with fake vendors and a fake judge |
-| `webench/router/`, `release.toml` | Building the router's files (`webench router build`), comparing its providers (`webench router compare-providers`) and what a release builds from |
+| `webench/router/`, `release.toml` | Building the router's files (`webench router build`), comparing its providers (`webench router compare-providers`), choosing the first one again (`webench router retrain providers`) and what a release builds from |
 | `vendor_configs.toml` | Vendor configs (one vendor at one tier, fixed params) and the answer writer |
 | `agent_configs.toml` | The agent models: budgets, token prices, arms, worker packages |
 | `harness_configs.toml`, `harness_rules.toml` | Coding-agent harness settings, and the rule sets `check --rules` runs |

@@ -65,6 +65,16 @@ from webench.api.router_provider_final import (
     exit_code_for_final,
     read_provider_final,
 )
+from webench.api.router_retrain import (
+    RetrainOutcome,
+    RetrainPlan,
+    RetrainProvidersRequest,
+    RetrainResult,
+    exit_code_for_retrain,
+    finished_retrain,
+    plan_retrain_providers,
+    retrain_providers,
+)
 from webench.api.runtime import Runtime, ToolsFactory
 from webench.api.setup import read_ids, validate_request
 from webench.api.site_export import SiteExportOutcome, SiteExportRequest, export_site
@@ -75,6 +85,7 @@ from webench.harness.build_check import CHECKED_SERVERS
 from webench.harness.environment import UvEnvironment
 from webench.router.e2e import RouterE2EOutcome, RouterE2ERequest, router_e2e
 from webench.router.eval import RouterEvalOutcome, RouterEvalRequest, evaluate_router
+from webench.router.sent_requests import sent_requests
 from webench.scoring.repeat import Repeat
 from webench.secrets import redactor
 from webench.validation.commands import ValidateOutcome, ValidatePlan
@@ -118,6 +129,10 @@ __all__ = [
     "ProviderChoice",
     "ProviderFinal",
     "ProviderFinalRequest",
+    "RetrainOutcome",
+    "RetrainPlan",
+    "RetrainProvidersRequest",
+    "RetrainResult",
     "RouterE2EOutcome",
     "RouterE2ERequest",
     "RouterEvalOutcome",
@@ -153,6 +168,8 @@ __all__ = [
     "evaluate_router",
     "export_site",
     "exit_code_for_run",
+    "exit_code_for_retrain",
+    "finished_retrain",
     "judge",
     "judge_one_arm",
     "judge_ready",
@@ -174,6 +191,7 @@ __all__ = [
     "HarnessArm",
     "plan_one_arm",
     "plan_release_run",
+    "plan_retrain_providers",
     "BenchmarkRequest",
     "benchmark",
     "exit_code_for_benchmark",
@@ -186,11 +204,13 @@ __all__ = [
     "release_report",
     "release_run",
     "replay",
+    "retrain_providers",
     "replay_summary",
     "run",
     "runs_dir",
     "missing_judge_keys",
     "secret_values",
+    "sent_requests",
     "suites",
     "suites_dir",
     "summary",

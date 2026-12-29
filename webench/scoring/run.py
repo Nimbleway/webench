@@ -6,10 +6,11 @@ interleave and a worker abandoned after its timeout never writes.
 
 import functools
 import queue
+import re
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from fractions import Fraction
@@ -36,6 +37,7 @@ DEFAULT_WORKERS = 8
 # promptly, rarely enough not to spin.
 _POLL_S = 1.0
 SAME_ERROR_STOP_AFTER = 3  # responses in a row failed by the same error: it's the account's or setup's, not theirs
+_SAME_ERROR = "responses in a row failed with:"
 
 
 def _clipped(text: str) -> str:
@@ -54,6 +56,14 @@ class ScoreSummary(Record):
     skipped: int
     stopped: str | None
     cost_usd: float | None
+
+
+@dataclass(frozen=True)
+class Charge:
+    """What one call for an answer's fact-check or score cost; None when nobody knows."""
+
+    response_id: str
+    usd: float | Fraction | None
 
 
 @dataclass
@@ -101,7 +111,7 @@ class _Tally:
         reads as one response's own (say, an HTTP 400) but fails every response is the account's or the setup's."""
         if self.failures_in_a_row < SAME_ERROR_STOP_AFTER or self.last_failure is None:
             return None
-        return _clipped(f"{self.failures_in_a_row} responses in a row failed with: {self.last_failure}")
+        return _clipped(f"{self.failures_in_a_row} {_SAME_ERROR} {self.last_failure}")
 
     def time_out(self, item: ScoreItem, scorer_version: str) -> None:
         """An item abandoned after its timeout: an error verdict, counted as a timeout, at an unknown cost."""
@@ -120,6 +130,11 @@ class _Tally:
             stopped=stopped,
             cost_usd=None if self.meter.unknown else self.meter.spent_usd,
         )
+
+
+def is_same_error_stop(reason: str) -> bool:
+    """Whether scoring stopped because the same error came several times in a row, and not for money or setup."""
+    return re.match(rf"\d+ {_SAME_ERROR} ", reason) is not None
 
 
 def _error_verdict(item: ScoreItem, scorer_version: str, error: str) -> Verdict:
@@ -214,13 +229,13 @@ def _gather_and_score(
 
 
 def _score_one(
-    judge_pass: JudgePass,
-    scorer: Scorer,
-    item: ScoreItem,
-    locks: _EvidenceLocks,
-    record_cost: Callable[[float | Fraction | None], None],
+    judge_pass: JudgePass, scorer: Scorer, item: ScoreItem, locks: _EvidenceLocks, charges: list[Charge]
 ) -> _Outcome:
     """Gather (or reuse) neutral evidence, then score. Never raises: a stop reason or an error verdict instead."""
+
+    def record_cost(usd: float | Fraction | None) -> None:
+        charges.append(Charge(item.response.response_id, usd))
+
     outcome = _Outcome()
     try:
         _gather_and_score(judge_pass, scorer, item, locks, outcome, record_cost)
@@ -269,12 +284,12 @@ def responses_to_score(
     ]
 
 
-def failed_before(judge_pass: JudgePass) -> frozenset[str]:
-    """The response ids with a failure of their own on record in ``judge_pass``'s verdict file. Out of credit is none:
-    it is the account's, and says nothing of the answer."""
+def failed_by_themselves(verdicts: Iterable[Verdict]) -> frozenset[str]:
+    """The response ids with a failure of their own among ``verdicts``. Out of credit is none: it is the account's, and
+    says nothing of the answer."""
     return frozenset(
         verdict.response_id
-        for verdict in read_jsonl(judge_pass.verdict_file, Verdict)
+        for verdict in verdicts
         if verdict.status != "ok" and not is_out_of_credit(verdict.error or "")
     )
 
@@ -288,7 +303,8 @@ def _plan(
     only: Collection[rules.Key] | None = None,
     response_ids: Collection[str] | None = None,
 ) -> tuple[list[ScoreItem], int]:
-    """``responses_to_score`` as items to score, those that ``failed_before`` last, and how many lack a prompt."""
+    """``responses_to_score`` as items to score, those that ``failed_by_themselves`` in an earlier attempt last, and how
+    many lack a prompt."""
     prompts = {prompt.id: prompt for prompt in read_jsonl(folder.prompts, Prompt)}
     to_score = responses_to_score(folder, scorer.scorer_version, judge_pass, only, response_ids)
     items = [
@@ -301,7 +317,7 @@ def _plan(
         for response in to_score
         if response.prompt_id in prompts
     ]
-    failed = failed_before(judge_pass)
+    failed = failed_by_themselves(read_jsonl(judge_pass.verdict_file, Verdict))
     return sorted(items, key=lambda item: item.response.response_id in failed), len(to_score) - len(items)
 
 
@@ -354,13 +370,17 @@ def score_run(
     judge_pass: JudgePass | None = None,
     response_ids: Collection[str] | None = None,
     max_usd: float | None = None,
+    meter: SpendMeter | None = None,
+    charges: list[Charge] | None = None,
 ) -> ScoreSummary:
     """``vendor_of`` maps a vendor_config_hash to its vendor (from the run manifest). For agents' answers it gives an
     empty name and ``also_used_of`` names the vendors each answer was written from: none of them fact-checks it.
     ``only`` limits scoring to those (prompt id, config hash) keys: a folder may hold answers a run didn't make.
     ``judge_pass`` is where verdicts and evidence go (the run's first pass if unset); ``response_ids`` limits scoring
     to those responses (a repeat pass's sample). ``max_usd`` stops starting items once that much known judge spend
-    is reached, as ``ScoringStopped``.
+    is reached, as ``ScoringStopped``. A caller's own ``meter`` holds the cap instead, and tells it the known dollars
+    also when the cost of another call isn't known, which the summary's cost can't. A caller's own empty ``charges``
+    gets each cost as soon as it is reported, so they are known also when an interrupt ends this.
 
     The answers no attempt has tried come first and then those with a failure on record, each in the run's order: three
     old refusals in a row would otherwise stop every attempt before the new answers.
@@ -368,11 +388,12 @@ def score_run(
     A failed ``check()`` returns ``stopped=<reason>`` with nothing scored. A billing or auth failure mid-run raises
     ScoringStopped, whose ``summary.stopped`` names the reason; finished verdicts are kept. So does the same
     error failing ``SAME_ERROR_STOP_AFTER`` responses in a row, as a safety stop for an account-wide error that
-    reads as one response's own.
+    reads as one response's own. A billing or auth failure that a response still under way then meets is the reason
+    instead.
     """
     judge_pass = judge_pass or first_pass(folder, scorer.scorer_version)
     items, missing = _plan(folder, scorer, vendor_of, judge_pass, also_used_of, only, response_ids)
-    tally = _Tally(judge_pass.verdict_file, meter=SpendMeter(max_usd), skipped=missing)
+    tally = _Tally(judge_pass.verdict_file, meter=meter or SpendMeter(max_usd), skipped=missing)
     try:
         scorer.check()
     except ScorerNotConfigured as error:
@@ -380,25 +401,28 @@ def score_run(
 
     tally.verdict_file.parent.mkdir(parents=True, exist_ok=True)
     locks = _EvidenceLocks()
-    usage_costs: queue.SimpleQueue[float | Fraction | None] = queue.SimpleQueue()
+    charges, metered = [] if charges is None else charges, 0
     pool = _Workers(workers, item_timeout_s)
     todo = list(reversed(list(enumerate(items))))  # popped from the end: in plan order
+    account_stop: str | None = None
     stopped: str | None = None
     cap_stop: str | None = None
     while True:
         # Gathers can finish before a verdict, even on a worker whose score later times out.
-        while not usage_costs.empty():
-            tally.meter.add(usage_costs.get_nowait())
+        while metered < len(charges):
+            tally.meter.add(charges[metered].usd)
+            metered += 1
         cap_stop = tally.meter.reached() if todo else None
         if not stopped and not cap_stop and todo and pool.has_room():
             index, item = todo.pop()
-            pool.start(index, functools.partial(_score_one, judge_pass, scorer, item, locks, usage_costs.put))
+            pool.start(index, functools.partial(_score_one, judge_pass, scorer, item, locks, charges))
             continue
         if not pool.running:
             break
         if (outcome := pool.next_finished()) is not None:
             tally.add(outcome)
-            stopped = stopped or outcome.stop or tally.repeated_failure()
+            account_stop = account_stop or outcome.stop
+            stopped = account_stop or stopped or tally.repeated_failure()
         for index in pool.timed_out():
             tally.time_out(items[index], scorer.scorer_version)
 

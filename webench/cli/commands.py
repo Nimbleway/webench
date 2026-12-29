@@ -15,6 +15,7 @@ from webench.api.harness_run import HarnessRunPlan
 from webench.api.one_arm import AnsweredPlan
 from webench.cli.harness_report import print_harness_check
 from webench.cli.provider_report import print_provider_choice, print_provider_final
+from webench.cli.router_retrain import RetrainProviders, print_retrain_outcome, print_retrain_plan
 from webench.cli.settings import (
     AgentRun,
     Board,
@@ -361,6 +362,8 @@ class Commands:
             return self.router_e2e(cmd.e2e)
         if cmd.compare_providers is not None:
             return self.compare_providers(cmd.compare_providers)
+        if cmd.retrain is not None:
+            return self.retrain_providers(subcommand(cmd.retrain, RetrainProviders))
         build = subcommand(cmd, RouterBuild)
         if build.plan_providers is not None:
             return self.plan_providers(build.plan_providers)
@@ -396,6 +399,28 @@ class Commands:
         choice = self.api.compare_providers(request)
         print_provider_choice(choice)
         return 0 if choice.passed else 1
+
+    def retrain_providers(self, cmd: RetrainProviders) -> int:
+        request = self.api.RetrainProvidersRequest(
+            settings=resolve(self.root, cmd.settings),
+            out=resolve(self.root, cmd.out),
+            max_usd=cmd.max_usd,
+            workers=cmd.workers,
+            leave_out_unscored=cmd.leave_out_unscored,
+            first_look_only=cmd.first_look_only,
+        )
+        code: int
+        outcome = self.api.finished_retrain(self.root, request, self.env) if cmd.dry_run else None
+        if cmd.dry_run and outcome is None:
+            plan = self.api.plan_retrain_providers(self.root, request, self.env, sent=self.api.sent_requests)
+            print_retrain_plan(plan)
+            self._print_checks(plan.checks)
+            code = self.api.exit_code_for_dry_run(plan.checks)
+            return code
+        outcome = outcome or self.api.retrain_providers(self.root, request, self.env, sent=self.api.sent_requests)
+        print_retrain_outcome(outcome)
+        code = self.api.exit_code_for_retrain(outcome)
+        return code
 
     def plan_providers(self, cmd: PlanProviders) -> int:
         request = self.api.BuildMethodTableRequest(
