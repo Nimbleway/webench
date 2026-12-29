@@ -183,9 +183,10 @@ uv run webench questions uses --register <file>
   as a router file's. With no question behind it, say why: `--use built --subject stage2.json --none-because "..."`.
   `--tests` with a subject nothing built is refused: a mistyped name would pass every question.
 - **Matches,** strongest first: `id`, `same wording` (but for case and punctuation), `close wording`, `source page`,
-  `similar wording`. Pages come from the row's `source_url`, `url`, `source_urls`, `sources` and `required_sources`. A
-  page that more than 30 of the register's questions name is a feed and doesn't count. How rare a word is also comes
-  from the register alone, so a question gets the same verdict in any batch. Thresholds: `webench/questions/overlap.py`.
+  `similar wording`. Pages come from the row's `source_url`, `linked_urls`, `url`, `source_urls`, `sources` and
+  `required_sources`. A page that more than 30 of the register's questions name is a feed and doesn't count. How rare a
+  word is also comes from the register alone, so a question gets the same verdict in any batch. Thresholds:
+  `webench/questions/overlap.py`.
 - **Verdicts:** `invalid` is the same question (one of the first three), when it built what `--tests` names or is
   closed: `check` exits 1, leave it out. `weaker` shares only a page or a topic with one: report the result with and
   without it. `harmless` is every other earlier use. A register that is missing, empty or cut short exits 2, never 0.
