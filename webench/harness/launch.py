@@ -105,11 +105,9 @@ def _webrouter_server(given: _ServerArgs, upstream: _Upstream) -> ServerLaunch:
     strip_args = [("--strip-args", f"{tool}:{','.join(args)}") for tool, args in sorted(upstream.strip.items())]
     env = {}
     if webrouter.served:
-        env = {
-            "WEB_ROUTER_MCP_ROUTER": webrouter.router,
-            "WEB_ROUTER_MCP_TOOLS": ",".join(webrouter.served),
-            "WEB_ROUTER_MCP_ROUTER_CONFIG": json.dumps(upstream.router_config),
-        }
+        env = {"WEB_ROUTER_MCP_ROUTER": webrouter.router, "WEB_ROUTER_MCP_TOOLS": ",".join(webrouter.served)}
+        if upstream.router_config:  # the server refuses to start with one, even an empty one, when its router is off
+            env["WEB_ROUTER_MCP_ROUTER_CONFIG"] = json.dumps(upstream.router_config)
     if given.arm.cost_budget != "none":
         env["WEB_ROUTER_MCP_MAX_COST_USD"] = f"{given.budget.cost_usd:.6f}"
     if given.budget.time_s is not None:
