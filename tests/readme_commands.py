@@ -4,6 +4,7 @@ import re
 import shlex
 from pathlib import Path
 
+from webench.cli.__main__ import join_lists
 from webench.cli.settings import Webench
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,7 +36,7 @@ def quick_start_commands() -> list[Webench]:
     """Each ``uv run webench`` line of the quick start's ``sh`` blocks, as the CLI parses it."""
     lines = [line for block in SH_BLOCK.findall(quick_start()) for line in block.splitlines()]
     return [
-        Webench(_cli_parse_args=shlex.split(line.removeprefix(WEBENCH), comments=True))
+        Webench(_cli_parse_args=join_lists(shlex.split(line.removeprefix(WEBENCH), comments=True)))
         for line in lines
         if line.startswith(WEBENCH)
     ]
