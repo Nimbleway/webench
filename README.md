@@ -32,10 +32,14 @@ You need Python 3.12, [uv](https://docs.astral.sh/uv/), and an API key for each 
 
 Start with `--dry-run`: it makes no billed call and shows each setting's calls, estimated cost and missing keys. It
 prints its plan with no keys set, and exits 1 until the keys it names are set. The two vendors below need
-`NIMBLE_API_KEY` and `PARALLEL_API_KEY`. Judging adds `EXA_API_KEY` and `VALAR_API_KEY`.
+`NIMBLE_API_KEY` and `PARALLEL_API_KEY`. Search also needs `ANTHROPIC_API_KEY`, for the model that writes its answers.
+Judging adds `EXA_API_KEY` and `VALAR_API_KEY`.
+
+`run research` asks only the research questions and `run search` only the search ones. Each has its own vendor configs.
 
 ```sh
 uv run webench run research --suite example --vendor-configs nimble.research@low,parallel.research@low --dry-run
+uv run webench run search --suite example --vendor-configs nimble.search@base,parallel.search@low --dry-run
 # spends money; prints its folder
 uv run webench run research --suite example --vendor-configs nimble.research@low,parallel.research@low --name try1
 uv run webench judge --run runs/v3/<folder>
@@ -57,10 +61,12 @@ sed 's|example/|mydata/|g' data_sets/suites/example.toml > data_sets/suites/myda
 2. Run `shasum -a 256 data_sets/mydata/*.questions.jsonl`. Put each file's new `sha256` in its manifest
    (`search.toml`, `research.toml`), with your own `license`.
 3. Don't need search or research? Delete its manifest from `manifests` in `data_sets/suites/mydata.toml`.
-4. Run `uv run webench datasets` to check the files, then the commands above with `--suite mydata`.
+4. Run `uv run webench datasets` to check the files. Then run the command of each tool your rows have, with
+   `--suite mydata`: `run search` for search rows, `run research` for research rows.
 
 Your copy sits in a clone of a public repo, so don't commit private rows. To keep them outside the clone, see the
-[example's README](data_sets/example/README.md#use-your-own-data).
+[example's README](data_sets/example/README.md#use-your-own-data). A run copies its questions into its folder under
+`runs/`, which is gitignored.
 
 ## Comparing with webench.net
 

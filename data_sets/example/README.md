@@ -10,7 +10,7 @@ Each line of a `*.questions.jsonl` file is one question: a JSON object with thes
 | Header | Required? | What it is |
 |---|---|---|
 | `id` | required | The question's name. Unique across the whole suite. |
-| `tool` | required | `search` or `research` for `webench run`. `extract` and `browse` are asked only by `webench agent` and `webench validate`. |
+| `tool` | required | `search` or `research` for `webench run`. `extract` and `browse` are for `webench agent` and `webench validate`. |
 | `query` | required | The question, as sent to the vendor. For a job, it holds the instructions, the task and the schema. |
 | `split` | required | `test` or `pick`. A run asks `test` unless you pass `--split pick`. `webench board` counts only `test`. |
 | `category` | optional | The topic. |
@@ -55,7 +55,8 @@ license = "private"
 tools = ["search"]
 ```
 
-Then pass the folder: `--suite <folder>`. The suite is named for the folder.
+Then pass the folder: `--suite <folder>`. The suite is named for the folder. A run still copies its
+questions into its folder under this clone's `runs/`, which is gitignored.
 
 ## Where the rows come from
 
