@@ -326,19 +326,36 @@ def test_the_gap_margin_is_half_the_95_range_of_the_middle_pair(tmp_path: Path) 
 
 
 def test_too_few_questions_fail_and_the_failure_says_how_many_would_do(tmp_path: Path) -> None:
-    folder = vendors_run(tmp_path, {"a": [9.0, 9.0] * 5, "b": [9.0, 3.6] * 5})
+    folder = vendors_run(tmp_path, {"a": [9.0, 9.0] * 15, "b": [9.0, 3.6] * 15})
     passed, failures = question_gate(folder, "gap_margin", max_gap_margin=0.03)
     assert not passed
     assert failures == [
-        "research: a gap between two vendors may be off by 5.9 points on 10 questions, over 3.0; about 39 questions "
+        "research: a gap between two vendors may be off by 3.3 points on 30 questions, over 3.0; about 36 questions "
         "like these would do"
     ]
     assert question_gate(folder, "gap_margin", max_gap_margin=0.07) == (True, [])
 
 
+def test_a_handful_of_questions_never_passes_by_luck(tmp_path: Path) -> None:
+    folder = vendors_run(tmp_path, {"a": [9.0] * 29, "b": [6.0, 6.3] * 14 + [6.0]})
+    assert question_gate(folder, "gap_margin", max_gap_margin=0.03) == (
+        False,
+        ["research: 29 questions with two vendors scored are too few to tell how far a gap may be off; ask 30 or more"],
+    )
+
+
+def test_the_middle_pair_decides_not_the_best_or_the_worst(tmp_path: Path) -> None:
+    # gaps that vary by 0.02 (a and b), 0.18 (a and c) and 0.16 (b and c)
+    folder = vendors_run(tmp_path, {"a": [9.0] * 30, "b": [9.0, 8.4] * 15, "c": [9.0, 3.6] * 15})
+    [quality] = check_of(load_check(folder), CheckThresholds(), created_at=T0).quality
+    assert quality.gap_margin is not None
+    assert quality.gap_margin.pairs == 3
+    assert quality.gap_margin.margin == pytest.approx(1.96 * 0.16 / 2 * (30 / 29) ** 0.5 / 30**0.5, abs=1e-4)
+
+
 def test_the_question_gates_never_read_who_leads(tmp_path: Path) -> None:
-    ahead = vendors_run(tmp_path / "ahead", {"a": [9.0, 9.0] * 5, "b": [9.0, 3.6] * 5})
-    behind = vendors_run(tmp_path / "behind", {"a": [9.0, 3.6] * 5, "b": [9.0, 9.0] * 5})
+    ahead = vendors_run(tmp_path / "ahead", {"a": [9.0, 9.0] * 15, "b": [9.0, 3.6] * 15})
+    behind = vendors_run(tmp_path / "behind", {"a": [9.0, 3.6] * 15, "b": [9.0, 9.0] * 15})
     for name, limit in (("gap_margin", {"max_gap_margin": 0.03}), ("saturated_share", {"max_saturated_share": 0.3})):
         assert question_gate(ahead, name, **limit) == question_gate(behind, name, **limit)
 
@@ -354,11 +371,12 @@ def test_questions_nearly_every_vendor_answers_fail_the_saturated_gate(tmp_path:
     ]
 
 
-def test_questions_every_vendor_scores_the_same_on_cannot_rank_them(tmp_path: Path) -> None:
-    folder = vendors_run(tmp_path, {"a": [3.0] * 10, "b": [3.0] * 10})
+@pytest.mark.parametrize("behind", [3.0, 6.0])
+def test_a_gap_that_never_varies_says_nothing_of_its_range(tmp_path: Path, behind: float) -> None:
+    folder = vendors_run(tmp_path, {"a": [3.0] * 30, "b": [behind] * 30})
     assert question_gate(folder, "gap_margin", max_gap_margin=0.03) == (
         False,
-        ["research: every vendor scored the same on every question"],
+        ["research: two vendors are equally far apart on every question, so their gap's range can't be told"],
     )
 
 
