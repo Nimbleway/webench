@@ -126,17 +126,18 @@ def router_e2e_lines(result: Any) -> list[str]:
     rule."""
     left = ", ".join(f"{why} {n}" for why, n in result.left_out.items()) or "none"
     costed = result.policies[0].costed
+    width = max(16, *(len(p.name) for p in result.policies))
     lines = [
         f"{result.n} questions with {result.search_config} and {result.research_config} both judged "
         f"({result.scorer_version}); left out: {left}"
         + (f"; $/question over the {costed} with both costs known" if costed != result.n else ""),
-        f"{'policy':<16} {'quality':>7}  {'vs always-search [95% CI]':<26} {'correct':>7} {'research':>8} "
+        f"{'policy':<{width}} {'quality':>7}  {'vs always-search [95% CI]':<26} {'correct':>7} {'research':>8} "
         f"{'$/question':>10} {'p50 s':>6}",
     ]
     for p in result.policies:
         cost = f"{p.cost_per_question_usd:.3f}" if p.cost_per_question_usd is not None else "unknown"
         lines.append(
-            f"{p.name:<16} {100 * p.quality:>7.1f}  {_diff(p.vs_search) if p.vs_search else '':<26} "
+            f"{p.name:<{width}} {100 * p.quality:>7.1f}  {_diff(p.vs_search) if p.vs_search else '':<26} "
             f"{p.fully_correct:>7.0%} {p.research_share:>8.0%} {cost:>10} {p.p50_latency_s:>6.0f}"
         )
     for s in result.random_splits:
