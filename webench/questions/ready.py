@@ -190,12 +190,11 @@ def _date_problems(row: FinishedQuestion, use_on: date, limits: DateLimits) -> I
         yield "no usable date for when the answer was read"
     elif (use_on - read).days > limits.oldest_days:
         yield f"read {(use_on - read).days} days before use"
-    if expires is not None:
-        if expires <= use_on:
-            yield f"the answer expires on {expires}"
-    elif row.expires != "never":
+    if expires is None and row.expires != "never":
         yield "doesn't say until when the answer holds"
-    elif moving := MOVES.search(row.query):
+    if expires is not None and expires <= use_on:
+        yield f"the answer expires on {expires}"
+    if row.expires == "never" and (moving := MOVES.search(row.query)):
         yield f'"{moving[0].lower()}" moves, but the answer is said to hold for ever'
 
 
