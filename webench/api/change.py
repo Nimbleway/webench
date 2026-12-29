@@ -6,11 +6,10 @@ from pathlib import Path
 
 from webench.change.rule import ChangeRule, load_rule
 from webench.change.verdict import ContrastVerdict, judge_change
-from webench.errors import ChangeAlreadyRead
+from webench.errors import ChangeAlreadyRead, NoVerdict
 from webench.explain.files import read_input
-from webench.explain.models import ExplainInput
-from webench.explain.run_folders import load_runs
-from webench.hashing import file_sha256
+from webench.explain.models import Exclusion, ExplainInput
+from webench.explain.run_folders import LOST, load_runs
 from webench.models import Record
 from webench.store import atomic_write, read_json_record
 
@@ -21,39 +20,60 @@ class ChangeReport(Record):
     """``change.json``: the verdicts, and the rule and answers they were read from."""
 
     rule: ChangeRule
-    rule_sha256: str
-    answers_sha256: str
+    read_sha256: str  # of the answers and of what was compared in them
+    exclusions: list[Exclusion]  # what the benchmark left out before anything was compared
     verdicts: list[ContrastVerdict]
 
 
-def _try(given: ExplainInput, rule_path: Path, out: Path) -> ChangeReport:
-    """One reading: a second one with another rule or more answers would let whoever saw the first choose."""
-    rule, rule_sha256 = load_rule(rule_path), file_sha256(rule_path)
-    answers_sha256 = hashlib.sha256(given.model_dump_json().encode()).hexdigest()
-    before = read_json_record(out / CHANGE_FILE, ChangeReport)
-    if before is not None and (before.rule_sha256, before.answers_sha256) != (rule_sha256, answers_sha256):
-        changed = "by another rule" if before.rule_sha256 != rule_sha256 else "on other answers"
-        raise ChangeAlreadyRead(f"{out / CHANGE_FILE} holds a verdict {changed}: that one stands, or ask new questions")
-    report = ChangeReport(
-        rule=rule, rule_sha256=rule_sha256, answers_sha256=answers_sha256, verdicts=judge_change(given, rule)
+def _read_sha256(given: ExplainInput) -> str:
+    """The same whatever order the answers and runs come in. Fields at their default are left out, so that a new one
+    doesn't change it."""
+    said = given.manifest
+    compared = ExplainInput(
+        manifest=said.model_copy(
+            update={
+                "arms": dict(sorted(said.arms.items())),
+                "contrasts": sorted(said.contrasts, key=lambda one: one.name),
+                "versions": {},
+                "pricing": [],
+                "exclusions": [],
+                "limits": [],
+            }
+        ),
+        answers=sorted(given.answers, key=lambda one: (one.arm, one.setup, one.condition, one.question_id, one.repeat)),
     )
-    out.mkdir(parents=True, exist_ok=True)
-    atomic_write(out / CHANGE_FILE, report.model_dump_json(indent=2).encode() + b"\n")
+    return hashlib.sha256(compared.model_dump_json(exclude_defaults=True).encode()).hexdigest()
+
+
+def _try(given: ExplainInput, rule_path: Path, folders: Sequence[Path]) -> ChangeReport:
+    """One reading, noted in every folder read: a second one by another rule, on more answers or of one change alone
+    would let whoever saw the first choose."""
+    rule, read_sha256 = load_rule(rule_path), _read_sha256(given)
+    for folder in folders:
+        before = read_json_record(folder / CHANGE_FILE, ChangeReport)
+        if before is not None and (before.rule, before.read_sha256) != (rule, read_sha256):
+            how = "by another rule" if before.rule != rule else "on other answers or between other arms"
+            raise ChangeAlreadyRead(f"{folder / CHANGE_FILE} holds a verdict {how}: that one stands, or ask anew")
+    report = ChangeReport(
+        rule=rule, read_sha256=read_sha256, exclusions=given.manifest.exclusions, verdicts=judge_change(given, rule)
+    )
+    for folder in folders:
+        atomic_write(folder / CHANGE_FILE, report.model_dump_json(indent=2).encode() + b"\n")
     return report
 
 
-def try_input(folder: Path, *, rule: Path, out: Path | None = None) -> ChangeReport:
-    """The verdict on an input folder (``docs/explain.md``), written there unless ``out`` names another."""
-    return _try(read_input(folder), rule, out or folder)
+def try_input(folder: Path, *, rule: Path) -> ChangeReport:
+    """The verdict on an input folder (``docs/explain.md``), written there."""
+    return _try(read_input(folder), rule, [folder])
 
 
 def try_runs(
-    runs: Sequence[Path],
-    *,
-    rule: Path,
-    reference: str | None = None,
-    scorer_version: str | None = None,
-    out: Path | None = None,
+    runs: Sequence[Path], *, rule: Path, reference: str | None = None, scorer_version: str | None = None
 ) -> ChangeReport:
-    """The verdict on webench run folders, written to the last one unless ``out`` names another."""
-    return _try(load_runs(runs, reference=reference, scorer_version=scorer_version), rule, out or runs[-1])
+    """The verdict on webench run folders, written to each of them. NoVerdict when a run lost an answer: the questions
+    that both sides lost are seldom the ordinary ones. A run doesn't record which questions it was to ask, so one that
+    was stopped early is only seen by its number of questions."""
+    given = load_runs(runs, reference=reference, scorer_version=scorer_version)
+    if lost := sum(one.count for one in given.manifest.exclusions if one.reason == LOST):
+        raise NoVerdict(f"{lost} answers {LOST}")
+    return _try(given, rule, runs)

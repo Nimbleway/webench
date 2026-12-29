@@ -13,8 +13,9 @@ alpha = 0.025
 correction = "holm"
 
 # Quality may surely not be more than 2 points (of 100) worse, whatever else is better: the lower end of its 95%
-# interval. webench's quality runs from 0 to 1.
+# interval, for each change. webench's quality runs from 0 to 1.
 floors = { quality = -0.02 }
 floor_chance = 0.025
 
+# Set it to the number of questions planned: a run stopped early is only noticed by this.
 min_questions = 40

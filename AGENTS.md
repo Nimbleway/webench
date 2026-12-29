@@ -138,7 +138,7 @@ faster answers are each a win; a tool that goes with better answers is an observ
 a rule written before the run. It reads what `explain` reads, calls nothing and spends nothing.
 
 ```sh
-uv run webench try --run runs/agent/<today> --run runs/agent/<changed>   # change.json in <changed>
+uv run webench try --run runs/agent/<today> --run runs/agent/<changed>   # change.json in both
 uv run webench try --input <folder> --rule <rule.toml>                   # any benchmark, in the input format
 ```
 
@@ -147,14 +147,19 @@ uv run webench try --input <folder> --rule <rule.toml>                   # any b
 | KEEP | a measure of the rule is surely better, none is surely worse, and every floor holds | 0 |
 | DROP | one is surely worse, whatever else is better | 1 |
 | NOT SHOWN | neither. Today's version stays; it isn't proof that nothing changed | 1 |
-| no verdict | an answer has no price, score or partner, or there are too few questions. No figure is printed | 2 |
+| no verdict | a price, score or partner is missing, an answer was lost, or there are too few questions. No figure | 2 |
 
 - **The rule** is `change_rule.toml`, or a copy committed before the run. To accept a trade, such as dearer but faster,
-  leave the measure that may get worse out of its `measures`. One folder is read by one rule, once: other bars or more
-  answers after the first reading are refused.
+  leave the measure that may get worse out of its `measures`. A folder is read once: another rule, more answers or one
+  of several changes alone are refused afterwards. So ask today's version again for the next change.
 - **"Surely"** is a test that swaps the two sides of whole questions, on totals: every answer to a question stays
-  together, and a few very slow answers count. Its bar is shared by every measure of every change in the test. When a
-  result is within a fifth of its bar, the report says that the word could easily have been another.
+  together, and a few very slow answers count. Its bar is shared by every measure of every change in the test. The
+  report says when a result is within a fifth of its bar.
+- **A floor**, such as quality may lose 2 points, holds when a bigger loss is all but ruled out. A metric with a floor
+  that isn't in `measures` also drops a change when it surely fell and the floor isn't shown to hold.
+- **Rare, very slow answers on one side can still look like a difference.** The report shows each side's slowest and
+  dearest answer as a multiple of its average, and calls at $0 or at a stand-in price.
+- **A run doesn't record how many questions it was to ask.** Set the rule's `min_questions` to that number.
 - **An answer that failed or ran out of time counts** with its score, and its time and cost until it ended.
 - Two versions asked one after the other also differ by the hour. Ask both sides at the same time. When the two arms
   differ in more than one setting, the report says so: the word is then about all of them together.

@@ -52,6 +52,7 @@ PRICING = (
     PriceBasis(what="models", basis="the CLI's own figure, else tokens at the run's price table"),
 )
 SETTLED = ("ok", "vendor_error")  # statuses of answers that count
+LOST = "ended our_error or pending: resume the run"
 
 ConfigKey = tuple[Path, str]
 """A config: its run folder and its hash there."""
@@ -360,7 +361,7 @@ def _exclusions(folders: Sequence[_Folder]) -> list[Exclusion]:
     unsettled = sum(final.status not in SETTLED for folder in folders for final in folder.finals)
     other_split = sum(folder.other_split for folder in folders)
     listed = [
-        Exclusion(what="answers", count=unsettled, reason="ended our_error or pending: resume the run"),
+        Exclusion(what="answers", count=unsettled, reason=LOST),
         Exclusion(what="answers", count=other_split, reason="to questions outside the test split, as on the board"),
     ]
     return [exclusion for exclusion in listed if exclusion.count]

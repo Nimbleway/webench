@@ -349,16 +349,15 @@ class Commands:
         return 0 if outcome.passed else 1
 
     def try_change(self, cmd: TryChange) -> int:
-        out, rule = resolve(self.root, cmd.out) if cmd.out is not None else None, resolve(self.root, cmd.rule)
+        rule = resolve(self.root, cmd.rule)
         if cmd.input is not None:
-            report = self.api.try_input(resolve(self.root, cmd.input), rule=rule, out=out)
+            report = self.api.try_input(resolve(self.root, cmd.input), rule=rule)
         else:
             report = self.api.try_runs(
                 [resolve(self.root, run) for run in cmd.run or []],
                 rule=rule,
                 reference=cmd.reference,
                 scorer_version=cmd.scorer_version,
-                out=out,
             )
         print_change(report)
         return 0 if all(one.word == "KEEP" for one in report.verdicts) else 1

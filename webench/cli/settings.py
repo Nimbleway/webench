@@ -225,8 +225,8 @@ class Explain(BaseModel):
 
 class TryChange(BaseModel):
     """Say whether one change is worth keeping: KEEP, DROP or NOT SHOWN for each changed arm against the reference, by a
-    rule written before the run. Reads saved answers and spends nothing. Writes change.json. Exit 0 when every change is
-    a KEEP, 1 when one isn't, 2 when the answers can carry no verdict."""
+    rule written before the run. Reads saved answers and spends nothing. Writes change.json to every folder it reads.
+    Exit 0 when every change is a KEEP, 1 when one isn't, 2 when the answers can carry no verdict."""
 
     run: list[Path] | None = Field(
         default=None, description="webench run folders of one suite: today's version first, then each changed one."
@@ -243,7 +243,6 @@ class TryChange(BaseModel):
     scorer_version: str | None = Field(
         default=None, description="With --run: which verdict file to use; needed only when a run has several."
     )
-    out: Path | None = Field(default=None, description="Folder to write to (default: --input, or the last --run).")
 
     @model_validator(mode="after")
     def one_source(self) -> "TryChange":
