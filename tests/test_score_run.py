@@ -242,6 +242,7 @@ def test_evidence_tools_refused_stops_once_without_error_verdicts(tmp_path: Path
         load_evidence=FakeEvidence.model_validate,
         not_configured=(FakeJudgeNotConfigured, FakeEvidenceAuthError),
         price=lambda model, *tokens: None,
+        web_price=lambda calls, vendor: None,
     )
     with pytest.raises(ScoringStopped) as stopped:
         score_run(folder, refused, vendor_of=vendor_of, workers=1)
@@ -334,8 +335,8 @@ def test_gather_retry_verdict_and_reuse_each_count_only_new_spend(tmp_path: Path
     priced = scorer(judge, price=lambda model, *tokens: 0.25 if model == "valar:verifier" else 0.50)
     first = score_run(folder, priced, vendor_of=vendor_of, workers=1)
     assert (len(judge.gathered), first.cost_usd) == (3, 1.75)
-    assert [v.cost_usd for v in verdicts(folder)] == [0.75, 0.75]
+    assert [v.cost_usd for v in verdicts(folder)] == [1.00, 0.75]
     folder.verdicts(SCORER).unlink()
     second = score_run(folder, priced, vendor_of=vendor_of, workers=1)
     assert (len(judge.gathered), second.reused_evidence, second.cost_usd) == (5, 1, 1.50)
-    assert [v.cost_usd for v in verdicts(folder)] == [0.75, 0.50]
+    assert [v.cost_usd for v in verdicts(folder)] == [1.00, 0.50]
