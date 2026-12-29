@@ -28,8 +28,14 @@ class FakeClient:
         return reply
 
 
-def claude(stop: str, text: str = "", searches: int = 0) -> Reply:
-    usage = Reply(input_tokens=1_000_000, output_tokens=0, server_tool_use=Reply(web_search_requests=searches))
+def claude(stop: str, text: str = "", searches: int = 0, written: int | None = None, read: int | None = None) -> Reply:
+    usage = Reply(
+        input_tokens=1_000_000,
+        output_tokens=0,
+        cache_creation_input_tokens=written,
+        cache_read_input_tokens=read,
+        server_tool_use=Reply(web_search_requests=searches),
+    )
     return Reply(stop_reason=stop, content=[Reply(type="text", text=text)], usage=usage)
 
 
@@ -58,6 +64,12 @@ def test_an_unfinished_answer_is_no_answer_but_is_billed(replies: list[Reply]) -
     with pytest.raises(assistants.UnfinishedAnswer):
         ask(FakeClient(*replies), "anthropic", "claude-sonnet-5-5", spend)
     assert spend.total() == pytest.approx(2.00 * len(replies))
+
+
+def test_what_claude_cached_is_billed_too() -> None:
+    spend = Spend()
+    ask(FakeClient(claude("end_turn", written=400_000, read=1_000_000)), "anthropic", "claude-sonnet-5-5", spend)
+    assert spend.total() == pytest.approx(2.00 * (1 + 1.25 * 0.4 + 0.1))
 
 
 def test_gpt_is_billed_for_searches_not_for_opened_pages() -> None:

@@ -73,10 +73,10 @@ These steps run after the builds. No benchmarked vendor's answer is involved in 
    their vendor's own web search. The other family marks each answer item by item against the source page. A question
    stays only if both assistants leave more than a fifth of its answer unfound. An assistant that settles a question
    alone does as well with any search provider behind it, so such a question can't separate providers. `--max-usd` is
-   required, a stopped run goes on with the same command, and `hard.jsonl` holds every verdict. The output folder has
-   its own `kept.jsonl`, so give it to `merge` in place of the build. **A set filtered this way compares providers with
-   each other. It can't compare one with an assistant's own search, because it was chosen where that search falls
-   short.**
+   required, and `hard.jsonl` holds every verdict. A stopped run goes on with the same command and pays for no answer
+   twice: it asks again only where a call failed or a page didn't open. The output folder can't be a build's. It has its
+   own `kept.jsonl`, so give it to `merge` in place of the build. **A set filtered this way compares providers with each
+   other. It can't compare one with an assistant's own search, because it was chosen where that search falls short.**
 3. **Merge** (`merge`): every build's kept rows (Research rows only when fit) by tool, sorted by id, shuffled by one
    random stream seeded once, in the order search, research, extract, browse; the first `--per-tool` of each are taken.
    Each row gets `tool_built`, `build` (the build folder's name) and, if given, `split`. Writes `questions.jsonl` and

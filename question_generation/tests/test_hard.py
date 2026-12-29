@@ -6,8 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from question_generation import hard, merge
-from question_generation.assistants import Answer
+from question_generation import cli, hard, merge
+from question_generation.assistants import Answer, UnfinishedAnswer
+from question_generation.llm import Spend
+from question_generation.pages import Fetched
 from question_generation.records import Json
 
 PAGE = "The invented widget weighs 4 kg and costs 9 euros. " * 6
@@ -16,14 +18,15 @@ PAGE = "The invented widget weighs 4 kg and costs 9 euros. " * 6
 class FakeAssistants:
     """Answers with the family's name; a family mapped to an error raises it."""
 
-    def __init__(self, down: str | None = None) -> None:
+    def __init__(self, down: str | None = None, error: Exception | None = None) -> None:
         self.down = down
+        self.error = error or RuntimeError("API down")
         self.asked: list[tuple[str, str]] = []
 
     async def answer(self, family: str, model: str, prompt: str) -> Answer:
         self.asked.append((family, prompt))
         if family == self.down:
-            raise RuntimeError("API down")
+            raise self.error
         return Answer(f"answer by {family}", 2)
 
 
@@ -114,7 +117,7 @@ def build(folder: Path, rows: list[Json], fit: dict[str, bool] | None = None) ->
 
 
 def filter_run(
-    run: Path, out: Path, assistants: FakeAssistants, marks: dict[str, list[str]], budget: int = 99
+    run: Path, out: Path, assistants: FakeAssistants, marks: dict[str, list[str]], budget: int = 99, page: str = PAGE
 ) -> list[hard.HardRow]:
     return asyncio.run(
         hard.filter_run(
@@ -122,7 +125,7 @@ def filter_run(
             FakeMarker(marks),
             run,
             out,
-            {"https://example.com/a": PAGE},
+            {"https://example.com/a": page},
             concurrency=1,
             may_spend=lambda: len(assistants.asked) < budget,
         )
@@ -159,6 +162,85 @@ def test_a_question_that_ended_in_an_error_is_tried_again(tmp_path: Path) -> Non
     assert (row["reason"], row["error"]) == ("error", "API down")
     [row] = filter_run(run, tmp_path / "hard", FakeAssistants(), HARD)
     assert row["hard"]
+
+
+def test_a_retry_asks_only_the_assistant_that_has_not_answered(tmp_path: Path) -> None:
+    run = build(tmp_path / "run", [question()])
+    filter_run(run, tmp_path / "hard", FakeAssistants(down="openai"), HARD)
+    again = FakeAssistants()
+    [row] = filter_run(run, tmp_path / "hard", again, HARD)
+    assert [family for family, _ in again.asked] == ["openai"]
+    assert [(t["family"], t["found_share"]) for t in row["tries"]] == [("anthropic", 0.5), ("openai", 0.0)]
+
+
+def test_a_question_an_assistant_cannot_finish_is_left_out_and_never_paid_for_again(tmp_path: Path) -> None:
+    run = build(tmp_path / "run", [question()])
+    stuck = FakeAssistants(down="openai", error=UnfinishedAnswer("still searching"))
+    [row] = filter_run(run, tmp_path / "hard", stuck, HARD)
+    assert (row["hard"], row["reason"]) == (False, "unfinished")
+    again = FakeAssistants()
+    filter_run(run, tmp_path / "hard", again, HARD)
+    assert again.asked == []
+
+
+def test_a_page_that_did_not_open_is_tried_again(tmp_path: Path) -> None:
+    run = build(tmp_path / "run", [question()])
+    assert filter_run(run, tmp_path / "hard", FakeAssistants(), HARD, page="")[0]["reason"] == "no_page"
+    assert filter_run(run, tmp_path / "hard", FakeAssistants(), HARD)[0]["hard"]
+
+
+@pytest.mark.parametrize("folder", ["run", "another build"])
+def test_a_folder_that_holds_a_build_is_never_written_over(tmp_path: Path, folder: str) -> None:
+    run = build(tmp_path / "run", [question("v2:search:a"), question("v2:search:b")])
+    out = run if folder == "run" else build(tmp_path / folder, [question("v2:search:c")])
+    before, assistants = (out / "kept.jsonl").read_text(), FakeAssistants()
+    with pytest.raises(FileExistsError, match="--out"):
+        filter_run(run, out, assistants, HARD)
+    assert ((out / "kept.jsonl").read_text(), assistants.asked) == (before, [])
+
+
+def test_a_run_stopped_before_its_first_verdict_goes_on_in_its_folder(tmp_path: Path) -> None:
+    run = build(tmp_path / "run", [question()])
+    assert filter_run(run, tmp_path / "hard", FakeAssistants(), HARD, budget=0) == []
+    assert filter_run(run, tmp_path / "hard", FakeAssistants(), HARD)[0]["hard"]
+
+
+def test_a_verdict_cut_short_by_a_crash_is_asked_again(tmp_path: Path) -> None:
+    run = build(tmp_path / "run", [question("v2:search:a"), question("v2:search:b")])
+    filter_run(run, tmp_path / "hard", FakeAssistants(), HARD)
+    verdicts = tmp_path / "hard" / hard.HARD_FILE
+    verdicts.write_text(verdicts.read_text()[:-20])
+    again = FakeAssistants()
+    assert [row["hard"] for row in filter_run(run, tmp_path / "hard", again, HARD)] == [True, True]
+    assert len(again.asked) == 2
+    assert [json.loads(line)["id"] for line in verdicts.read_text().splitlines()] == ["v2:search:a", "v2:search:b"]
+
+
+def test_the_command_stops_at_its_cap_and_says_what_is_left(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class Billed(FakeAssistants):
+        def __init__(self, spend: Spend) -> None:
+            super().__init__()
+            self.spend = spend
+
+        async def answer(self, family: str, model: str, prompt: str) -> Answer:
+            self.spend.usd["search"] += 1.0
+            return await super().answer(family, model, prompt)
+
+    async def fetch(urls: list[str]) -> Fetched:
+        return Fetched(dict.fromkeys(urls, PAGE), frozenset())
+
+    for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.setenv(name, "unused")
+    monkeypatch.setattr(cli, "Assistants", Billed)
+    monkeypatch.setattr(cli, "LLM", lambda spend, concurrency: FakeMarker(HARD))
+    monkeypatch.setattr(cli, "fetch_pages", fetch)
+    run = build(tmp_path / "run", [question("v2:search:a"), question("v2:search:b")])
+    (run / "events.jsonl").write_text("")
+    argv = ["hard", "--run", str(run), "--out", str(tmp_path / "hard"), "--concurrency", "1", "--max-usd"]
+    with pytest.raises(SystemExit, match="1 questions have no verdict yet"):
+        cli.run_hard(cli.command([*argv, "1.5"]))
+    cli.run_hard(cli.command([*argv, "9"]))
+    assert len((tmp_path / "hard" / "kept.jsonl").read_text().splitlines()) == 2
 
 
 @pytest.mark.parametrize("mark", hard.MARKS)

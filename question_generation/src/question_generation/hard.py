@@ -7,12 +7,13 @@ result is read: choosing by those would choose the questions one side wins.
 
 import asyncio
 import json
+import os
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NotRequired, TypedDict
 
-from question_generation.assistants import Searcher
+from question_generation.assistants import Searcher, UnfinishedAnswer
 from question_generation.checking import OTHER
 from question_generation.fit import FIT_FILE
 from question_generation.llm import Asker, parse_json
@@ -27,6 +28,8 @@ FOUND = 0.8
 """An assistant that finds this share of the answer or more has settled the question."""
 HARD_FILE = "hard.jsonl"
 """One verdict per question tried, written in the output folder as soon as it is known."""
+OPEN = frozenset({"error", "no_page"})
+"""The reasons that settle nothing: the same command tries these questions again."""
 ERROR_CHARS = 120
 MARK_MAX_TOKENS = 3000
 
@@ -72,7 +75,8 @@ class Try(TypedDict):
 
 
 class HardRow(TypedDict):
-    """One question's verdict. `reason` says why it isn't kept: found, not_checkable, no_page or error."""
+    """One question's verdict. `reason` says why it isn't kept: found, not_checkable, no_page, error, or unfinished (an
+    assistant ran out of room, as it would again)."""
 
     id: str
     tool: str
@@ -101,14 +105,19 @@ async def try_one(assistants: Searcher, llm: Asker, family: str, row: Json, page
     return {"family": family, "searches": answer.searches, "found_share": found_share(items), "items": items}
 
 
-async def judge(assistants: Searcher, llm: Asker, row: Json, page: str) -> HardRow:
-    """The question's verdict; it stops at the first assistant that settles it."""
-    out: HardRow = {k: row[k] for k in ("id", "tool", "category")} | {"hard": False, "reason": None, "tries": []}  # type: ignore[assignment]
+async def judge(assistants: Searcher, llm: Asker, row: Json, page: str, earlier: Sequence[Try] = ()) -> HardRow:
+    """The question's verdict; it stops at the first assistant that settles it. `earlier`: the tries already paid for,
+    each of which left part of the answer unfound."""
+    named = {k: row[k] for k in ("id", "tool", "category")}
+    out: HardRow = named | {"hard": False, "reason": None, "tries": list(earlier)}  # type: ignore[assignment]
     if len(page) < MIN_PAGE_CHARS:
         return out | {"reason": "no_page"}
-    for family in SOLVERS:
+    tried_before = {t["family"] for t in earlier}
+    for family in (f for f in SOLVERS if f not in tried_before):
         try:
             tried = await try_one(assistants, llm, family, row, page)
+        except UnfinishedAnswer:
+            return out | {"reason": "unfinished"}
         except Exception as ex:  # a failed or unparsable call leaves this question out, not the run
             return out | {"reason": "error", "error": str(ex)[:ERROR_CHARS]}
         out["tries"].append(tried)
@@ -131,6 +140,15 @@ def to_try(run: Path) -> list[Json]:
     return [r for r in read_jsonl(run / "kept.jsonl") if r["tool"] != "research" or fit is None or r["id"] in fit]
 
 
+def read_verdicts(path: Path) -> dict[str, HardRow]:
+    """The verdicts written so far, by question. A crash can leave half a line at the end: it is cut off."""
+    path.touch()
+    written = path.read_bytes()
+    whole = written[: written.rfind(b"\n") + 1]
+    os.truncate(path, len(whole))
+    return {verdict["id"]: verdict for verdict in map(json.loads, whole.splitlines())}
+
+
 async def filter_run(
     assistants: Searcher,
     llm: Asker,
@@ -144,11 +162,14 @@ async def filter_run(
     """Try every question that has no verdict yet, then write the hard ones as a run folder `merge` reads.
 
     A verdict is written when it is known, so a run that stops keeps what it paid for; the same command goes on.
-    Questions that ended in an error are tried again.
+    A question whose page didn't open or whose call failed is tried again, by the assistants that haven't answered.
+    FileExistsError when `out` holds a build: its kept questions would be replaced.
     """
-    out.mkdir(parents=True, exist_ok=True)
     path = out / HARD_FILE
-    done: dict[str, HardRow] = {r["id"]: r for r in read_jsonl(path)} if path.exists() else {}  # type: ignore[misc]
+    if (out / "kept.jsonl").exists() and not path.exists():
+        raise FileExistsError(f"{out} holds a build's questions: give --out a folder of its own")
+    out.mkdir(parents=True, exist_ok=True)
+    done = read_verdicts(path)
     rows = to_try(run)
     sem = asyncio.Semaphore(concurrency)
 
@@ -156,14 +177,16 @@ async def filter_run(
         async with sem:
             if not may_spend():
                 return
-            done[row["id"]] = verdict = await judge(assistants, llm, row, pages.get(row["source_url"], ""))
+            earlier = done[row["id"]]["tries"] if row["id"] in done else ()
+            verdict = await judge(assistants, llm, row, pages.get(row["source_url"], ""), earlier)
+            done[row["id"]] = verdict
             with path.open("a") as f:
                 f.write(json.dumps(verdict) + "\n")
 
-    await asyncio.gather(*(one(r) for r in rows if done.get(r["id"], {"reason": "error"})["reason"] == "error"))
+    await asyncio.gather(*(one(r) for r in rows if r["id"] not in done or done[r["id"]]["reason"] in OPEN))
     kept = [r | {"found_share": best(done[r["id"]])} for r in rows if r["id"] in done and done[r["id"]]["hard"]]
     (out / "kept.jsonl").write_text("".join(json.dumps(r) + "\n" for r in kept))
-    if (run / FIT_FILE).exists() and out != run:
+    if (run / FIT_FILE).exists():
         shutil.copyfile(run / FIT_FILE, out / FIT_FILE)
     return [done[r["id"]] for r in rows if r["id"] in done]
 
