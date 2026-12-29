@@ -19,8 +19,12 @@ GPT_TOOLS: Any = [{"type": "web_search"}]
 CLAUDE_MAX_TOKENS = 8000
 GPT_MAX_TOKENS = 16000
 """GPT's reasoning tokens count as output, so its limit is higher."""
-PAUSE_TURNS = 5
-"""Claude pauses a long search and is sent the turn again to finish it, at most this many times."""
+TURN_CALLS = 5
+"""How many calls one Claude answer may take: a long search is paused, and a call to a missing tool is refused."""
+NO_SUCH_TOOL = "There is no such tool here. Go on with web search and web fetch only, or give your answer."
+CACHE_WRITE_PRICE, CACHE_READ_PRICE = 1.25, 0.1
+"""What a cached input token costs, as a share of a plain one. The server's own search loop caches its results.
+A read costs less than this on some models, so the spend is never counted too low."""
 TIMEOUT_S = 600
 
 
@@ -34,6 +38,24 @@ class Answer:
 
 class UnfinishedAnswer(RuntimeError):
     """The assistant ended without a complete answer: still searching, or cut at its token limit."""
+
+
+def billed_input(usage: anthropic.types.Usage) -> float:
+    """The call's input tokens, cached ones counted at what they cost next to a plain one."""
+    written, read = usage.cache_creation_input_tokens or 0, usage.cache_read_input_tokens or 0
+    return usage.input_tokens + CACHE_WRITE_PRICE * written + CACHE_READ_PRICE * read
+
+
+def refusals(content: list[Any]) -> list[Any]:
+    """The message that answers Claude's calls to tools we don't have, or nothing when it made none.
+
+    Every tool we give Claude runs on its vendor's side, so a `tool_use` block, which asks us to run something, can only
+    name a tool that isn't there. The turn goes on once each such block has a result; searches it made beside them wait
+    for that too.
+    """
+    calls = [b.id for b in content if b.type == "tool_use"]
+    results = [{"type": "tool_result", "tool_use_id": i, "is_error": True, "content": NO_SUCH_TOOL} for i in calls]
+    return [{"role": "user", "content": results}] if results else []
 
 
 class Searcher(Protocol):
@@ -65,26 +87,29 @@ class Assistants:
                 await asyncio.sleep(2**attempt * BACKOFF_S)
         return await self.calls[family](model, prompt)
 
-    def _count(self, model: str, tokens_in: int, tokens_out: int, searches: int) -> None:
+    def _count(self, model: str, tokens_in: float, tokens_out: int, searches: int) -> None:
         self.spend.add(model, tokens_in, tokens_out, "own_search")
         self.spend.usd["own_search"] += searches * SEARCH_FEE_USD
 
     async def _claude(self, model: str, prompt: str) -> Answer:
         messages: list[Any] = [{"role": "user", "content": prompt}]
+        container: Any = anthropic.omit
         total = 0
-        for _ in range(PAUSE_TURNS):
+        for _ in range(TURN_CALLS):
             r = await self.anthropic.messages.create(
-                model=model, max_tokens=CLAUDE_MAX_TOKENS, messages=messages, tools=CLAUDE_TOOLS
+                model=model, max_tokens=CLAUDE_MAX_TOKENS, messages=messages, tools=CLAUDE_TOOLS, container=container
             )
             searches = r.usage.server_tool_use.web_search_requests if r.usage.server_tool_use else 0
-            self._count(model, r.usage.input_tokens, r.usage.output_tokens, searches)
+            self._count(model, billed_input(r.usage), r.usage.output_tokens, searches)
             total += searches
             if r.stop_reason == "end_turn":
                 return Answer("".join(b.text for b in r.content if b.type == "text"), total)
-            if r.stop_reason != "pause_turn":
+            if r.stop_reason not in ("pause_turn", "tool_use"):
                 raise UnfinishedAnswer(f"{model} stopped with {r.stop_reason}")
-            messages = [*messages, {"role": "assistant", "content": r.content}]
-        raise UnfinishedAnswer(f"{model} was still searching after {PAUSE_TURNS} calls")
+            messages = [*messages, {"role": "assistant", "content": r.content}, *refusals(r.content)]
+            if r.container:
+                container = r.container.id
+        raise UnfinishedAnswer(f"{model} was still searching after {TURN_CALLS} calls")
 
     async def _gpt(self, model: str, prompt: str) -> Answer:
         r = await self.openai.responses.create(

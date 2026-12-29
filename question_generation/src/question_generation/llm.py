@@ -46,7 +46,7 @@ class Spend:
     def __init__(self) -> None:
         self.usd: defaultdict[str, float] = defaultdict(float)
 
-    def add(self, model: str, tokens_in: int, tokens_out: int, stage: str) -> None:
+    def add(self, model: str, tokens_in: float, tokens_out: int, stage: str) -> None:
         """Count one call's tokens at the model's price."""
         price_in, price_out = PRICE_USD_PER_MTOK[model]
         self.usd[stage] += (tokens_in * price_in + tokens_out * price_out) / 1e6

@@ -28,9 +28,18 @@ class FakeClient:
         return reply
 
 
-def claude(stop: str, text: str = "", searches: int = 0) -> Reply:
-    usage = Reply(input_tokens=1_000_000, output_tokens=0, server_tool_use=Reply(web_search_requests=searches))
-    return Reply(stop_reason=stop, content=[Reply(type="text", text=text)], usage=usage)
+def claude(
+    stop: str, text: str = "", searches: int = 0, container: str | None = None, call: str | None = None
+) -> Reply:
+    usage = Reply(
+        input_tokens=1_000_000,
+        output_tokens=0,
+        cache_creation_input_tokens=None,
+        cache_read_input_tokens=None,
+        server_tool_use=Reply(web_search_requests=searches),
+    )
+    content = [Reply(type="text", text=text)] + ([Reply(type="tool_use", id=call)] if call else [])
+    return Reply(stop_reason=stop, content=content, usage=usage, container=container and Reply(id=container))
 
 
 def gpt(status: str, actions: list[str]) -> Reply:
@@ -52,7 +61,30 @@ def test_a_paused_search_is_finished_and_every_call_is_counted() -> None:
     assert spend.total() == pytest.approx(2 * 2.00 + 4 * 0.01)
 
 
-@pytest.mark.parametrize("replies", [[claude("max_tokens", "half")], [claude("pause_turn")] * assistants.PAUSE_TURNS])
+def test_a_call_to_a_tool_we_do_not_have_is_refused_and_the_turn_goes_on() -> None:
+    client = FakeClient(claude("tool_use", "Let me run this.", searches=2, call="toolu_1"), claude("end_turn", "4 kg"))
+    assert ask(client, "anthropic", "claude-sonnet-5-5", Spend()) == assistants.Answer("4 kg", 2)
+    asked, called, refused = client.sent[1]["messages"]
+    assert [m["role"] for m in (asked, called, refused)] == ["user", "assistant", "user"]
+    [result] = refused["content"]  # the API takes nothing but tool results in this message
+    assert (result["type"], result["tool_use_id"], result["is_error"]) == ("tool_result", "toolu_1", True)
+
+
+def test_a_resumed_turn_goes_on_in_the_container_it_started_in() -> None:
+    client = FakeClient(claude("pause_turn", container="box_1"), claude("pause_turn"), claude("end_turn", "4 kg"))
+    ask(client, "anthropic", "claude-sonnet-5-5", Spend())
+    assert [s["container"] for s in client.sent] == [anthropic.omit, "box_1", "box_1"]
+
+
+def test_cached_tokens_are_billed_too() -> None:
+    reply = claude("end_turn", "4 kg")
+    reply.usage.cache_creation_input_tokens, reply.usage.cache_read_input_tokens = 1_000_000, 1_000_000
+    spend = Spend()
+    ask(FakeClient(reply), "anthropic", "claude-sonnet-5-5", spend)
+    assert spend.total() == pytest.approx(2.00 * (1 + 1.25 + 0.1))
+
+
+@pytest.mark.parametrize("replies", [[claude("max_tokens", "half")], [claude("pause_turn")] * assistants.TURN_CALLS])
 def test_an_unfinished_answer_is_no_answer_but_is_billed(replies: list[Reply]) -> None:
     spend = Spend()
     with pytest.raises(assistants.UnfinishedAnswer):
