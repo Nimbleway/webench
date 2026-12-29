@@ -83,6 +83,17 @@ def test_a_site_is_asked_for_its_rules_once() -> None:
     assert web.asked.count("https://a.example/robots.txt") == 1
 
 
+def test_rules_that_moved_to_another_address_are_read_there() -> None:
+    web = Web(
+        {
+            "https://a.example/robots.txt": (301, "https://www.a.example/robots.txt"),
+            "https://www.a.example/robots.txt": (200, ROBOTS),
+            "https://a.example/private/1": (200, "not for programs"),
+        }
+    )
+    assert web.fetch("https://a.example/private/1").refused == {"https://a.example/private/1"}
+
+
 def test_a_site_that_does_not_answer_for_its_rules_is_left_alone() -> None:
     web = Web({"https://a.example/robots.txt": (0, ""), "https://a.example/news": (200, "the news")})
     got = web.fetch("https://a.example/news")
