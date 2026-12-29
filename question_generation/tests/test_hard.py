@@ -6,8 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from question_generation import hard, merge
+from question_generation import cli, hard, merge
 from question_generation.assistants import Answer, UnfinishedAnswer
+from question_generation.llm import Spend
+from question_generation.pages import Fetched
 from question_generation.records import Json
 
 PAGE = "The invented widget weighs 4 kg and costs 9 euros. " * 6
@@ -87,9 +89,9 @@ def test_a_first_look_that_runs_out_decides_nothing() -> None:
     assert (row["hard"], [t["model"] for t in row["tries"]]) == (True, [CLAUDE, GPT])
 
 
-@pytest.mark.parametrize("down", [{LOOK: RuntimeError("API down")}, {CLAUDE: UnfinishedAnswer("out of tokens")}])
-def test_any_other_try_without_an_answer_is_an_error(down: dict[str, Exception]) -> None:
-    assert verdict(HARD, down)["reason"] == "error"
+def test_a_failed_call_is_an_error_and_a_full_search_that_runs_out_is_final() -> None:
+    assert verdict(HARD, {LOOK: RuntimeError("API down")})["reason"] == "error"
+    assert verdict(HARD, {CLAUDE: UnfinishedAnswer("out of tokens")})["reason"] == "unfinished"
 
 
 def test_items_the_page_does_not_settle_count_for_nobody() -> None:
@@ -132,14 +134,16 @@ def build(folder: Path, rows: list[Json], fit: dict[str, bool] | None = None) ->
     return folder
 
 
-def filter_run(run: Path, out: Path, assistants: FakeAssistants, budget: int = 99) -> list[hard.HardRow]:
+def filter_run(
+    run: Path, out: Path, assistants: FakeAssistants, budget: int = 99, page: str = PAGE
+) -> list[hard.HardRow]:
     return asyncio.run(
         hard.filter_run(
             assistants,
             FakeMarker(HARD),
             run,
             out,
-            {"https://example.com/a": PAGE},
+            {"https://example.com/a": page},
             concurrency=1,
             may_spend=lambda: len(assistants.asked) < budget,
         )
@@ -173,6 +177,94 @@ def test_a_question_that_ended_in_an_error_is_tried_again(tmp_path: Path) -> Non
     assert (row["reason"], row["error"]) == ("error", "API down")
     [row] = filter_run(run, tmp_path / "hard", FakeAssistants())
     assert row["hard"]
+
+
+def test_a_retry_asks_only_the_assistant_that_has_not_answered(tmp_path: Path) -> None:
+    run = build(tmp_path / "run", [question()])
+    filter_run(run, tmp_path / "hard", FakeAssistants({GPT: RuntimeError("API down")}))
+    again = FakeAssistants()
+    [row] = filter_run(run, tmp_path / "hard", again)
+    assert [model for model, _ in again.asked] == [GPT]
+    assert [(t["model"], t["found_share"]) for t in row["tries"]] == [(LOOK, 0.0), (CLAUDE, 0.5), (GPT, 0.0)]
+
+
+def test_a_retry_takes_no_second_first_look(tmp_path: Path) -> None:
+    run = build(tmp_path / "run", [question()])
+    down: dict[str, Exception] = {LOOK: UnfinishedAnswer("out of tokens"), GPT: RuntimeError("API down")}
+    filter_run(run, tmp_path / "hard", FakeAssistants(down))
+    again = FakeAssistants()
+    filter_run(run, tmp_path / "hard", again)
+    assert [model for model, _ in again.asked] == [GPT]
+
+
+def test_a_question_an_assistant_cannot_finish_is_left_out_and_never_paid_for_again(tmp_path: Path) -> None:
+    run = build(tmp_path / "run", [question()])
+    stuck = FakeAssistants({GPT: UnfinishedAnswer("still searching")})
+    [row] = filter_run(run, tmp_path / "hard", stuck)
+    assert (row["hard"], row["reason"]) == (False, "unfinished")
+    again = FakeAssistants()
+    filter_run(run, tmp_path / "hard", again)
+    assert again.asked == []
+
+
+def test_a_page_that_did_not_open_is_tried_again(tmp_path: Path) -> None:
+    run = build(tmp_path / "run", [question()])
+    assert filter_run(run, tmp_path / "hard", FakeAssistants(), page="")[0]["reason"] == "no_page"
+    assert filter_run(run, tmp_path / "hard", FakeAssistants())[0]["hard"]
+
+
+@pytest.mark.parametrize("folder", ["run", "another build"])
+def test_a_folder_that_holds_a_build_is_never_written_over(tmp_path: Path, folder: str) -> None:
+    run = build(tmp_path / "run", [question("v2:search:a"), question("v2:search:b")])
+    out = run if folder == "run" else build(tmp_path / folder, [question("v2:search:c")])
+    before, assistants = (out / "kept.jsonl").read_text(), FakeAssistants()
+    with pytest.raises(FileExistsError, match="--out"):
+        filter_run(run, out, assistants)
+    assert ((out / "kept.jsonl").read_text(), assistants.asked) == (before, [])
+
+
+def test_a_run_stopped_before_its_first_verdict_goes_on_in_its_folder(tmp_path: Path) -> None:
+    run = build(tmp_path / "run", [question()])
+    assert filter_run(run, tmp_path / "hard", FakeAssistants(), budget=0) == []
+    assert filter_run(run, tmp_path / "hard", FakeAssistants())[0]["hard"]
+
+
+def test_a_verdict_cut_short_by_a_crash_is_asked_again(tmp_path: Path) -> None:
+    run = build(tmp_path / "run", [question("v2:search:a"), question("v2:search:b")])
+    filter_run(run, tmp_path / "hard", FakeAssistants())
+    verdicts = tmp_path / "hard" / hard.HARD_FILE
+    verdicts.write_text(verdicts.read_text()[:-20])
+    again = FakeAssistants()
+    assert [row["hard"] for row in filter_run(run, tmp_path / "hard", again)] == [True, True]
+    assert len(again.asked) == 3
+    assert [json.loads(line)["id"] for line in verdicts.read_text().splitlines()] == ["v2:search:a", "v2:search:b"]
+
+
+def test_the_command_stops_at_its_cap_and_says_what_is_left(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class Billed(FakeAssistants):
+        def __init__(self, spend: Spend) -> None:
+            super().__init__()
+            self.spend = spend
+
+        async def answer(self, family: str, model: str, prompt: str) -> Answer:
+            self.spend.usd["search"] += 1.0
+            return await super().answer(family, model, prompt)
+
+    async def fetch(urls: list[str]) -> Fetched:
+        return Fetched(dict.fromkeys(urls, PAGE), frozenset())
+
+    for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.setenv(name, "unused")
+    monkeypatch.setattr(cli, "Assistants", Billed)
+    monkeypatch.setattr(cli, "LLM", lambda spend, concurrency: FakeMarker(HARD))
+    monkeypatch.setattr(cli, "fetch_pages", fetch)
+    run = build(tmp_path / "run", [question("v2:search:a"), question("v2:search:b")])
+    (run / "events.jsonl").write_text("")
+    argv = ["hard", "--run", str(run), "--out", str(tmp_path / "hard"), "--concurrency", "1", "--max-usd"]
+    with pytest.raises(SystemExit, match="1 questions have no verdict yet"):
+        cli.run_hard(cli.command([*argv, "1.5"]))
+    cli.run_hard(cli.command([*argv, "9"]))
+    assert len((tmp_path / "hard" / "kept.jsonl").read_text().splitlines()) == 2
 
 
 @pytest.mark.parametrize("mark", hard.MARKS)
