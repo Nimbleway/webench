@@ -179,7 +179,7 @@ class Commands:
     def datasets(self, _: Datasets) -> int:
         suites = self.api.suites(self.root)
         if not suites:
-            print("no suites in data_sets/suites/")
+            print("no suites in data_sets/suites/; `--suite <dataset folder>` works without one")
         for suite in suites:
             rows = ", ".join(f"{split} {count}" for split, count in sorted(suite.rows_by_split.items()))
             sha256 = "ok" if suite.sha256_ok else "changed"
