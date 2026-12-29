@@ -16,7 +16,7 @@ from webench.models import (
     Verdict,
 )
 from webench.rules import Key, headline_quality, scored_quality, select_prompts
-from webench.stats import PairedDiff, paired_bootstrap
+from webench.stats import PairedDiff, grouped_bootstrap, paired_bootstrap
 
 Pairing = Literal["all_asked", "both_scored"]
 PAIRINGS: tuple[Pairing, ...] = ("all_asked", "both_scored")  # the headline first
@@ -41,7 +41,8 @@ class Comparison(Record):
 
 
 class PooledComparison(Record):
-    """Candidate against base over several pairs of agent configs at once: one diff per pair and prompt."""
+    """Candidate against base over several pairs of agent configs at once: one diff per pair and prompt, and one draw
+    per prompt."""
 
     pairs: list[tuple[str, str]]  # (candidate hash, base hash)
     pairing: Pairing
@@ -121,16 +122,16 @@ def compare_pooled(
     resamples: int = 2000,
     split: Split = "test",
 ) -> PooledComparison:
-    """The first of each pair against the second (candidate against base, say) over every pair at once: one bootstrap
-    over each (pair, prompt) both have, so a prompt answered under two models is two diffs. ValueError when no pair
-    shares a prompt."""
-    candidate: dict[str, float] = {}
-    base: dict[str, float] = {}
+    """The first of each pair against the second (candidate against base, say) over every pair at once: the mean over
+    each (pair, prompt) both have. One prompt is one draw of the interval, with its diff from every pair that has it:
+    a prompt's answers from several models can move together. ValueError when no pair shares a prompt."""
+    diffs: dict[str, list[float]] = {}
     for candidate_hash, base_hash in pairs:
-        for side, config_hash in ((candidate, candidate_hash), (base, base_hash)):
-            quality = _quality(scored, config_hash, pairing, split)
-            side.update({f"{candidate_hash}/{base_hash}/{prompt_id}": value for prompt_id, value in quality.items()})
-    diff = paired_bootstrap(candidate, base, seed=seed, resamples=resamples)
+        candidate = _quality(scored, candidate_hash, pairing, split)
+        base = _quality(scored, base_hash, pairing, split)
+        for prompt_id in candidate.keys() & base.keys():
+            diffs.setdefault(prompt_id, []).append(candidate[prompt_id] - base[prompt_id])
+    diff = grouped_bootstrap(diffs, seed=seed, resamples=resamples)
     return PooledComparison(pairs=list(pairs), pairing=pairing, diff=diff)
 
 

@@ -402,6 +402,7 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
   wholly below 0 (the pilot keeps its `pilot_min_diff` floor). At `full`, `min_lift` holds the pooled
   candidate-minus-alone mean to a minimum; when the release file sets none, the lift isn't checked and `gate.json`
   says so in `notes`. The alone arm is held to `min_answered` and `min_judged`, never to a router or web spend.
+- **Failed answers:** a `vendor_error` counts as 0 in the report's quality differences, and its cost and time count.
 - **Keys** are checked before anything is asked: those of the models with a question left to ask, the judge's, and
   every evidence vendor's when there is a question to ask or an answer to judge. Every missing one is named at once.
   A Bedrock model's AWS credentials are checked only when it is asked.

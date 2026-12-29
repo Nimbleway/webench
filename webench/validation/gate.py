@@ -8,15 +8,16 @@ verdicts aren't independent even where no answer happened to be checked by its o
 
 Each stage also has a direction check, pooled over the models. The pilot fails a clear regression (a mean under
 ``pilot_min_diff``), so it stops the run before most of the money is spent. Half and full fail a regression the
-data shows: a 95% interval of candidate minus base wholly below 0. Full also holds the candidate's lift over the
-agent alone to ``min_lift``, when the release file sets one; when it doesn't, the gate notes that it wasn't checked.
+data shows: a 95% interval of candidate minus base wholly below 0, by more than float noise. Full also holds the
+candidate's lift over the agent alone to ``min_lift``, when the release file sets one; when it doesn't, the gate notes
+that it wasn't checked.
 """
 
 import math
 
 from webench.metrics import UNKNOWN, AgentConfigResult
 from webench.models import AgentConfig, Record
-from webench.stats import PairedDiff
+from webench.stats import TOLERANCE, PairedDiff
 from webench.validation.report import ValidationReport
 from webench.validation.stages import FULL, PILOT, Stage
 from webench.validation.thresholds import Thresholds
@@ -149,7 +150,7 @@ def gate(report: ValidationReport, thresholds: Thresholds) -> GateResult:
             f"pilot: candidate minus base is {_measured(report.pooled.mean_diff * POINTS, 1, limit)} points over "
             f"{report.pooled.n} pairs, under {decimal(limit, 1)}"
         )
-    elif report.stage != PILOT and report.pooled.ci95[1] < 0:
+    elif report.stage != PILOT and report.pooled.ci95[1] < -TOLERANCE:
         failures.append(f"{report.stage}: candidate minus base is {_interval(report.pooled)}, wholly below 0")
     failures += _lift_failures(report, thresholds)
     notes = _lift_notes(report, thresholds)

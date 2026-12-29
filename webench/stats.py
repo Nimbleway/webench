@@ -26,8 +26,9 @@ class Interval(Record):
 
 
 class PairedDiff(Record):
-    """The mean of a - b over shared prompts, with a seeded percentile-bootstrap 95% interval. One shared prompt is
-    never ``significant``: every resample of one diff is that diff, so its interval is a point."""
+    """The mean of ``n`` differences a - b, with a seeded percentile-bootstrap 95% interval that draws whole prompts.
+    ``significant``: the interval is off 0 by more than float noise. One shared prompt never is: every resample of it
+    is that prompt, so its interval is a point."""
 
     n: int
     mean_diff: float
@@ -35,6 +36,14 @@ class PairedDiff(Record):
     significant: bool
     seed: int
     resamples: int
+
+
+class RatioInterval(Record):
+    """A sum over a sum, over ``n`` keys, with a seeded percentile-bootstrap 95% interval."""
+
+    n: int
+    ratio: float
+    ci95: tuple[float, float]
 
 
 def estimate(values: Sequence[float]) -> Interval:
@@ -67,23 +76,46 @@ def paired_bootstrap(
     a: Mapping[str, float], b: Mapping[str, float], *, seed: int = 0, resamples: int = 2000
 ) -> PairedDiff:
     """Mean of a - b over the keys both have, with a seeded bootstrap interval. ValueError if none are shared."""
-    shared = sorted(a.keys() & b.keys())  # sorted, so the result doesn't depend on dict order
+    shared = a.keys() & b.keys()
     if not shared:
         raise ValueError("paired_bootstrap needs at least one key both sides have")
-    if resamples < 1:
-        raise ValueError(f"resamples must be at least 1, got {resamples}")
-    diffs = [a[k] - b[k] for k in shared]
-    rng = random.Random(seed)
-    means = sorted(statistics.fmean(rng.choices(diffs, k=len(diffs))) for _ in range(resamples))
-    ci95 = (means[int(0.025 * resamples)], means[max(0, int(0.975 * resamples) - 1)])
+    return grouped_bootstrap({key: [a[key] - b[key]] for key in shared}, seed=seed, resamples=resamples)
+
+
+def grouped_bootstrap(diffs: Mapping[str, Sequence[float]], *, seed: int = 0, resamples: int = 2000) -> PairedDiff:
+    """The mean of every key's differences, each counting once, with an interval that resamples whole keys: a key's
+    differences (a question's, one per model) are drawn together. ValueError if there are none."""
+    found = ratio_bootstrap(
+        {key: (math.fsum(values), len(values)) for key, values in diffs.items()}, seed=seed, resamples=resamples
+    )
     return PairedDiff(
-        n=len(diffs),
-        mean_diff=statistics.fmean(diffs),
-        ci95=ci95,
-        significant=len(diffs) > 1 and (ci95[0] > 0 or ci95[1] < 0),
+        n=sum(len(values) for values in diffs.values()),
+        mean_diff=found.ratio,
+        ci95=found.ci95,
+        significant=found.n > 1 and (found.ci95[0] > TOLERANCE or found.ci95[1] < -TOLERANCE),
         seed=seed,
         resamples=resamples,
     )
+
+
+def ratio_bootstrap(parts: Mapping[str, tuple[float, float]], *, seed: int = 0, resamples: int = 2000) -> RatioInterval:
+    """The parts' first numbers summed, over their second numbers summed, with an interval that resamples whole keys:
+    what one key holds (a question's answers from every agent) is drawn together. Second numbers can't be negative, or
+    all 0. A resample whose second numbers are all 0 has no ratio and is left out."""
+    if not parts:
+        raise ValueError("ratio_bootstrap needs at least one key")
+    if resamples < 1:
+        raise ValueError(f"resamples must be at least 1, got {resamples}")
+    drawn = [parts[key] for key in sorted(parts)]  # sorted, so the result doesn't depend on dict order
+
+    def ratio(chosen: Sequence[tuple[float, float]]) -> float:
+        return math.fsum(top for top, _ in chosen) / math.fsum(bottom for _, bottom in chosen)
+
+    rng = random.Random(seed)
+    draws = (rng.choices(drawn, k=len(drawn)) for _ in range(resamples))
+    ratios = sorted(ratio(chosen) for chosen in draws if any(bottom for _, bottom in chosen))
+    ci95 = (ratios[int(0.025 * len(ratios))], ratios[max(0, int(0.975 * len(ratios)) - 1)])
+    return RatioInterval(n=len(drawn), ratio=ratio(drawn), ci95=ci95)
 
 
 class JudgeNoise(Record):

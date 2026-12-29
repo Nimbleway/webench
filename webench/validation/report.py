@@ -2,9 +2,10 @@
 the lift of each over the agent alone.
 
 Every number comes from the folder's stored responses and verdicts, so the report can be rebuilt at any time. A
-difference is one side minus another over the questions judged on both, on the 0-1 quality scale (a "point"
-elsewhere is 0.01 of it), with a seeded bootstrap interval. The lift of a side is that side minus ``alone``: what the
-web tool adds over the model answering from what it knows.
+difference is one side minus another over the questions that count on both, on the 0-1 quality scale (a "point"
+elsewhere is 0.01 of it), with a seeded bootstrap interval. A judged answer counts as its quality and a failed one
+(``vendor_error``) as 0. An unjudged, lost or missing answer leaves its question out. The lift of a side is that side
+minus ``alone``: what the web tool adds over the model answering from what it knows.
 """
 
 import contextlib
@@ -22,25 +23,26 @@ from webench.scoring.policy import EvidencePolicy
 from webench.scoring.used import vendors_used
 from webench.stats import PairedDiff
 from webench.store import RunFolder, atomic_write, read_json_record, read_jsonl
+from webench.validation.changes import Change, cost_change, time_change
 from webench.validation.manifest import read_validation
 from webench.validation.stages import ORDER, Stage, stage_folder, stage_prompts
 
 RESAMPLES = 4000  # as the comparisons this continues were bootstrapped
-PAIRING: Literal["both_scored"] = "both_scored"
+PAIRING: Literal["all_asked"] = "all_asked"
 
 
 VALIDATION_REPORT_FILE = "report.json"
 
 
 class Lift(Record):
-    """Each build side minus the agent alone; None where no question was judged on both."""
+    """Each build side minus the agent alone; None where no question counts on both."""
 
     base: PairedDiff | None
     candidate: PairedDiff | None
 
 
 class ModelReport(Record):
-    """One model on both sides, and alone. ``diff`` is None when no question was judged on both sides."""
+    """One model on both sides, and alone. ``diff`` is None when no question counts on both sides."""
 
     model: str
     base_config: AgentConfig
@@ -66,6 +68,8 @@ class ValidationReport(Record):
     models: list[ModelReport]
     pooled: PairedDiff | None  # over every model's pairs at once
     pooled_lift: Lift | None = None  # each build side minus alone, over every model at once
+    cost: Change | None = None  # of an answer, model and web, over every model at once
+    time: Change | None = None  # of an answer, without our own waits, over every model at once
     n_scored: int  # ok answers judged, over every model and side
     n_unscored: int  # ok answers not judged
     self_judged: int  # answers fact-checked by a vendor they were written from: there should be none
@@ -83,14 +87,15 @@ def _self_judged(response: Response, verdict: Verdict | None) -> bool:
 
 
 def _diff(a_hash: str, b_hash: str, scored: Scored, seed: int, resamples: int) -> PairedDiff | None:
-    """``a`` minus ``b``; None when no question was judged on both: nothing to compare yet."""
+    """``a`` minus ``b``; None when no question counts on both: nothing to compare yet."""
     with contextlib.suppress(ValueError):
         return compare(a_hash, b_hash, scored, pairing=PAIRING, seed=seed, resamples=resamples).diff
     return None
 
 
 def _pooled(pairs: list[tuple[str, str]], scored: Scored, seed: int, resamples: int) -> PairedDiff | None:
-    """The first of each pair minus the second, over every pair at once; None when no pair shares a judged question."""
+    """The first of each pair minus the second, over every pair at once; None when no question counts on both of any
+    pair."""
     with contextlib.suppress(ValueError):
         return compare_pooled(pairs, scored, pairing=PAIRING, seed=seed, resamples=resamples).diff
     return None
@@ -152,9 +157,9 @@ def build_report(
     one the folder has, for None). A folder outlives a candidate, so it keeps earlier candidates' agent configs: a
     run names its own, or they would all be paired at once.
 
-    ``scorer_version`` is taken as given: None is a report with no quality and no differences, even when the folder
-    holds verdicts. A run that judged nothing this time must not be gated on what an earlier run judged. ``evidence``
-    is the policy those verdicts were judged under, recorded as given."""
+    ``scorer_version`` is taken as given: None is a report with no quality and no quality differences, even when the
+    folder holds verdicts. A run that judged nothing this time must not be gated on what an earlier run judged.
+    ``evidence`` is the policy those verdicts were judged under, recorded as given."""
     manifest = read_validation(folder)
     scored = _scored(folder, stage, scorer_version)
     configs = {
@@ -168,13 +173,16 @@ def build_report(
         )
         for config_hash, config in configs.items()
     }
+    # With nothing judged, only failed answers would count, and two failures would read as equal quality.
+    quality = scored if scorer_version else Scored(prompts=[], finals={}, verdicts={})
     pairs = side_pairs(configs)
     base_lift, candidate_lift = side_pairs(configs, "base", "alone"), side_pairs(configs, "candidate", "alone")
     alone_of = dict(base_lift)
     pooled_lift = None
     if base_lift or candidate_lift:
         pooled_lift = Lift(
-            base=_pooled(base_lift, scored, seed, resamples), candidate=_pooled(candidate_lift, scored, seed, resamples)
+            base=_pooled(base_lift, quality, seed, resamples),
+            candidate=_pooled(candidate_lift, quality, seed, resamples),
         )
     asked = {prompt.id for prompt in scored.prompts}
     return ValidationReport(
@@ -184,9 +192,11 @@ def build_report(
         questions=len(scored.prompts),
         scorer_version=scorer_version,
         evidence=evidence,
-        models=[_model_report(c, b, alone_of.get(b), configs, results, scored, seed, resamples) for c, b in pairs],
-        pooled=_pooled(pairs, scored, seed, resamples),
+        models=[_model_report(c, b, alone_of.get(b), configs, results, quality, seed, resamples) for c, b in pairs],
+        pooled=_pooled(pairs, quality, seed, resamples),
         pooled_lift=pooled_lift,
+        cost=cost_change(pairs, scored, seed=seed, resamples=resamples),
+        time=time_change(pairs, scored, seed=seed, resamples=resamples),
         n_scored=sum(result.n_answered - result.n_unscored for result in results.values()),
         n_unscored=sum(result.n_unscored for result in results.values()),
         self_judged=sum(
