@@ -28,7 +28,8 @@ class Datasets(BaseModel):
 
 
 class Run(BaseModel):
-    """Answer a suite on every vendor config; each needs its key. Re-running the same folder resumes."""
+    """Answer a suite on every vendor config; each needs its key. Re-running the same folder resumes. Spends
+    money: try --dry-run first. Next: `webench judge --run <folder>`."""
 
     tool: CliPositionalArg[RunTool] = Field(
         description="The tool to benchmark: search (one quick search) or research (multi-step research)."
@@ -38,7 +39,8 @@ class Run(BaseModel):
     )
     vendor_configs: list[str] | None = Field(
         default=None,
-        description="Only these vendor configs, e.g. exa.search@high; every one if unset. Each needs its key.",
+        description="Only these vendor configs, e.g. exa.search@high; every one but opt_in ones if unset. Each needs "
+        "its key. Names are in vendor_configs.toml; --dry-run lists the selected ones with calls left.",
     )
     split: Literal["pick", "test"] = Field(default="test", description="Which split of the suite to run.")
     retry_failed: bool = Field(default=False, description="Also re-run vendor calls that ended in vendor_error.")
@@ -64,7 +66,9 @@ class Run(BaseModel):
         "writer); no cap if unset. A resume asks the rest.",
     )
     dry_run: bool = Field(
-        default=False, description="Show what the run would do and cost, and check keys and the judge, without a call."
+        default=False,
+        description="Show what the run would do and cost, and check keys and the judge, without a call. The total does "
+        "not include judging.",
     )
 
 
@@ -87,7 +91,8 @@ class EvidenceFlags(BaseModel):
 
 
 class Judge(EvidenceFlags):
-    """Score every ok response in a run that isn't scored yet, with web-evals."""
+    """Score every ok response in a run that isn't scored yet, with web-evals. Spends money: try --dry-run first.
+    Next: `webench board --run <folder>`."""
 
     run: Path = Field(description="The run folder to judge, e.g. runs/v3/<folder>.")
     workers: int = Field(default=16, description="Answers judged at once.")
@@ -315,7 +320,7 @@ class Router(BaseModel):
 class Validate(EvidenceFlags):
     """Validate a router release: agents answer a suite on the released router, on the candidate and alone with no
     web tool; then judge, report and gate. The same command again resumes, and a later stage keeps an earlier one's
-    answers."""
+    answers. Spends money, except replay, which is free."""
 
     stage: CliPositionalArg[Literal[Stage, Replay]] = Field(
         description=f"How many test questions of each tool to ask: pilot the first {STAGES['pilot']}, half the first "
@@ -388,7 +393,8 @@ class Validate(EvidenceFlags):
 
 class ReleaseRun(BaseModel):
     """Build a router candidate, score it, and run the validate pilot and gate, all in one folder. The same command
-    again resumes it. A candidate that is the baseline but for its training date stops free, as unchanged."""
+    again resumes it. A candidate that is the baseline but for its training date stops free, as unchanged.
+    Spends money: try --dry-run first."""
 
     datasets: str = Field(
         description="The training dataset: a folder or s3://<bucket>/<prefix>; its manifest.toml pins every file read."
@@ -446,7 +452,8 @@ class ReleaseReport(BaseModel):
 
 class ReleaseBenchmark(BaseModel):
     """Ask, judge and board each tool's suite ([benchmark] in the release file) on every vendor config, in one folder:
-    the boards the provider table trains on. The same command again resumes it and pays for no answer twice."""
+    the boards the provider table trains on. The same command again resumes it and pays for no answer twice.
+    Spends money: try --dry-run first."""
 
     out: str = Field(description="The benchmark's local folder; the same --out again resumes it.")
     max_usd: float = Field(
@@ -494,7 +501,7 @@ class ReleaseBenchmark(BaseModel):
 
 
 class ReleaseGroup(BaseModel):
-    """A router release, from training data to a gate."""
+    """A router release, from training data to a gate. Spends money, except report, which is free."""
 
     run: CliSubCommand[ReleaseRun] = Field(description=ReleaseRun.__doc__)
     report: CliSubCommand[ReleaseReport] = Field(description=ReleaseReport.__doc__)
@@ -543,7 +550,8 @@ class CheckFlags(BaseModel):
 
 class Pairwise(CheckFlags):
     """For each prompt with a vendor's low and high answer both scored, a model of a family that wrote neither picks
-    the better side by side; its picks set against the judge's scores, with a sign test."""
+    the better side by side; its picks set against the judge's scores, with a sign test. Spends money:
+    try --dry-run first."""
 
     run: Path = Field(description="The judged run folder whose answers to compare.")
     model: str = Field(default=pairwise.DEFAULT_MODEL, description="The comparer, as vendor/model (litellm).")
@@ -556,7 +564,8 @@ class Pairwise(CheckFlags):
 
 class ClosedBook(EvidenceFlags, CheckFlags):
     """A strong model answers a suite with no web access, and the judge scores it: the share answered well per
-    source is the memorisation rate. The answers are a run folder of their own."""
+    source is the memorisation rate. The answers are a run folder of their own. Spends money: try --dry-run
+    first."""
 
     suite: str = Field(
         description="A suite in data_sets/suites/, a path to one, or a dataset folder or s3:// location."
@@ -570,7 +579,7 @@ class ClosedBook(EvidenceFlags, CheckFlags):
 class PlantedErrors(EvidenceFlags, CheckFlags):
     """Plant known errors in good answers (a changed number, date or name; links removed; half cut) and judge the
     copies apart: the judge's score must drop. The kind ``control`` is an unchanged copy: the drop to read the others
-    against."""
+    against. Spends money: try --dry-run first."""
 
     run: Path = Field(description="The judged run folder whose good answers to copy.")
     size: int = Field(default=planted_errors.DEFAULT_SIZE, gt=0, description="How many good answers to copy.")
@@ -582,7 +591,8 @@ class PlantedErrors(EvidenceFlags, CheckFlags):
 
 class JudgeCheck(BaseModel):
     """Check the judge: side by side, closed-book, planted errors. Each writes
-    <run>/checks/<check>.json and .md, and resumes when run again."""
+    <run>/checks/<check>.json and .md, and resumes when run again. Spends money: try --dry-run
+    first."""
 
     pairwise: CliSubCommand[Pairwise] = Field(description=Pairwise.__doc__)
     closed_book: CliSubCommand[ClosedBook] = Field(description=ClosedBook.__doc__)
@@ -601,9 +611,9 @@ class WebenchCliSource(CliSettingsSource[Any]):
 
 class AgentRun(BaseModel):
     """Run one model on one arm over a suite's test questions and judge the answers unless --answers-only. The same
-    command again resumes that folder."""
+    command again resumes that folder. Spends money: try --dry-run first."""
 
-    model: str = Field(description="A model in agent_configs.toml.")
+    model: str = Field(description="A model in agent_configs.toml; with --harness, one in harness_configs.toml.")
     arm: str = Field(
         description="alone, native or webrouter; with --harness: nimble-mcp, webrouter-mcp or webrouter-nimble-only."
     )
@@ -669,7 +679,8 @@ class AgentRun(BaseModel):
     max_usd: float | None = Field(
         default=None,
         gt=0,
-        description="With --harness: stop asking new questions once this much (model + web) is spent.",
+        description="With --harness: stop asking new questions once this much (model + web) is spent. Refused "
+        "without --harness: such a run has no cap on its total.",
     )
     concurrency: int = Field(default=4, ge=1, description="With --harness: questions answered at once.")
     retry_failed: bool = Field(

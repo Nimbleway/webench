@@ -202,7 +202,16 @@ class Commands:
         if plan.answer_writer_calls:
             cost = estimate(plan.answer_writer_estimated_cost_usd, plan.answer_writer_estimated_cost_source)
             print(f"  {'answer writer':32} {plan.answer_writer_calls:6} calls  {cost:36}  {plan.answer_writer}")
-        print(f"Total: {sum(row.calls for row in plan.rows)} calls, {total_estimate(plan)}")
+        if plan.rows:
+            total = total_estimate(plan)
+        elif done.ok or done.vendor_error or done.our_error:
+            total = "nothing left to run"
+        else:
+            total = (
+                f"no {request.tool} question in this suite matches --split {request.split} "
+                "(and any --labels, --ids, --tier-hint)"
+            )
+        print(f"Total: {sum(row.calls for row in plan.rows)} calls, {total}")
         self._print_checks(checks)
         code: int = self.api.exit_code_for_dry_run(checks)
         return code
