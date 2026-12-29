@@ -71,8 +71,8 @@ of them, and such a question can't separate providers. `search_deep` and `resear
 
 - **Text:** a page is read to 60,000 characters instead of 6,000. A joined question's text holds every page it needs,
   each under its address, for the writer, the checker and the hard filter's marker alike. If one page is missing, the
-  question is dropped. Its kept row lists the other pages in `linked_urls`. `--exclude-runs` compares them; `merge`
-  compares only `source_url`.
+  question is dropped. Its kept row lists the other pages in `linked_urls`. `--exclude-runs` and `merge` compare
+  them all.
 - **Question:** about 12 words, mostly keywords, often a short list, never about a private person.
 - **Two more checks:** the text settles the whole answer (`not_settled`), and the answer isn't in a title, abstract or
   summary, or in one joined page alone (`not_buried`).
