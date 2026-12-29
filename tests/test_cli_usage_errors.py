@@ -1,17 +1,13 @@
 """`webench` typed incompletely: a missing required option, and a missing subcommand. No network, no keys."""
 
+# ruff: noqa: F811  (tests take the imported fixture as an argument)
 import re
-from pathlib import Path
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 import pytest
 
-from webench import api as real_api
+from tests.test_cli import ROOT, FakeApi, fake  # noqa: F401  (fake is a fixture)
 from webench.cli import __main__ as cli
-from webench.cli import commands, env
-
-ROOT = Path(__file__).resolve().parents[1]
-ENV = {"EXA_API_KEY": "exa-secret-value-123456", "VALAR_API_KEY": "valar-secret-value-123456"}
 
 # What the CLI accepts at each level, keyed by the words typed before it.
 LEVELS = {
@@ -42,33 +38,6 @@ DISTINCTIVE = {
     *("datasets", "costs", "router", "judge-check", "validate", "site", "e2e", "eval", "reconcile", "benchmark"),
     *("plan-tools", "plan-depth", "plan-providers", "pairwise", "closed-book", "planted-errors"),
 }
-
-
-class FakeApi:
-    """Records the calls a command would start and refuses them; rules, models and errors are the real api's."""
-
-    STARTS = ("suites", "plan", "checks", "run", "plan_judge", "judge", "board", "summary", "reconcile_costs")
-
-    def __init__(self) -> None:
-        self.calls: list[str] = []
-
-    def __getattr__(self, name: str) -> Any:
-        if name not in self.STARTS:
-            return getattr(real_api, name)
-
-        def refuse(*args: Any, **kwargs: Any) -> None:
-            self.calls.append(name)
-            raise real_api.WebenchError(f"{name} was started")
-
-        return refuse
-
-
-@pytest.fixture
-def fake(monkeypatch: pytest.MonkeyPatch) -> FakeApi:
-    api = FakeApi()
-    monkeypatch.setattr(commands, "real_api", api)
-    monkeypatch.setattr(env, "run_env", lambda root: dict(ENV))  # never the developer's own key files
-    return api
 
 
 class Typed(NamedTuple):

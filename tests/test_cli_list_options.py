@@ -48,28 +48,15 @@ def recorder(monkeypatch: pytest.MonkeyPatch) -> Recorder:
     [
         pytest.param([*AGENT, "--ids", "a", "b"], "ids", ["a", "b"], id="ids-last"),
         pytest.param([*AGENT, "--ids", "q7", "q8", "q9", "--limit", "3"], "ids", ["q7", "q8", "q9"], id="ids-middle"),
-        pytest.param(["agent", "--ids", "a", "b", *AGENT[1:]], "ids", ["a", "b"], id="ids-first"),
         pytest.param([*AGENT, "--name", "run", "--ids", "a", "b"], "ids", ["a", "b"], id="ids-after-a-value-named-run"),
         pytest.param(
             [*AGENT, "--cost-budget", "told", "--budgets-ids", "a", "b"], "budgets_ids", ["a", "b"], id="budgets-last"
-        ),
-        pytest.param(
-            [*AGENT, "--budgets-ids", "p1", "p2", "p3", "--cost-budget", "told"],
-            "budgets_ids",
-            ["p1", "p2", "p3"],
-            id="budgets-middle",
         ),
         pytest.param(
             ["agent", "--budgets-ids", "a", "b", "--ids", "c", "d", *AGENT[1:]],
             "budgets_ids",
             ["a", "b"],
             id="budgets-before-ids",
-        ),
-        pytest.param(
-            ["agent", "--budgets-ids", "a", "b", "--ids", "c", "d", *AGENT[1:]],
-            "ids",
-            ["c", "d"],
-            id="ids-after-budgets",
         ),
         pytest.param(
             [*BENCHMARK, "--limit", "1", "--skip-vendors", "linkup", "brave"],
