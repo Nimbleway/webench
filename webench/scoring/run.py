@@ -262,16 +262,6 @@ def responses_to_score(
     ]
 
 
-def failures_before(judge_pass: JudgePass) -> Counter[str]:
-    """How many failures of its own each response id has on record in ``judge_pass``'s verdict file. Out of credit is
-    none: it is the account's, and says nothing of the answer."""
-    return Counter(
-        verdict.response_id
-        for verdict in read_jsonl(judge_pass.verdict_file, Verdict)
-        if verdict.status != "ok" and not is_out_of_credit(verdict.error or "")
-    )
-
-
 def _plan(
     folder: RunFolder,
     scorer: Scorer,
@@ -281,7 +271,7 @@ def _plan(
     only: Collection[rules.Key] | None = None,
     response_ids: Collection[str] | None = None,
 ) -> tuple[list[ScoreItem], int]:
-    """``responses_to_score`` as items to score, by ``failures_before``, fewest first, and how many lack a prompt."""
+    """``responses_to_score`` as items to score, the fewest failed verdicts first, and how many lack a prompt."""
     prompts = {prompt.id: prompt for prompt in read_jsonl(folder.prompts, Prompt)}
     to_score = responses_to_score(folder, scorer.scorer_version, judge_pass, only, response_ids)
     items = [
@@ -294,7 +284,11 @@ def _plan(
         for response in to_score
         if response.prompt_id in prompts
     ]
-    failures = failures_before(judge_pass)
+    # Known limit: an answer that itself stops the judge (a 403 for it alone) leaves no verdict, so it stays among the
+    # untried and can stop each new attempt before the failed ones get their turn.
+    failures = Counter(
+        verdict.response_id for verdict in read_jsonl(judge_pass.verdict_file, Verdict) if verdict.status != "ok"
+    )
     return sorted(items, key=lambda item: failures[item.response.response_id]), len(to_score) - len(items)
 
 
