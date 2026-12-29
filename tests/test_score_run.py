@@ -324,7 +324,7 @@ def test_known_gather_cost_stops_the_next_answer(tmp_path: Path, times_out: bool
         score_run(folder, priced, vendor_of=vendor_of, workers=1, item_timeout_s=0.2, max_usd=0.25)
     assert len(judge.gathered) == len(verdicts(folder)) == 1
     assert stopped.value.summary.timeouts == int(times_out)
-    assert stopped.value.summary.cost_usd is None
+    assert stopped.value.summary.known_usd == 0.25
 
 
 def test_gather_retry_verdict_and_reuse_each_count_only_new_spend(tmp_path: Path) -> None:
@@ -333,9 +333,9 @@ def test_gather_retry_verdict_and_reuse_each_count_only_new_spend(tmp_path: Path
     judge.gather_fails.add("retry")
     priced = scorer(judge, price=lambda model, *tokens: 0.25 if model == "valar:verifier" else 0.50)
     first = score_run(folder, priced, vendor_of=vendor_of, workers=1)
-    assert (len(judge.gathered), first.cost_usd) == (3, 1.75)
+    assert (len(judge.gathered), first.known_usd) == (3, 1.75)
     assert [v.cost_usd for v in verdicts(folder)] == [0.75, 0.75]
     folder.verdicts(SCORER).unlink()
     second = score_run(folder, priced, vendor_of=vendor_of, workers=1)
-    assert (len(judge.gathered), second.reused_evidence, second.cost_usd) == (5, 1, 1.50)
+    assert (len(judge.gathered), second.reused_evidence, second.known_usd) == (5, 1, 1.50)
     assert [v.cost_usd for v in verdicts(folder)] == [0.75, 0.50]

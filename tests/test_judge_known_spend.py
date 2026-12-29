@@ -1,100 +1,27 @@
-"""What a judging is known to have cost, when some of its costs aren't known: ``api.judge`` reports it, and the vendor
-benchmark takes it off the cap its tools share. Offline: a fake judge, fake vendors, made-up prices."""
+"""What a judging is known to have cost, when some of its costs aren't known: ``api.judge`` reports it. Offline: a fake
+judge, made-up prices."""
 
 import threading
 import time
-from collections.abc import AsyncIterator, Callable, Iterator, Mapping
-from contextlib import asynccontextmanager
-from dataclasses import replace
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 import pytest
 
-from tests.fixtures import SCORER, FakeClock, FakeSleeper, manifest, prompt, response
-from tests.judge_fakes import FakeEvidence, FakeJudge, FakeJudgeNotConfigured, scorer, vendor_of, write_run
-from tests.v2_root import install_v2
-from tests.vendor_fakes import (
-    JINA_BODY,
-    FakeCompletion,
-    FakeHttp,
-    FakeHttpResponse,
-    FakeRouter,
-    research_response,
-    search_response,
-)
+from tests.fixtures import SCORER, FakeClock, manifest, prompt, response
+from tests.judge_fakes import FakeJudge, scorer, vendor_of, write_run
+from tests.troubled_judge_fakes import PRICES, Trouble, TroubledJudge
 from webench import api
-from webench.answer_writer import AnswerWriter
-from webench.api.release_benchmark import BenchmarkOutcome
-from webench.config import VendorConfigs
-from webench.models import Verdict, Vertical
-from webench.scoring.judge_shapes import EvidenceLike, JudgeInput, Judgement, Usage
+from webench.models import Verdict
+from webench.scoring.judge_shapes import EvidenceLike, JudgeInput, Judgement
 from webench.scoring.repeat import Repeat
-from webench.scoring.run import score_run
+from webench.scoring.run import _Outcome, _Workers, score_run
 from webench.store import RunFolder, read_jsonl
-from webench.tools import CallContext, ToolAdapter, build_tools
 
 REPO = Path(__file__).resolve().parents[1]
 CONFIG = "nimble.research@high"
-# An answer costs $0.25 to check on the web and $0.50 to judge. Sums of these are exact, so a cap can be hit exactly.
-PRICES: Mapping[str, float] = {"valar:verifier": 0.25, "valar:judge": 0.5}
-UNPRICED_WEB = Usage(role="verifier", model="valar:unlisted", calls=1, input_tokens=100, output_tokens=10)
-UNPRICED_JUDGE = Usage(role="judge", model="valar:unlisted", calls=6, input_tokens=20, output_tokens=5)
-
 PassName = Literal["first", "repeat"]
-Trouble = Literal[
-    "scoring raises",
-    "scoring raises after a failed web check",
-    "scoring times out",
-    "judge has no price",
-    "a second judge model has no price",
-    "web check has no price",
-    "evidence key refused",
-    "out of credit",
-]
-
-
-class TroubledJudge(FakeJudge):
-    """``trouble`` says what happens to the nth answer it is given, counted from 1. As web-evals does, it raises only
-    for a refusal (its own ``provider_fatal``)."""
-
-    def __init__(self, trouble: Mapping[int, Trouble] | None = None, hang: Callable[[], None] | None = None) -> None:
-        super().__init__()
-        self.trouble = dict(trouble or {})
-        self.hang = hang
-        self.given: list[str] = []  # question texts, in the order their answers came
-
-    def nth(self, item: JudgeInput) -> int:
-        with self._lock:
-            if item.question not in self.given:
-                self.given.append(item.question)
-            return self.given.index(item.question) + 1
-
-    def gather_evidence(self, item: JudgeInput, tools: Any = None) -> FakeEvidence:
-        trouble = self.trouble.get(self.nth(item))
-        if trouble == "evidence key refused":
-            raise FakeJudgeNotConfigured("exa rejected the request (401): invalid API key")
-        gathered = super().gather_evidence(item, tools)
-        if trouble == "web check has no price":
-            return gathered.model_copy(update={"usage": [UNPRICED_WEB]})
-        if trouble == "scoring raises after a failed web check":
-            return gathered.model_copy(update={"report": None, "error": "exa search failed: HTTP 503"})
-        return gathered
-
-    def score(self, item: JudgeInput, evidence: EvidenceLike) -> Judgement:
-        trouble = self.trouble.get(self.nth(item))
-        judgement = super().score(item, evidence)
-        if trouble in ("scoring raises", "scoring raises after a failed web check"):
-            raise FakeJudgeNotConfigured("Valar HTTP 400: prompt is too long: 6191596 tokens > 200000 maximum")
-        if trouble == "out of credit":
-            raise FakeJudgeNotConfigured("Valar HTTP 402: billing_error: out of credits")
-        if trouble == "scoring times out" and self.hang is not None:
-            self.hang()
-        if trouble == "judge has no price":
-            return replace(judgement, usage=[*evidence.usage, UNPRICED_JUDGE])
-        if trouble == "a second judge model has no price":
-            return replace(judgement, usage=[*judgement.usage, UNPRICED_JUDGE])
-        return judgement
 
 
 @pytest.fixture
@@ -193,28 +120,38 @@ def test_a_judging_the_account_stops_reports_its_known_spend(
 
 
 class OutOfCreditMidway(TroubledJudge):
-    """Two answers judged at once: the second is refused for credit while the first is still being judged."""
+    """Two answers judged at once: the second is refused for credit, and the first ends only once that has stopped the
+    judging."""
 
-    def __init__(self) -> None:
+    def __init__(self, stop_read: threading.Event) -> None:
         super().__init__({2: "out of credit"})
         self.both = threading.Barrier(2, timeout=30)
-        self.refused = threading.Event()
+        self.stop_read = stop_read
 
     def score(self, item: JudgeInput, evidence: EvidenceLike) -> Judgement:
         self.both.wait()
-        if self.nth(item) == 2:
-            self.refused.set()
-        else:
-            self.refused.wait(timeout=30)
-            # Nothing tells when the refusal was read. The spend is the same without this; it only makes a figure
-            # taken at the stop miss this answer.
-            time.sleep(0.2)
+        if self.nth(item) != 2:
+            assert self.stop_read.wait(30)
         return super().score(item, evidence)
 
 
-def test_the_known_spend_holds_the_answer_still_being_judged_when_the_account_ran_out(tmp_path: Path) -> None:
+def test_the_known_spend_holds_the_answer_still_being_judged_when_the_account_ran_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     answered_run(tmp_path, 2)
-    out = judge_run(tmp_path, OutOfCreditMidway(), "first", workers=2)
+    stop_read, refused = threading.Event(), threading.Event()
+    next_finished = _Workers.next_finished
+
+    def observe_stop(pool: _Workers) -> _Outcome | None:
+        if refused.is_set():  # asked for the next answer, so it is done with the refusal
+            stop_read.set()
+        outcome = next_finished(pool)
+        if outcome is not None and outcome.stop:
+            refused.set()
+        return outcome
+
+    monkeypatch.setattr(_Workers, "next_finished", observe_stop)
+    out = judge_run(tmp_path, OutOfCreditMidway(stop_read), "first", workers=2)
     assert (out.scored, out.spent_usd) == (1, 1.0)
 
 
@@ -260,13 +197,12 @@ def test_a_judging_whose_costs_are_all_known_reports_their_sum(tmp_path: Path, w
         ("web check has no price", 2.0),
     ],
 )
-def test_an_unknown_cost_stays_unknown_in_the_summary_and_in_its_verdict(
+def test_an_unknown_cost_stays_unknown_in_its_verdict_beside_the_known_spend(
     tmp_path: Path, hang: Callable[[], None], trouble: Trouble, known_usd: float
 ) -> None:
     folder = answered_run(tmp_path, 3)
     priced = scorer(TroubledJudge({2: trouble}, hang), price=lambda model, *tokens: PRICES.get(model))
     summary = score_run(folder, priced, vendor_of=vendor_of, workers=1)
-    assert summary.cost_usd is None
     assert summary.known_usd == known_usd
     assert [verdict.cost_usd for verdict in verdicts(folder)] == [0.75, None, 0.75]
 
@@ -275,89 +211,5 @@ def test_known_costs_stay_in_the_summary_and_in_their_verdicts(tmp_path: Path) -
     folder = answered_run(tmp_path, 3)
     priced = scorer(TroubledJudge(), price=lambda model, *tokens: PRICES.get(model))
     summary = score_run(folder, priced, vendor_of=vendor_of, workers=1)
-    assert (summary.cost_usd, summary.known_usd) == (2.25, 2.25)
+    assert summary.known_usd == 2.25
     assert [verdict.cost_usd for verdict in verdicts(folder)] == [0.75, 0.75, 0.75]
-
-
-ENV = {
-    name: f"{name.lower()}-made-up-value"
-    for name in ("EXA_API_KEY", "ANTHROPIC_API_KEY", "VALAR_API_KEY", "NIMBLE_API_KEY", "PARALLEL_API_KEY")
-}
-
-
-@pytest.fixture
-def two_tools(tmp_path: Path) -> Path:
-    """A repo root whose benchmark asks 6 search questions of one vendor config, then 6 research questions of one."""
-    install_v2(tmp_path / "data_sets", rows=3)
-    head, *blocks = (REPO / "vendor_configs.toml").read_text().split("[[vendor_config]]")
-    wanted = [('vendor = "exa"', 'tool = "search"'), ('vendor = "parallel"', 'tool = "research"')]
-    kept = [b for b in blocks for vendor, tool in wanted if vendor in b and tool in b and 'tier = "low"' in b]
-    assert len(kept) == 2
-    (tmp_path / "vendor_configs.toml").write_text("[[vendor_config]]".join([head, *kept]))
-    (tmp_path / "release.toml").write_text(
-        '[benchmark]\nsuites = { search = "v2-search", research = "v2-research" }\njudge_estimate_usd = 0.01\n'
-    )
-    return tmp_path
-
-
-def run_benchmark(root: Path, judge: FakeJudge, max_usd: float) -> BenchmarkOutcome:
-    """The benchmark with 1 judge worker. Its 12 answers cost $1.50 to ask: $0.125 each, the search ones half for the
-    vendor and half for the answer writer."""
-    searched, researched = search_response(), research_response()
-    searched.cost_usd, researched.cost_usd = 0.0625, 0.125
-    router = FakeRouter(search_returns=searched, research_returns=researched)
-
-    @asynccontextmanager
-    async def tools(env: Mapping[str, str], configs: VendorConfigs) -> AsyncIterator[Mapping[Vertical, ToolAdapter]]:
-        writer = AnswerWriter(configs.answer_writer, completion=FakeCompletion(), cost=lambda _: 0.0625)
-        http = FakeHttp(FakeHttpResponse(200, JINA_BODY))
-        yield build_tools(CallContext(router=router, http=http, answer_writer=writer, price_for=lambda _: None))
-
-    runtime = replace(judging(judge), tools=tools, sleeper=FakeSleeper(), versions=lambda: {"webench": "test"})
-    request = api.BenchmarkRequest(out=Path("bench"), max_usd=max_usd, release=Path("release.toml"), workers=1)
-    return api.benchmark(root, request, ENV, runtime)
-
-
-def judged_per_tool(out: BenchmarkOutcome) -> tuple[int, int]:
-    """How many search and how many research answers have a verdict in the benchmark's folder."""
-    search, research = (out.out / out.cost.tools[tool].run for tool in ("search", "research"))
-    return len(verdicts(RunFolder(search))), len(verdicts(RunFolder(research)))
-
-
-@pytest.mark.parametrize(
-    ("cap", "research_judged", "spent_usd"), [(5.5, 0, 5.5), (5.75, 1, 6.25), (7.0, 2, 7.0), (7.25, 3, 7.75)]
-)
-def test_the_second_tools_judging_gets_only_what_the_firsts_known_spend_leaves(
-    two_tools: Path, cap: float, research_judged: int, spent_usd: float
-) -> None:
-    """$1.50 of answers and $4.00 known of the first judging: past the cap by at most the one answer in flight."""
-    out = run_benchmark(two_tools, TroubledJudge({1: "scoring raises"}), max_usd=cap)
-    assert judged_per_tool(out) == (6, research_judged)
-    assert out.spent_usd == spent_usd
-
-
-@pytest.mark.parametrize("trouble", ["scoring times out", "judge has no price"])
-def test_the_shared_cap_holds_whatever_hid_a_cost_of_the_first_judging(
-    two_tools: Path, hang: Callable[[], None], trouble: Trouble
-) -> None:
-    out = run_benchmark(two_tools, TroubledJudge({1: trouble}, hang), max_usd=7.0)
-    assert judged_per_tool(out) == (6, 2)
-    assert out.spent_usd == 7.0
-
-
-def test_a_cap_the_first_judging_used_up_leaves_the_second_none(two_tools: Path) -> None:
-    out = run_benchmark(two_tools, TroubledJudge({1: "scoring raises"}), max_usd=4.0)
-    assert judged_per_tool(out) == (4, 0)
-    assert out.spent_usd == 4.0
-
-
-def test_the_benchmarks_spend_holds_every_judgings_known_spend(two_tools: Path) -> None:
-    out = run_benchmark(two_tools, TroubledJudge({1: "scoring raises", 12: "scoring raises"}), max_usd=100)
-    assert judged_per_tool(out) == (6, 6)
-    assert out.spent_usd == 9.5
-
-
-def test_a_benchmark_whose_costs_are_all_known_keeps_to_its_cap_as_before(two_tools: Path) -> None:
-    out = run_benchmark(two_tools, TroubledJudge(), max_usd=7.5)
-    assert judged_per_tool(out) == (6, 2)
-    assert out.spent_usd == 7.5

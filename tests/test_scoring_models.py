@@ -63,30 +63,12 @@ def test_judge_input_defaults() -> None:
 
 def test_score_summary_fields() -> None:
     names = list(ScoreSummary.model_fields)
-    assert names == [
-        "scored",
-        "partial",
-        "errors",
-        "timeouts",
-        "reused_evidence",
-        "skipped",
-        "stopped",
-        "cost_usd",
-        "known_usd",
-    ]
+    assert names == ["scored", "partial", "errors", "timeouts", "reused_evidence", "skipped", "stopped", "known_usd"]
 
 
 def test_errors_are_webench_errors() -> None:
     summary = ScoreSummary(
-        scored=0,
-        partial=0,
-        errors=0,
-        timeouts=0,
-        reused_evidence=0,
-        skipped=0,
-        stopped="HTTP 402",
-        cost_usd=None,
-        known_usd=0.0,
+        scored=0, partial=0, errors=0, timeouts=0, reused_evidence=0, skipped=0, stopped="HTTP 402", known_usd=0.0
     )
     stopped = ScoringStopped("HTTP 402", summary)
     assert (stopped.reason, stopped.summary.stopped) == ("HTTP 402", "HTTP 402")

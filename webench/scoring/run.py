@@ -52,8 +52,7 @@ class ScoreSummary(Record):
     reused_evidence: int
     skipped: int
     stopped: str | None
-    cost_usd: float | None
-    known_usd: float  # the sum of the known costs, also when another is unknown and ``cost_usd`` is None
+    known_usd: float  # the sum of the known costs, also when another is unknown
 
 
 @dataclass
@@ -118,7 +117,6 @@ class _Tally:
             reused_evidence=self.reused,
             skipped=self.skipped,
             stopped=stopped,
-            cost_usd=None if self.meter.unknown else self.meter.spent_usd,
             known_usd=self.meter.spent_usd,
         )
 
