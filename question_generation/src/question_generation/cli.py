@@ -18,12 +18,12 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from question_generation import fit, hard, locations, merge, overlap, recipes
+from question_generation import builds, fit, hard, locations, merge, overlap, recipes
 from question_generation.assistants import Assistants
 from question_generation.llm import API_KEYS, LLM, Spend
 from question_generation.modes import CATEGORIES, MODES
 from question_generation.pages import fetch_pages, urls_of_row, with_feed_text
-from question_generation.pipeline import Options, reselect, run
+from question_generation.pipeline import Options, ingest, reselect, run
 from question_generation.records import Json
 from question_generation.selection import read_jsonl
 
@@ -36,11 +36,22 @@ def positive(text: str) -> int:
     return n
 
 
+def recipe_file(text: str) -> builds.BuildRecipe:
+    """A build recipe read from its file, or what is wrong with it."""
+    try:
+        return builds.load(Path(text))
+    except recipes.RecipeError as ex:
+        raise argparse.ArgumentTypeError(str(ex)) from ex
+
+
 def parser() -> argparse.ArgumentParser:
     """The build command line (no subcommand)."""
     ap = argparse.ArgumentParser(prog="question-generation", description=__doc__.splitlines()[0])
-    ap.add_argument("--mode", choices=MODES, default="smoke")
+    asks = ap.add_mutually_exclusive_group()
+    asks.add_argument("--mode", choices=MODES, default="smoke")
+    asks.add_argument("--recipe-file", type=recipe_file, default=None, help="a build recipe (TOML) in place of a mode")
     ap.add_argument("--out", type=Path, required=True, help="folder for events, candidates, kept rows and the report")
+    ap.add_argument("--events", type=Path, default=None, help="use the events `feeds` wrote here; read no feed")
     ap.add_argument(
         "--v1-data", type=Path, default=None, help="V1 dataset folder (*.jsonl): dedupe against it, style exemplars"
     )
@@ -55,6 +66,20 @@ def parser() -> argparse.ArgumentParser:
         "--exclude-runs", nargs="*", type=Path, default=[], help="skip pages these runs' questions came from"
     )
     ap.add_argument("--reselect", nargs="*", type=Path, default=None, help="merge these run folders and select again")
+    return ap
+
+
+def feeds_parser() -> argparse.ArgumentParser:
+    """`feeds`: read the feeds and keep their dated events for a later build. No key and no model call."""
+    ap = argparse.ArgumentParser(prog="question-generation feeds", description=feeds_parser.__doc__)
+    what = ap.add_mutually_exclusive_group(required=True)
+    what.add_argument("--out", type=Path, help="folder for events.jsonl and feed_stats.json")
+    what.add_argument("--list", action="store_true", help="name every feed and its category, and read none")
+    which = ap.add_mutually_exclusive_group()
+    which.add_argument("--recipe-file", type=recipe_file, default=None, help="only the feeds this recipe asks for")
+    which.add_argument("--only", nargs="+", choices=sorted(builds.every_feed()), default=None, metavar="FEED")
+    ap.add_argument("--per-feed", type=positive, default=10, help="events taken per feed")
+    ap.add_argument("--seed", type=int, default=7)
     return ap
 
 
@@ -93,7 +118,7 @@ def merge_parser() -> argparse.ArgumentParser:
     return ap
 
 
-SUBCOMMANDS = {"fit": fit_parser, "hard": hard_parser, "merge": merge_parser}
+SUBCOMMANDS = {"feeds": feeds_parser, "fit": fit_parser, "hard": hard_parser, "merge": merge_parser}
 
 
 def command(argv: list[str]) -> argparse.Namespace:
@@ -204,6 +229,22 @@ def run_merge(args: argparse.Namespace) -> None:
     print(f"{args.out / merge.QUESTIONS_FILE}: {len(rows)} questions; checked against {len(earlier)} earlier rows")
 
 
+def run_feeds(args: argparse.Namespace) -> None:
+    """Read the chosen feeds, or list them."""
+    known = builds.every_feed()
+    if args.list:
+        for feed in known.values():
+            print(f"{feed.category:20} {feed.name}{'  (needs SEC_USER_AGENT)' if feed.sec else ''}")
+        return
+    chosen = args.recipe_file.feeds if args.recipe_file else [known[name] for name in args.only or known]
+    events, stats = ingest(args.out, chosen, args.per_feed, args.seed)
+    for name, stat in stats.items():
+        if not stat["available"]:
+            print(f"  {name}: nothing ({stat['error'] or 'no event in its window'})")
+    if not events:
+        sys.exit(f"{args.out}: no feed gave an event")
+
+
 def run_build(args: argparse.Namespace) -> None:
     """A build or a re-selection."""
     if not args.v1_data:
@@ -223,6 +264,8 @@ def run_build(args: argparse.Namespace) -> None:
         categories=args.categories,
         per_cat=args.per_cat,
         exclude_runs=args.exclude_runs,
+        recipe=args.recipe_file,
+        events=args.events,
     )
     rep = asyncio.run(run(opts))
     print(json.dumps(rep["totals"], indent=1), f"categories go: {rep['categories_go']}/{len(CATEGORIES)}", flush=True)
@@ -232,4 +275,4 @@ def main() -> None:
     """Parse the command line and run it."""
     load_dotenv(Path.cwd() / ".env")
     args = command(sys.argv[1:])
-    {"build": run_build, "fit": run_fit, "hard": run_hard, "merge": run_merge}[args.command](args)
+    {"build": run_build, "feeds": run_feeds, "fit": run_fit, "hard": run_hard, "merge": run_merge}[args.command](args)

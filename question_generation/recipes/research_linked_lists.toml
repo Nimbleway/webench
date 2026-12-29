@@ -1,0 +1,21 @@
+# Research questions whose answer is a list that no single page holds: each entry stands on a page of its own.
+# Build: uv run question-generation --recipe-file recipes/research_linked_lists.toml --out runs/linked_lists
+tool = "research"
+categories = ["academic/research", "gov/legal", "coding/developer"]
+kept_per_category = 20
+feeds = ["arxiv_full_text", "federal_register_rule", "github_releases"]
+styles = ["none", "widesearch"]
+difficulties = ["hard"]
+fresh_share = 0.5
+designs = ["list_across_pages", "breadth"]
+
+[own_designs]
+list_across_pages = """
+Provider-separating design (most important): the answer is a list of 8 to 20 entries, each with one or two figures or
+dates, and every entry's figure stands on that entry's own page. An overview page may name the entries, never their
+figures.
+- The page below names the group or gives one entry. Ask for all of them, with a limit that makes the list complete:
+  a period, a place, a rule or a version range.
+- Ask for what someone who works with these entries would put in one table. Still one realistic need, not a puzzle.
+- Don't say in the question where the entries are listed.
+"""
