@@ -5,6 +5,7 @@ a site closes.
 """
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from urllib.parse import unquote, urlsplit
 
@@ -12,6 +13,9 @@ import httpx
 
 AGENT = "webbenchresearch"
 """Our name in ``feeds.UA``, as a robots.txt would write it."""
+PATHS = frozenset({"allow", "disallow"})
+RULES = PATHS | {"crawl-delay"}
+"""The fields that end a list of agents. Any other, such as ``sitemap``, belongs to no group."""
 NO_ACCESS = frozenset({401, 403, 429})
 """Answers that refuse us the rules themselves; any other 4xx says the site has none."""
 
@@ -39,30 +43,29 @@ def _matches(pattern: str, path: str) -> bool:
     return re.match(".*".join(pieces) + ("$" if pattern.endswith("$") else ""), path, re.DOTALL) is not None
 
 
-def parse(text: str) -> Robots:
-    """The rules of every group that names us, else of every group for ``*``."""
-    rules: dict[str, list[tuple[str, bool]]] = {AGENT: [], "*": []}
-    delays = {AGENT: 0.0, "*": 0.0}
-    named: set[str] = set()
-    group: list[str] = []
+def _rules(text: str) -> Iterator[tuple[tuple[str, ...], str, str]]:
+    """Each line's field and value, with the agents its group names."""
+    group: tuple[str, ...] = ()
     naming = False
     for line in text.lstrip("\ufeff").splitlines():
         field, _, value = (part.strip() for part in line.split("#")[0].partition(":"))
         field = field.lower()
         if field == "user-agent":
-            group = [*group, value.lower()] if naming else [value.lower()]
-            named.update(group)
-            naming = True
-            continue
-        if field in ("allow", "disallow", "crawl-delay"):
-            naming = False
-        for agent in rules.keys() & set(group):
-            if field in ("allow", "disallow") and value:
-                rules[agent].append((unquote(value), field == "allow"))
-            elif field == "crawl-delay" and re.fullmatch(r"\d+(\.\d+)?", value):
-                delays[agent] = float(value)
-    ours = AGENT if AGENT in named else "*"
-    return Robots(rules=tuple(rules[ours]), delay_s=delays[ours])
+            group = (*group, value.lower()) if naming else (value.lower(),)
+        naming = field == "user-agent" or (naming and field not in RULES)
+        yield group, field, value
+
+
+def parse(text: str) -> Robots:
+    """The rules of every group that names us, else of every group for ``*``."""
+    lines = list(_rules(text))
+    agent = AGENT if any(AGENT in group for group, _, _ in lines) else "*"
+    ours = [(field, value) for group, field, value in lines if agent in group]
+    delays = [float(value) for field, value in ours if field == "crawl-delay" and re.fullmatch(r"\d+(\.\d+)?", value)]
+    return Robots(
+        rules=tuple((unquote(value), field == "allow") for field, value in ours if field in PATHS and value),
+        delay_s=max(delays, default=0.0),
+    )
 
 
 def read(response: httpx.Response) -> Robots:
