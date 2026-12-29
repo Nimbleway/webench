@@ -688,7 +688,9 @@ class AgentRun(BaseModel):
         description="With --harness: also ask again questions whose run failed. A run stopped at its time limit or "
         "that reached past its MCP server is never asked again.",
     )
-    ids: list[str] | None = Field(default=None, description="Only these prompt ids (spaces or commas), before --limit.")
+    ids: list[str] | None = Field(
+        default=None, description="With --harness: only these prompt ids (spaces or commas), before --limit."
+    )
     name: str | None = Field(default=None, description="With --harness: a name appended to the run folder.")
     skip_provider_check: bool = Field(
         default=False,
