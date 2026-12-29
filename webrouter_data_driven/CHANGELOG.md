@@ -16,6 +16,11 @@ Each version is the data release the package ships.
 - A research or browse call with a cost budget keeps its method when none of the backends it can use has a row in the
   method table. It ran search (or extract) instead, as if those backends cost more than half the budget.
 
+### Fixed
+
+- A research or browse call with a cost budget keeps its method when none of the backends it can use has a row in the
+  method table. It ran search (or extract) instead, as if those backends cost more than half the budget.
+
 ## [0.2.0]
 
 ### Added
