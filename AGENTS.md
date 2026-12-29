@@ -51,6 +51,7 @@ uv run webench run research --run runs/v3/<folder>                       # resum
 uv run webench run research --run runs/v3/<folder> --retry-failed        # also redo vendor_error calls
 uv run webench judge --run runs/v3/<folder>                              # score what isn't scored yet
 uv run webench judge --run runs/v3/<folder> --repeat-sample 100 --seed 0 # judge 100 scored answers again
+uv run webench judge --run runs/v3/<folder> --judge-version <name>       # score with another judge version
 uv run webench board --run runs/v3/<folder>                              # board.json and summary.md
 uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also board-<label>.json, summary-<label>.md
 ```
