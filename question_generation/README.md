@@ -72,11 +72,13 @@ These steps run after the builds. No benchmarked vendor's answer is involved in 
 2. **Hard filter** (`hard`, optional): two assistants, `claude-sonnet-5-5` and `gpt-6.1-sol`, try each question with
    their vendor's own web search. The other family marks each answer item by item against the source page. A question
    stays only if both assistants leave more than a fifth of its answer unfound. An assistant that settles a question
-   alone does as well with any search provider behind it, so such a question can't separate providers. `--max-usd` is
-   required, a stopped run goes on with the same command, and `hard.jsonl` holds every verdict. The output folder has
-   its own `kept.jsonl`, so give it to `merge` in place of the build. **A set filtered this way compares providers with
-   each other. It can't compare one with an assistant's own search, because it was chosen where that search falls
-   short.**
+   alone does as well with any search provider behind it, so such a question can't separate providers. Before them a
+   small one, `claude-haiku-5-5` with at most 4 searches, takes a cheap first look, marked the same way. A question it
+   settles is dropped without the full searches; one it doesn't settle isn't hard yet, and the two decide. `--max-usd`
+   is required and starts no question after that spend (those under way finish), a stopped run goes on with the same
+   command, and `hard.jsonl` holds every verdict. The output folder has its own `kept.jsonl`, so give it to `merge` in
+   place of the build. **A set filtered this way compares providers with each other. It can't compare one with an
+   assistant's own search, because it was chosen where that search falls short.**
 3. **Merge** (`merge`): every build's kept rows (Research rows only when fit) by tool, sorted by id, shuffled by one
    random stream seeded once, in the order search, research, extract, browse; the first `--per-tool` of each are taken.
    Each row gets `tool_built`, `build` (the build folder's name) and, if given, `split`. Writes `questions.jsonl` and

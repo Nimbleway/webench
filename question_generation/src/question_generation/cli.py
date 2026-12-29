@@ -165,7 +165,9 @@ def run_hard(args: argparse.Namespace) -> None:
 
     verdicts = asyncio.run(go())
     reasons = Counter("hard" if v["hard"] else v["reason"] for v in verdicts)
-    print(f"{args.out}: {reasons['hard']} of {len(rows)} questions are hard; {dict(reasons)}; ${spend.total():.2f}")
+    by_stage = {stage: round(usd, 2) for stage, usd in spend.usd.items()}
+    print(f"{args.out}: {reasons['hard']} of {len(rows)} questions are hard; {dict(reasons)}")
+    print(f"${spend.total():.2f}: {by_stage}")
     if left := len(rows) - len(verdicts) + reasons["error"]:
         sys.exit(f"{left} questions have no verdict yet: run the same command again")
 

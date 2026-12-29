@@ -12,8 +12,16 @@ import openai
 
 from question_generation.records import Json
 
-PRICE_USD_PER_MTOK = {"claude-sonnet-5-5": (2.00, 10.00), "gpt-6.1-sol": (2.00, 10.00), "gpt-6.1-terra": (1.00, 5.00)}
-"""(input, output) price per million tokens, from provider_eval/{anthropic,openai}_arms.py."""
+PRICE_USD_PER_MTOK = {
+    "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-haiku-5-5": (0.10, 0.50),
+    "gpt-6.1-sol": (2.00, 10.00),
+    "gpt-6.1-terra": (1.00, 5.00),
+}
+"""(input, output) price per million tokens, from provider_eval/{anthropic,openai}_arms.py; Haiku at list price."""
+LONG_PROMPT_TOKENS = 100_000
+LONG_PROMPT_PRICE_USD_PER_MTOK = {"claude-haiku-5-5": (0.50, 2.50)}
+"""What a model charges for a call with a longer prompt than that. The others have one price."""
 MAX_TOKENS = 1500
 OPENAI_TOKEN_FACTOR = 3
 """OpenAI reasoning tokens count as output, so its budget is this many times the visible answer's."""
@@ -48,7 +56,8 @@ class Spend:
 
     def add(self, model: str, tokens_in: float, tokens_out: int, stage: str) -> None:
         """Count one call's tokens at the model's price."""
-        price_in, price_out = PRICE_USD_PER_MTOK[model]
+        long = LONG_PROMPT_PRICE_USD_PER_MTOK if tokens_in > LONG_PROMPT_TOKENS else {}
+        price_in, price_out = long.get(model, PRICE_USD_PER_MTOK[model])
         self.usd[stage] += (tokens_in * price_in + tokens_out * price_out) / 1e6
 
     def total(self) -> float:

@@ -8,13 +8,23 @@ import anthropic
 import openai
 
 from question_generation.llm import ATTEMPTS, BACKOFF_S, Spend
+from question_generation.writing import WRITERS
 
 SEARCH_FEE_USD = 0.01
 """What either vendor bills for one built-in web search, on top of tokens."""
-CLAUDE_TOOLS: Any = [
-    {"type": "web_search_20260209", "name": "web_search", "max_uses": 15},
-    {"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": 10},
-]
+SMALL_CLAUDE = "claude-haiku-5-5"
+CLAUDE_TOOLS: dict[str, Any] = {
+    WRITERS["anthropic"]: [
+        {"type": "web_search_20260209", "name": "web_search", "max_uses": 15},
+        {"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": 10},
+    ],
+    SMALL_CLAUDE: [
+        {"type": "web_search_20250305", "name": "web_search", "max_uses": 4},
+        {"type": "web_fetch_20250910", "name": "web_fetch", "max_uses": 2, "max_content_tokens": 20_000},
+    ],
+}
+"""Each Claude model's search. The small one has the plain tools: `max_uses` doesn't bound a turn's searches in the
+newer ones, which search from code."""
 GPT_TOOLS: Any = [{"type": "web_search"}]
 CLAUDE_MAX_TOKENS = 8000
 GPT_MAX_TOKENS = 16000
@@ -88,8 +98,9 @@ class Assistants:
         return await self.calls[family](model, prompt)
 
     def _count(self, model: str, tokens_in: float, tokens_out: int, searches: int) -> None:
-        self.spend.add(model, tokens_in, tokens_out, "own_search")
-        self.spend.usd["own_search"] += searches * SEARCH_FEE_USD
+        stage = f"search by {model}"
+        self.spend.add(model, tokens_in, tokens_out, stage)
+        self.spend.usd[stage] += searches * SEARCH_FEE_USD
 
     async def _claude(self, model: str, prompt: str) -> Answer:
         messages: list[Any] = [{"role": "user", "content": prompt}]
@@ -97,7 +108,11 @@ class Assistants:
         total = 0
         for _ in range(TURN_CALLS):
             r = await self.anthropic.messages.create(
-                model=model, max_tokens=CLAUDE_MAX_TOKENS, messages=messages, tools=CLAUDE_TOOLS, container=container
+                model=model,
+                max_tokens=CLAUDE_MAX_TOKENS,
+                messages=messages,
+                tools=CLAUDE_TOOLS[model],
+                container=container,
             )
             searches = r.usage.server_tool_use.web_search_requests if r.usage.server_tool_use else 0
             self._count(model, billed_input(r.usage), r.usage.output_tokens, searches)

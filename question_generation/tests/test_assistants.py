@@ -76,6 +76,13 @@ def test_a_resumed_turn_goes_on_in_the_container_it_started_in() -> None:
     assert [s["container"] for s in client.sent] == [anthropic.omit, "box_1", "box_1"]
 
 
+def test_the_small_model_searches_little_and_the_others_in_full() -> None:
+    client = FakeClient(claude("end_turn"), claude("end_turn"))
+    ask(client, "anthropic", "claude-haiku-5-5", Spend())
+    ask(client, "anthropic", "claude-sonnet-5-5", Spend())
+    assert [s["tools"][0]["max_uses"] for s in client.sent] == [4, 15]
+
+
 def test_cached_tokens_are_billed_too() -> None:
     reply = claude("end_turn", "4 kg")
     reply.usage.cache_creation_input_tokens, reply.usage.cache_read_input_tokens = 1_000_000, 1_000_000

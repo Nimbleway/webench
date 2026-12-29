@@ -3,16 +3,20 @@
 An assistant that settles a question alone does as well with any search provider behind it, so such a question can't
 show a difference between providers. The rule is the same for every question, and no benchmarked provider's or router's
 result is read: choosing by those would choose the questions one side wins.
+
+A small assistant with a few searches looks first, because most easy questions don't need more to be settled. It can
+only drop a question. One it can't settle isn't hard yet: that takes both full searches.
 """
 
 import asyncio
 import json
 import shutil
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import NotRequired, TypedDict
 
-from question_generation.assistants import Searcher
+from question_generation.assistants import SMALL_CLAUDE, Searcher, UnfinishedAnswer
 from question_generation.checking import OTHER
 from question_generation.fit import FIT_FILE
 from question_generation.llm import Asker, parse_json
@@ -21,8 +25,19 @@ from question_generation.records import Json
 from question_generation.selection import read_jsonl
 from question_generation.writing import WRITERS
 
-SOLVERS = ("anthropic", "openai")
-"""The families that try a question, in this order: the second one only when the first left part of it unfound."""
+
+@dataclass(frozen=True)
+class Assistant:
+    """A model that tries a question with its vendor's own web search."""
+
+    family: str
+    model: str
+
+
+FIRST_LOOK = Assistant("anthropic", SMALL_CLAUDE)
+"""The cheap try before the full ones."""
+SOLVERS = tuple(Assistant(family, WRITERS[family]) for family in ("anthropic", "openai"))
+"""The assistants a hard question must beat, in this order: each one only when those before it left part unfound."""
 FOUND = 0.8
 """An assistant that finds this share of the answer or more has settled the question."""
 HARD_FILE = "hard.jsonl"
@@ -66,6 +81,7 @@ class Try(TypedDict):
     """One assistant's try: the share of the answer it found, of the items the page settles."""
 
     family: str
+    model: str
     searches: int
     found_share: float | None
     items: list[Json]
@@ -91,14 +107,20 @@ def found_share(items: list[Json]) -> float | None:
     return sum(i["mark"] == "right" for i in settled) / len(settled) if settled else None
 
 
-async def try_one(assistants: Searcher, llm: Asker, family: str, row: Json, page: str) -> Try:
+async def try_one(assistants: Searcher, llm: Asker, solver: Assistant, row: Json, page: str) -> Try:
     """One assistant answers with its own search; the other family marks the answer against the source page."""
     asked = {"reference_date": row["reference_date"], "query": row["query"]}
-    answer = await assistants.answer(family, WRITERS[family], SOLVE_PROMPT.format(**asked))
+    answer = await assistants.answer(solver.family, solver.model, SOLVE_PROMPT.format(**asked))
     prompt = MARK_PROMPT.format(**asked, url=row["source_url"], page=page, answer=answer.text)
-    marker = OTHER[family]
+    marker = OTHER[solver.family]
     items = parse_json(await llm.ask(marker, WRITERS[marker], prompt, "mark", MARK_MAX_TOKENS))["items"]
-    return {"family": family, "searches": answer.searches, "found_share": found_share(items), "items": items}
+    return {
+        "family": solver.family,
+        "model": solver.model,
+        "searches": answer.searches,
+        "found_share": found_share(items),
+        "items": items,
+    }
 
 
 async def judge(assistants: Searcher, llm: Asker, row: Json, page: str) -> HardRow:
@@ -106,10 +128,12 @@ async def judge(assistants: Searcher, llm: Asker, row: Json, page: str) -> HardR
     out: HardRow = {k: row[k] for k in ("id", "tool", "category")} | {"hard": False, "reason": None, "tries": []}  # type: ignore[assignment]
     if len(page) < MIN_PAGE_CHARS:
         return out | {"reason": "no_page"}
-    for family in SOLVERS:
+    for solver in (FIRST_LOOK, *SOLVERS):
         try:
-            tried = await try_one(assistants, llm, family, row, page)
+            tried = await try_one(assistants, llm, solver, row, page)
         except Exception as ex:  # a failed or unparsable call leaves this question out, not the run
+            if solver == FIRST_LOOK and isinstance(ex, UnfinishedAnswer):
+                continue  # a look that ran out settles nothing, so the full searches decide
             return out | {"reason": "error", "error": str(ex)[:ERROR_CHARS]}
         out["tries"].append(tried)
         if tried["found_share"] is None:
