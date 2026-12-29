@@ -123,6 +123,25 @@ def test_the_half_budget_check_leaves_out_tiers_too_slow_for_the_time_limit() ->
     assert "instead of research" in (decision.reason or "")
 
 
+def _with_research_from(*providers: str) -> tuple[Candidate, ...]:
+    return (*_shown("extract"), *(Candidate(tool="research", provider=p, id=f"research:{p}") for p in providers))
+
+
+def test_a_budgeted_research_call_keeps_a_backend_no_row_measured() -> None:
+    req = replace(_req(RESEARCH, budget=0.5), candidates=_with_research_from("unmeasured"))
+    decision = DataDrivenRouter().route(req)
+    assert decision.tools and decision.tools[0] == "research"
+    assert decision.providers is None and decision.params is None, "no row ranks it, so webrouter's own order runs it"
+
+
+def test_an_unmeasured_backend_beside_a_measured_one_leaves_the_half_budget_check_as_it_is() -> None:
+    cheapest = min(shipped_methods().of("research"), key=lambda row: row.cost)
+    req = _req(RESEARCH, budget=cheapest.cost * 1.5)
+    decision = DataDrivenRouter().route(replace(req, candidates=_with_research_from("unmeasured", cheapest.provider)))
+    assert decision.tools and decision.tools[0] == "search"
+    assert "instead of research" in (decision.reason or "")
+
+
 def test_a_browse_with_no_tier_the_call_can_run_runs_extract() -> None:
     site = "https://www.gamestop.com"
     req = _req(f"log in to {site} and add a PS5 to the cart", budget=0.01, urls=(site,))

@@ -11,7 +11,8 @@ first. Two rules then refine the first method:
   search-or-research model then picks between the two as it does for any search.
 
 Under a cost budget, a research or browse call whose cheapest measured tier the call can run costs more than half
-the budget left runs search instead (extract, for a browse whose URL the call may read). Otherwise its tier is the
+the budget left runs search instead (extract, for a browse whose URL the call may read). A call whose only backends
+have no row keeps its method: web-router's own price list already held them to the budget. Otherwise its tier is the
 best measured quality that fits the budget left, which can be more than half of it.
 
 The method that runs then has its backends ranked from what a benchmark measured, the method table
@@ -199,7 +200,9 @@ class DataDrivenRouter:
         cheapest = min(
             (r.budget_cost for r in runnable(req, rows)), default=math.inf
         )  # none it can run: none fits either
-        if cap is not None and rows and cheapest > cap * DATA_DRIVEN_BIG_CALL_SHARE:
+        shown = {c.provider for c in req.candidates if c.tool == tools[0]}
+        unknown = bool(shown) and shown.isdisjoint(row.provider for row in rows)  # no row says what these cost
+        if cap is not None and rows and not unknown and cheapest > cap * DATA_DRIVEN_BIG_CALL_SHARE:
             cheaper: ToolName = "extract" if tools[0] == "browse" and req.urls else "search"
             was = tools[0]  # rejected: not left as a fallback, or a call with no usable `cheaper` would start it
             tools = _first(cheaper, [tool for tool in tools if tool != was])
