@@ -70,7 +70,7 @@ question they read). With `found_share` from the `hard` step, that is all `weben
 | `tool` | `search` or `research` | needed |
 | `categories` | the categories to fill | needed |
 | `kept_per_category` | questions kept in each; 2.5 times as many are written | needed |
-| `designs` | what makes a question hard: `effort`, `longtail`, `linked`, `breadth`, `depth`, `full_text`, `joined`, or your own | needed |
+| `designs` | what makes a question hard: `effort`, `longtail`, `linked`, `breadth`, `depth`, `full_text`, `joined`, or your own. They win over the design a deep feed brings | needed |
 | `[own_designs]` | your designs: a name and the lines the writer is given | none |
 | `feeds` | feed names from `feeds --list`; each category needs one | every ordinary feed of the categories |
 | `styles` | benchmark styles, or `none` | `none` |

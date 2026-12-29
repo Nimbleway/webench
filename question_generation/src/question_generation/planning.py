@@ -39,6 +39,8 @@ class Draw:
     recipes: list[str]
     picks: list[str | None]
     """The styles a balanced cell draws from, None for no style."""
+    keeps_designs: bool = False
+    """A recipe file names the designs, so an event's own one doesn't replace them."""
 
 
 def draw(tool: str, cat: str, n_keep: int, mode: str, reference_date: str, rng: random.Random) -> Draw:
@@ -70,7 +72,19 @@ def draw_from_recipe(recipe: BuildRecipe, cat: str, n_keep: int, reference_date:
     rng.shuffle(diffs)
     rng.shuffle(designs)
     picks = list(recipe.styles)
-    return Draw(recipe.tool, cat, recipe.name, reference_date, n, round(n * share), diffs, [], designs, picks)
+    return Draw(
+        recipe.tool,
+        cat,
+        recipe.name,
+        reference_date,
+        n,
+        round(n * share),
+        diffs,
+        [],
+        designs,
+        picks,
+        keeps_designs=True,
+    )
 
 
 def candidate(
@@ -90,7 +104,7 @@ def candidate(
         "event": e,
         "effort_design": effort,
         "round": d.mode,
-        "recipe": e.get("recipe", recipe),
+        "recipe": recipe if d.keeps_designs else e.get("recipe", recipe),
     }
 
 

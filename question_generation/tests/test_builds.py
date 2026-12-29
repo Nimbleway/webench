@@ -97,6 +97,13 @@ def test_a_plan_draws_each_of_the_recipes_values_evenly(tmp_path: Path) -> None:
     assert {cand["round"] for cand in cands} == {"wide_lists"}
 
 
+def test_the_recipes_designs_win_over_the_one_a_deep_feed_brings(tmp_path: Path) -> None:
+    read = recipe(tmp_path)
+    paper = make_event("news") | {"recipe": "full_text"}
+    cands = planning.plan([paper], {("research", "news"): 4}, "", random.Random(7), "2026-11-24", read)
+    assert Counter(cand["recipe"] for cand in cands) == {"breadth": 5, "ours": 5}
+
+
 def test_the_writer_is_given_the_recipes_own_design(tmp_path: Path) -> None:
     read = recipe(tmp_path)
     [cand, *_] = [
