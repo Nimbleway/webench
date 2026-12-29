@@ -493,7 +493,7 @@ class ReleaseProof(BaseModel):
     through full, report, and write the site's file. The same command again keeps what passed and carries on."""
 
     config: Path = Field(
-        description="The proof file (TOML): the questions, the judge, the router's data and baseline (docs/proof.md)."
+        description="The settings file (TOML): the questions, the judge, the router's data and baseline (AGENTS.md)."
     )
     out: str = Field(description="The proof's local folder; the same --out again resumes it.")
     through: ProofStepName = Field(default=PROOF_STEPS[-1], description="Stop after this step.")

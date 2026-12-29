@@ -351,7 +351,8 @@ def test_the_dry_run_command_prints_each_step_and_its_most(root: Path) -> None:
 
 
 def test_the_example_in_the_docs_is_a_proof_file(tmp_path: Path) -> None:
-    page = (Path(__file__).resolve().parents[1] / "docs" / "proof.md").read_text()
-    example = page.split("```toml\n")[1].split("```")[0]
+    guide = (Path(__file__).resolve().parents[1] / "AGENTS.md").read_text()
+    section = guide.split("### A whole release from one file")[1]
+    example = section.split("```toml\n")[1].split("```")[0].replace("<sha256>", "0" * 64)
     config = load_toml_model(tmp_path / "proof.toml", ProofConfig, InvalidProofFile, data=example.encode())
     assert set(config.questions.benchmark_sha256) == {"search", "research"} and config.site is not None

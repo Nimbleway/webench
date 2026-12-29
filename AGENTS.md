@@ -451,14 +451,38 @@ uv run webench release benchmark --out <folder> --max-usd <usd> [--reserve-usd <
 - **`--results`** receives the folder without logs, locks and leftover temp files, `index.json` last; an incomplete
   benchmark is uploaded marked incomplete.
 
-### The whole proof
+### A whole release from one file
 
-`webench release proof --config proof.toml --out <folder>` runs every step below from one file that names the questions
-(each pinned by its manifest's sha256), the judge's version, the router's training data and the baseline: the vendor
-benchmark, the check that its questions can rank vendors, the router built from its boards, the pilot, half and full
-stages, the report and the site's file. It stops at the first step that doesn't pass; the same command again carries on.
-`--dry-run` prints the most each step may spend; `--through <step>` stops after one. The file, the steps and what is
-refused: `docs/proof.md`.
+`webench release proof --config <file.toml> --out <folder>` runs every step below in order: the vendor benchmark, the
+check that its questions can rank vendors, the router built from its boards, the pilot, half and full stages, the report
+and, with a `[site]` table, the site's file. It stops at the first step that doesn't pass.
+
+```toml
+judge = "web-evals-v1.0"             # another scorer version is refused
+benchmark_max_usd = 400.0            # the one value that may change between attempts
+question_check = "vendor-questions"  # a [check.stages.<name>] of release.toml
+
+[questions]                          # a location is a folder or an s3:// prefix, pinned by its manifest.toml's sha256
+benchmark = "<location>"             # a folder per suite of release.toml's [benchmark]
+benchmark_sha256 = { search = "<sha256>", research = "<sha256>" }
+validation = "<location>"            # shares no question with the benchmark, or the run is refused
+validation_sha256 = "<sha256>"
+
+[router]
+datasets = "<location>"
+datasets_sha256 = "<sha256>"
+baseline = "0.18.0"                  # the released WebRouter the candidate is compared with
+depth = false                        # true builds the depth model too (needs the train extra)
+
+[site]                               # optional: writes the site's file into the folder, publishes nothing
+base = "site/webbench.json"
+run_date = 2027-01-15
+```
+
+- `models = ["<name>", ...]` at the top limits the agent models of `agent_configs.toml`.
+- `--dry-run` prints the most each step left may spend; `--through <step>` stops after one.
+- `proof.json` in the folder has each step's state, reasons, spend and the sha256 of the files it rests on. The same
+  command again keeps the steps that passed. Another file, or a changed file of a passed step, is refused.
 
 ### Running a release
 
