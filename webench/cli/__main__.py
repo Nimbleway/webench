@@ -9,47 +9,10 @@ from pydantic_settings import get_subcommand
 
 from webench.cli import commands, env
 from webench.cli.paths import NotInRepoError, repo_root
-from webench.cli.settings import (
-    AgentRun,
-    Board,
-    ClosedBook,
-    Judge,
-    Pairwise,
-    PlanProviders,
-    PlantedErrors,
-    ReleaseBenchmark,
-    ReleaseRun,
-    RouterE2E,
-    RouterEval,
-    Run,
-    Validate,
-    Webench,
-)
+from webench.cli.settings import Check, SiteExport, Webench
 
-# Per command, the options that take a list, e.g. ``--vendor-configs``, ``--labels``, ``--models``,
-# ``--exclude-evidence``, ``--kinds``.
-LIST_FLAGS: dict[type[BaseModel], set[str]] = {
-    command: {
-        "--" + name.replace("_", "-")
-        for name, field in command.model_fields.items()
-        if list in {get_origin(kind) for kind in (field.annotation, *get_args(field.annotation))}
-    }
-    for command in (
-        Run,
-        Board,
-        Judge,
-        PlanProviders,
-        RouterEval,
-        RouterE2E,
-        Validate,
-        ReleaseRun,
-        Pairwise,
-        ClosedBook,
-        PlantedErrors,
-        AgentRun,
-        ReleaseBenchmark,
-    )
-}
+# Their list option is given once per value (``--run a --run b``), as their help says.
+ONE_VALUE_PER_FLAG = (Check, SiteExport)
 
 
 def subcommands(model: type[BaseModel]) -> dict[str, type[BaseModel]]:
@@ -99,14 +62,25 @@ def missing_subcommand(settings: Webench) -> str | None:
     return None
 
 
+def list_flags(command: type[BaseModel]) -> set[str]:
+    """``command``'s options that take several values after one flag, e.g. ``--labels a b``."""
+    if command in ONE_VALUE_PER_FLAG:
+        return set()
+    return {
+        "--" + name.replace("_", "-")
+        for name, field in command.model_fields.items()
+        if list in {get_origin(kind) for kind in (field.annotation, *get_args(field.annotation))}
+    }
+
+
 def join_lists(argv: list[str]) -> list[str]:
     """``--labels a b`` -> ``--labels a,b``: the parser takes a list as one comma-joined value."""
-    list_flags = LIST_FLAGS.get(command_model(argv), set())
+    flags = list_flags(command_model(argv))
     out: list[str] = []
     i = 0
     while i < len(argv):
         out.append(argv[i])
-        if argv[i] in list_flags:
+        if argv[i] in flags:
             values = []
             while i + 1 < len(argv) and not argv[i + 1].startswith("-"):
                 i += 1
@@ -117,16 +91,22 @@ def join_lists(argv: list[str]) -> list[str]:
     return out
 
 
+def error_lines(exc: ValidationError) -> list[str]:
+    """What to print for each rejected or missing option."""
+    lines: list[str] = []
+    for error in exc.errors():
+        loc = [str(part).replace("_", "-") for part in error["loc"]]
+        lines += missing_options(loc) if error["type"] == "missing" else [f"{'.'.join(loc)}: {error['msg']}"]
+    return lines
+
+
 def run(argv: list[str], root: Path | None = None) -> int:
     """Parse ``argv`` (and WEBENCH_* variables), run the command, and return its exit code."""
     try:
         settings = Webench(_cli_parse_args=join_lists(argv))
     except ValidationError as exc:
-        for error in exc.errors():
-            loc = [str(part).replace("_", "-") for part in error["loc"]]
-            lines = missing_options(loc) if error["type"] == "missing" else [f"{'.'.join(loc)}: {error['msg']}"]
-            for line in lines:
-                print(f"webench: {line}", file=sys.stderr)
+        for line in error_lines(exc):
+            print(f"webench: {line}", file=sys.stderr)
         return 2
     if message := missing_subcommand(settings):
         print(message, file=sys.stderr)
