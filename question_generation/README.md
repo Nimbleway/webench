@@ -61,9 +61,8 @@ question they read). With `found_share` from the `hard` step, that is all `weben
 
 ### Deep sources
 
-Press releases, recalls and release notes are on top of every index, so an assistant's own search settles what is asked
-of them, and such a question can't separate providers. `search_deep` and `research_deep` read other sources
-(`deep_feeds`): long documents a professional opens for a figure that a search result's few lines don't show.
+`search_deep` and `research_deep` read other sources (`deep_feeds`): long documents a professional opens for a figure
+that a search result's few lines don't show.
 
 | Source | Recipe | Mode |
 | --- | --- | --- |
@@ -79,10 +78,6 @@ of them, and such a question can't separate providers. `search_deep` and `resear
 - **Question:** about 12 words, mostly keywords, often a short list, never about a private person.
 - **Two more checks:** the text settles the whole answer (`not_settled`), and the answer isn't in a title, abstract or
   summary, or in one joined page alone (`not_buried`).
-- **Cost:** by estimate about $0.07 per question written, against about $0.01 for the other modes: the text is longer.
-
-Left out: SEC filings (a contact is required), ClinicalTrials.gov's API and PyPI's JSON (closed by `robots.txt`), GAO
-(refuses programs), NTSB reports (PDF) and court opinions (they name private people).
 
 **V1 data.** `--v1-data` is the folder of V1 dataset JSON Lines files (`data_sets/webrouter-v1/`, not part of the public
 repo). Every `*.jsonl` there is used for dedupe, and `train.jsonl` and `test.jsonl` for style exemplars.
@@ -104,9 +99,10 @@ These steps run after the builds. No benchmarked vendor's answer is involved in 
    alone does as well with any search provider behind it, so such a question can't separate providers. Before them a
    small one, `claude-haiku-5-5` with at most 4 searches, takes a cheap first look, marked the same way. A question it
    settles is dropped without the full searches; one it doesn't settle isn't hard yet, and the two decide. `--max-usd`
-   is required and starts no question after that spend (those under way finish), a stopped run goes on with the same
-   command, and `hard.jsonl` holds every verdict. The output folder has its own `kept.jsonl`, so give it to `merge` in
-   place of the build. **A set filtered this way compares providers with each other. It can't compare one with an
+   is required and starts no question after that spend (those under way finish), and `hard.jsonl` holds every verdict. A
+   stopped run goes on with the same command and pays for no answer twice: it asks again only where a call failed or a
+   page didn't open. The output folder can't be a build's. It has its own `kept.jsonl`, so give it to `merge` in place
+   of the build. **A set filtered this way compares providers with each other. It can't compare one with an
    assistant's own search, because it was chosen where that search falls short.**
 3. **Merge** (`merge`): every build's kept rows (Research rows only when fit) by tool, sorted by id, shuffled by one
    random stream seeded once, in the order search, research, extract, browse; the first `--per-tool` of each are taken.

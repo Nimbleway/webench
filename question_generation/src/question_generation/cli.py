@@ -163,7 +163,10 @@ def run_hard(args: argparse.Namespace) -> None:
             may_spend=lambda: spend.total() < args.max_usd,
         )
 
-    verdicts = asyncio.run(go())
+    try:
+        verdicts = asyncio.run(go())
+    except FileExistsError as ex:
+        sys.exit(str(ex))
     reasons = Counter("hard" if v["hard"] else v["reason"] for v in verdicts)
     by_stage = {stage: round(usd, 2) for stage, usd in spend.usd.items()}
     print(f"{args.out}: {reasons['hard']} of {len(rows)} questions are hard; {dict(reasons)}")
