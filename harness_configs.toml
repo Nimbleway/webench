@@ -40,7 +40,7 @@ crawl_default_limit = 100
 [webrouter]
 # A default installation: the server gets no setting but the question's budgets, and the agent sees every tool and
 # argument it serves.
-router = "data-driven"  # the server's default from WebRouter 0.20 on
+router = "data-driven"  # recorded, not sent: with `served` empty the server keeps its own default, no router
 router_config = {}
 served = []             # empty: the server's own choice
 hidden = []
