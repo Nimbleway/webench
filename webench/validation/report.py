@@ -22,6 +22,7 @@ from webench.scoring.policy import EvidencePolicy
 from webench.scoring.used import vendors_used
 from webench.stats import PairedDiff
 from webench.store import RunFolder, atomic_write, read_json_record, read_jsonl
+from webench.validation.changes import Change, cost_change, time_change
 from webench.validation.manifest import read_validation
 from webench.validation.stages import ORDER, Stage, stage_folder, stage_prompts
 
@@ -66,6 +67,8 @@ class ValidationReport(Record):
     models: list[ModelReport]
     pooled: PairedDiff | None  # over every model's pairs at once
     pooled_lift: Lift | None = None  # each build side minus alone, over every model at once
+    cost: Change | None = None  # of an answer, model and web, over every model at once
+    time: Change | None = None  # of an answer, without our own waits, over every model at once
     n_scored: int  # ok answers judged, over every model and side
     n_unscored: int  # ok answers not judged
     self_judged: int  # answers fact-checked by a vendor they were written from: there should be none
@@ -152,9 +155,9 @@ def build_report(
     one the folder has, for None). A folder outlives a candidate, so it keeps earlier candidates' agent configs: a
     run names its own, or they would all be paired at once.
 
-    ``scorer_version`` is taken as given: None is a report with no quality and no differences, even when the folder
-    holds verdicts. A run that judged nothing this time must not be gated on what an earlier run judged. ``evidence``
-    is the policy those verdicts were judged under, recorded as given."""
+    ``scorer_version`` is taken as given: None is a report with no quality and no quality differences, even when the
+    folder holds verdicts. A run that judged nothing this time must not be gated on what an earlier run judged.
+    ``evidence`` is the policy those verdicts were judged under, recorded as given."""
     manifest = read_validation(folder)
     scored = _scored(folder, stage, scorer_version)
     configs = {
@@ -187,6 +190,8 @@ def build_report(
         models=[_model_report(c, b, alone_of.get(b), configs, results, scored, seed, resamples) for c, b in pairs],
         pooled=_pooled(pairs, scored, seed, resamples),
         pooled_lift=pooled_lift,
+        cost=cost_change(pairs, scored, seed=seed, resamples=resamples),
+        time=time_change(pairs, scored, seed=seed, resamples=resamples),
         n_scored=sum(result.n_answered - result.n_unscored for result in results.values()),
         n_unscored=sum(result.n_unscored for result in results.values()),
         self_judged=sum(
