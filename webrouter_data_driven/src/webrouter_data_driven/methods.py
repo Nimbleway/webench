@@ -11,7 +11,7 @@ release whose method table has no search rows ranks search from the provider tab
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
 
@@ -70,6 +70,9 @@ class MethodTable:
 
     measured: str = ""
     rows: tuple[MethodRow, ...] = ()
+    first: Mapping[str, str] = field(default_factory=dict)
+    """The arm to try first for a method, by method, where a direct comparison showed one better than the order below
+    it gives; empty for a release that names none."""
 
     def of(self, method: str) -> list[MethodRow]:
         """The rows that measure ``method``."""
@@ -147,6 +150,15 @@ def checked_rows(rows: Iterable[Mapping[str, Any]]) -> tuple[MethodRow, ...]:
     if twice := sorted({run for run in runs if runs.count(run) > 1}):
         raise ReleaseError(MSG_DATA_DRIVEN_METHOD_TABLE.format(why=MSG_DATA_DRIVEN_METHOD_RUN.format(runs=twice)))
     return checked
+
+
+def checked_methods(data: Mapping[str, Any]) -> MethodTable:
+    """A method table's file as a :class:`MethodTable`: its label, its rows and the first choices it names.
+
+    Raises:
+        ReleaseError: naming what makes ``data`` unusable as a method table.
+    """
+    raise NotImplementedError
 
 
 @lru_cache(maxsize=1)

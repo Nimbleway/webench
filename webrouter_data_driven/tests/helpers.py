@@ -7,6 +7,7 @@ ported tests can keep asking in webrouter's own types and compare with its built
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -25,6 +26,7 @@ from web_router.routing.data_driven import table as built_in_table
 from web_router.routing.wire import decision_from_wire, request_to_wire
 
 from webrouter_data_driven import DataDrivenRouter
+from webrouter_data_driven.methods import shipped_methods
 from webrouter_data_driven.table import read_release
 
 _TABLES = (ANSWER_ENV_BY_PROVIDER, BROWSE_ENV_BY_PROVIDER, EXTRACT_ENV_BY_PROVIDER, RESEARCH_ENV_BY_PROVIDER)
@@ -82,8 +84,10 @@ def built_in_reads_this_release(monkeypatch: pytest.MonkeyPatch) -> Iterator[Non
     """Point webrouter's built-in router at this package's data files, so both decide on the same release.
 
     The built-in still ships the tables it was released with; a data release changes this package's only. With the
-    same files on both sides, a difference between them is a difference in code.
+    same files on both sides, a difference between them is a difference in code. The built-in reads no first choice, so
+    the plugin is compared without the ones the release names.
     """
+    monkeypatch.setattr("webrouter_data_driven.router.shipped_methods", lambda: replace(shipped_methods(), first={}))
     for module, loader in _BUILT_IN_LOADERS:
         monkeypatch.setattr(module, "read_release", read_release)
         loader.cache_clear()

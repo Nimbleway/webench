@@ -10,7 +10,9 @@ One difference is intended: when an extract or browse has no URL to start from, 
 the search-or-research model decide, where the built-in runs search for an extract and research for a browse. So
 only a replaced browse, or a replaced extract the model then turned into research, may differ; any other request
 with no URL must still be equal. ``test_router.py`` checks the plugin's own choice.
-Both read this package's data files, so a data release changes the tables both decide on, not the code compared.
+Both read this package's data files, so a data release changes the tables both decide on, not the code compared. The
+built-in reads no named first choice, so the plugin is compared without one; ``test_first_choice.py`` checks what one
+changes.
 """
 
 from __future__ import annotations
