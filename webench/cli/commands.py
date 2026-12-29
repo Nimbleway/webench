@@ -56,6 +56,8 @@ from webench.validation.gate import POINTS, decimal, percent
 from webench.validation.run import ValidationTally
 from webench.validation.stages import FULL, ORDER, PILOT, REPLAY
 
+ERROR_CHARS = 300  # how much of a failed call's error to print: a vendor's can be a whole page
+
 
 def resolve(root: Path, path: Path) -> Path:
     """A path the user typed, relative to where they are, or the repo root when it isn't there."""
@@ -190,9 +192,18 @@ class Commands:
         for check in checks:
             print(f"{'ok ' if check.ok else 'NO '} {check.name:14} {check.detail}")
 
+    def _print_run_dir(self, out: Any) -> None:
+        """The run's folder, and a note when it isn't the one ``--name`` asked for."""
+        print(out.run_dir)
+        if out.named_folder:
+            print(
+                f"note: not {out.named_folder}: {out.run_dir.name} already has this suite and answer writer, so it is "
+                "resumed and no answer is paid for twice"
+            )
+
     def _dry_run(self, request: Any, checks: list[Any]) -> int:
         plan = self.api.plan(self.root, request, self.env)
-        print(plan.run_dir)
+        self._print_run_dir(plan)
         done = plan.already_done
         print(f"already final: {done.ok} ok, {done.vendor_error} vendor_error, {done.our_error} our_error")
         for row in plan.rows:
@@ -230,7 +241,7 @@ class Commands:
         for check in failed:  # judge or judge keys: you can run, but not judge
             print(f"note: {check.name}: {check.detail}")
         out = self.api.run(self.root, request, self.env)
-        print(out.run_dir)
+        self._print_run_dir(out)
         counts = out.counts
         print(
             f"{counts.ok} ok, {counts.vendor_error} vendor_error, {counts.our_error} our_error, "
@@ -242,16 +253,20 @@ class Commands:
                 f"  {row.vendor_config:28} {counts.ok} ok, {counts.vendor_error} vendor_error, "
                 f"{counts.our_error} our_error"
             )
+            if row.first_our_error:
+                print(f"    first our_error: {' '.join(row.first_our_error.split())[:ERROR_CHARS]}")
         if out.stopped:
             print(f"stopped: {out.stopped}")
         if out.not_run:
             print(f"{out.not_run} not run (the run was cancelled or stopped at its cap, or their vendor was paused)")
         code: int = self.api.exit_code_for_run(out)
-        if code:
+        if out.counts.our_error:
             print(
-                "Some vendor calls ended our_error or pending, or never ran: run the same command with --run <folder> "
-                "to resume."
+                "Fix the cause of each our_error first: a refused key or an account out of credit fails again. Then "
+                "run the same command with --run <folder> to resume."
             )
+        elif code:
+            print("Some vendor calls ended pending or never ran: run the same command with --run <folder> to resume.")
         return code
 
     def judge(self, cmd: Judge) -> int:
@@ -274,6 +289,17 @@ class Commands:
         if code:
             print(f"first reason: {out.first_error}")
             print("Fix the cause (often a judge or evidence vendor out of credit) and run `webench judge` again.")
+        if out.exclude_evidence:
+            others = (
+                f"; this folder already has verdicts from {', '.join(out.scorer_versions)}, so `webench board` then "
+                "needs --scorer-version"
+                if out.scorer_versions
+                else ""
+            )
+            print(
+                f"Or judge without that vendor: add --exclude-evidence {' '.join(out.exclude_evidence)}. Verdicts "
+                f"made that way go to a file of their own, not comparable with the full set's{others}."
+            )
         return code
 
     def _board(self, out: Any) -> int:

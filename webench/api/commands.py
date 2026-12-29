@@ -6,7 +6,7 @@ Each wraps the records, configs, runner and scoring and returns a model from ``a
 import asyncio
 import functools
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -50,6 +50,7 @@ from webench.store import RunFolder, read_jsonl, read_manifest
 from webench.store.folder import open_run
 from webench.store.locks import JUDGE_OWNER, RUN_OWNER, FileLock
 from webench.store.records import FolderRawIndex, FolderSink
+from webench.vendors.errors import refused_evidence_vendor
 from webench.vendors.keys import secret_values, vendor_key_missing
 
 
@@ -142,6 +143,7 @@ def plan(root: Path, request: RunRequest, env: Env | None = None, *, prices: Pri
         answer_writer_calls=report.answer_writer_calls,
         answer_writer_estimated_cost_usd=report.answer_writer_est_cost_usd,
         answer_writer_estimated_cost_source=report.answer_writer_est_cost_source,
+        named_folder=setup.named_folder,
         total_estimated_cost_usd=report.total_est_cost_usd,
     )
 
@@ -169,11 +171,21 @@ async def _run_calls(
         )
 
 
+def _first_our_error(responses: Sequence[Response], redact: Callable[[str], str]) -> str | None:
+    """``auth: HTTP 401: ...``, with ``answer writer`` before the kind when it's what failed; None with no our_error."""
+    failed = next((response for response in responses if response.status == "our_error"), None)
+    if failed is None:
+        return None
+    writer = "answer writer, " if failed.failed_step == "answer_writer" else ""
+    return redact(f"{writer}{failed.error_kind}: {failed.error}")
+
+
 def _outcome(
     folder: RunFolder,
     setup: RunSetup,
     finals: dict[Key, Response],
     asked: frozenset[Key],
+    redact: Callable[[str], str],
     tally: RunTally | None = None,
 ) -> RunOutcome:
     """The final responses of what was asked (``asked``: the selection's prompts and vendor configs), in total and
@@ -185,7 +197,14 @@ def _outcome(
     for selected in setup.selected:
         config_hash = vendor_config_hash(selected, setup.configs.answer_writer)
         its = [response for (_, response_hash), response in mine.items() if response_hash == config_hash]
-        rows.append(VendorConfigOutcome(vendor_config=selected.name, counts=_counts(its), cost_usd=total_cost_usd(its)))
+        rows.append(
+            VendorConfigOutcome(
+                vendor_config=selected.name,
+                counts=_counts(its),
+                cost_usd=total_cost_usd(its),
+                first_our_error=_first_our_error(its, redact),
+            )
+        )
     every = list(mine.values())
     return RunOutcome(
         run_dir=folder.root,
@@ -195,6 +214,7 @@ def _outcome(
         not_run=len(asked - mine.keys()),
         stopped=tally.stopped if tally else None,
         spent_usd=tally.spent_usd if tally else 0,
+        named_folder=setup.named_folder,
     )
 
 
@@ -203,6 +223,7 @@ def run(root: Path, request: RunRequest, env: Env, runtime: Runtime | None = Non
     run's known spend reaches it: the outcome says why, and a resume asks the rest."""
     runtime = runtime or Runtime()
     setup = run_setup(root, request, env)
+    redact = redactor(secret_values(env))
     # Locked before run.json is touched: a run refused because another is writing here leaves it as it was.
     with FileLock(RunFolder(setup.run_dir).responses, owner=RUN_OWNER, clock=runtime.clock):
         folder = open_run(
@@ -218,12 +239,11 @@ def run(root: Path, request: RunRequest, env: Env, runtime: Runtime | None = Non
         )
         calls, finals = _planned(setup, folder)
         if not calls.calls and folder.board.is_file() and folder.summary.is_file():
-            return _outcome(folder, setup, finals, calls.asked)
+            return _outcome(folder, setup, finals, calls.asked, redact)
         tally = asyncio.run(_run_calls(calls, runtime.tools, setup, env, runtime, folder, request.max_usd))
         finals = _finals(folder)
-        redact = redactor(secret_values(env))
         rewrite_summary(folder, finals.values(), tally, redact=redact, split=request.split)
-    return _outcome(folder, setup, finals, calls.asked, tally)
+    return _outcome(folder, setup, finals, calls.asked, redact, tally)
 
 
 def judge(
@@ -273,11 +293,15 @@ def judge(
     left = unjudged(read_jsonl(judge_pass.verdict_file, Verdict), finals, version, ok)  # the board's rule
     first_error = stopped or left.first_error
     redact = redactor(secret_values(env))
+    refused = refused_evidence_vendor(first_error or "", scorer.evidence_vendors) if repeat is None else None
+    others_left = len(scorer.evidence_vendors) > 1
     return JudgeOutcome(
         run_dir=run_dir,
         scorer_version=version,
         scored=len(ok) - len(left.response_ids),
         unscored=len(left.response_ids),
+        exclude_evidence=sorted({refused, *evidence.exclude}) if refused and others_left else [],
+        scorer_versions=folder.scorer_versions(),
         first_error=redact(first_error) if first_error else None,
         judge_pass="first" if repeat is None else "repeat",
         spent_usd=spent or 0,

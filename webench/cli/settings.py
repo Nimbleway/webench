@@ -44,7 +44,11 @@ class Run(BaseModel):
     )
     split: Literal["pick", "test"] = Field(default="test", description="Which split of the suite to run.")
     retry_failed: bool = Field(default=False, description="Also re-run vendor calls that ended in vendor_error.")
-    name: str | None = Field(default=None, description="Run folder name under runs/v3/; the suite and a hash if unset.")
+    name: str | None = Field(
+        default=None,
+        description="Ends a new run's folder name: runs/v3/<suite>-<hash>-<name>. If another folder already has this "
+        "suite and answer writer, that one is resumed instead, so no answer is paid for twice.",
+    )
     run: Path | None = Field(default=None, description="An existing run folder to resume instead (overrides --name).")
     limit: int = Field(default=0, description="Only the first N prompts (0: all), after --labels and --ids.")
     labels: list[str] | None = Field(

@@ -25,11 +25,12 @@ from webench import api
 from webench.api import RunRequest, Runtime
 from webench.errors import VendorKeysMissing
 from webench.hashing import sha256_hex
-from webench.models import Vertical
+from webench.models import Response, Vertical
 from webench.report.board import LabelBoard as LabelBoardModel
-from webench.scoring.policy import EvidencePolicy
-from webench.store import RunFolder
+from webench.scoring.policy import DEFAULT_POLICY, EvidencePolicy
+from webench.store import RunFolder, read_jsonl
 from webench.tools import ToolAdapter
+from webench.vendors.errors import VendorFailure
 from webench.vendors.models import VendorOutput
 
 ROOT = V2_ROOT
@@ -532,6 +533,91 @@ def test_exit_code_counts_only_what_was_asked(root: Path) -> None:
     assert [(row.vendor_config, row.counts.ok) for row in high.rows] == [("parallel.research@high", 1)]
     planned = api.plan(root, low.model_copy(update={"vendor_configs": ["parallel.research@high"]}), SECRETS)
     assert (planned.already_done.ok, planned.already_done.our_error) == (1, 0)
+
+
+def test_a_run_gives_each_failing_configs_first_our_error_without_key_values(root: Path) -> None:
+    key = SECRETS["PARALLEL_API_KEY"]
+    refused = VendorFailure("ours", "auth", status_code=401, message=f"HTTP 401: invalid API key {key}")
+    vendors = defaultdict(FakeVendor, {"parallel.research@low": FakeVendor([refused], then=out_of_credit())})
+
+    @asynccontextmanager
+    async def tools(env: Mapping[str, str], configs: object) -> AsyncIterator[Mapping[Vertical, ToolAdapter]]:
+        yield {"research": FakeTool("research", vendors)}
+
+    runtime = Runtime(tools=tools, clock=FakeClock(), sleeper=FakeSleeper())
+    names = ["parallel.research@low", "parallel.research@high"]
+    req = RunRequest(tool="research", suite="v2-research", limit=2, vendor_configs=names)
+    assert {row.vendor_config: row.first_our_error for row in api.run(root, req, SECRETS, runtime).rows} == {
+        "parallel.research@low": "auth: HTTP 401: invalid API key ***",
+        "parallel.research@high": None,
+    }
+
+
+def test_a_first_our_error_says_when_the_answer_writer_failed(root: Path) -> None:
+    req = RunRequest(tool="research", suite="v2-research", limit=1, vendor_configs=["parallel.research@low"])
+    folder = RunFolder(api.run(root, req, SECRETS, fake_runtime()).run_dir)
+    *_, answered = read_jsonl(folder.responses, Response)
+    failed = {"status": "our_error", "text": None, "failed_step": "answer_writer", "error_kind": "empty"}
+    # A blank answer isn't asked again by a resume, so this one only reports it.
+    folder.responses.write_text(answered.model_copy(update={**failed, "error": "blank"}).model_dump_json() + "\n")
+    (row,) = api.run(root, req, SECRETS, fake_runtime()).rows
+    assert row.first_our_error == "answer writer, empty: blank"
+
+
+def test_a_run_and_its_dry_run_say_when_name_resumes_an_earlier_folder(root: Path) -> None:
+    req = RunRequest(tool="research", suite="v2-research", limit=1, vendor_configs=["parallel.research@low"])
+    first = api.run(root, req.model_copy(update={"name": "a"}), SECRETS, fake_runtime())
+    assert first.named_folder is None
+
+    other = req.model_copy(update={"name": "b"})
+    asked_for = first.run_dir.name.removesuffix("-a") + "-b"
+    planned, again = api.plan(root, other, SECRETS), api.run(root, other, SECRETS, fake_runtime())
+    assert planned.run_dir == again.run_dir == first.run_dir
+    assert planned.named_folder == again.named_folder == asked_for
+
+    for unnamed in (req, req.model_copy(update={"name": "b", "run": first.run_dir})):
+        assert api.plan(root, unnamed, SECRETS).named_folder is None
+
+
+def _judged_with_exas_key_refused(
+    root: Path, *, evidence: EvidencePolicy = DEFAULT_POLICY, repeat: api.Repeat | None = None
+) -> api.JudgeOutcome:
+    """A run of two answers, judged with Exa's key refused."""
+    req = RunRequest(tool="research", suite="v2-research", limit=2, vendor_configs=["parallel.research@low"])
+    folder = RunFolder(api.run(root, req, SECRETS, fake_runtime()).run_dir)
+    judge = FakeJudge()
+    judge.providers = [vendor for vendor in judge.providers if vendor not in evidence.exclude]
+    refusal = "exa rejected the request (401): invalid API key"
+    judge.fatal = {answer.text: refusal for answer in read_jsonl(folder.responses, Response) if answer.text}
+    runtime = Runtime(scorer=lambda env, policy: scorer(judge, policy=policy), clock=FakeClock())
+    return api.judge(folder.root, SECRETS, workers=1, evidence=evidence, repeat=repeat, runtime=runtime)
+
+
+def test_judge_says_which_evidence_vendors_to_leave_out_when_one_refuses_its_key(root: Path) -> None:
+    refused = _judged_with_exas_key_refused(root)
+    assert (refused.unscored, refused.exclude_evidence, refused.scorer_versions) == (2, ["exa"], [])
+
+    kept = _judged_with_exas_key_refused(root, evidence=EvidencePolicy(exclude=("parallel",)))
+    assert kept.exclude_evidence == ["exa", "parallel"]
+
+
+def test_judge_names_the_scorers_the_folder_already_has_verdicts_from(root: Path) -> None:
+    one = RunRequest(tool="research", suite="v2-research", limit=1, vendor_configs=["parallel.research@low"])
+    judged = api.judge(api.run(root, one, SECRETS, fake_runtime()).run_dir, SECRETS, runtime=fake_runtime())
+    refused = _judged_with_exas_key_refused(root)
+    assert (refused.scored, refused.unscored) == (1, 1)
+    assert refused.scorer_versions == [judged.scorer_version]
+
+
+def test_judge_names_no_vendor_to_leave_out_when_that_would_not_help(root: Path) -> None:
+    only_exa = EvidencePolicy(exclude=("nimble", "parallel"))
+    refused = _judged_with_exas_key_refused(root, evidence=only_exa)
+    assert (refused.unscored, refused.exclude_evidence) == (2, [])
+
+    api.judge(refused.run_dir, SECRETS, workers=1, runtime=fake_runtime())
+    # A repeat pass judges answers its own scorer version has scored, and another policy's has none.
+    repeated = _judged_with_exas_key_refused(root, repeat=api.Repeat(size=2, seed=0))
+    assert (repeated.unscored, repeated.exclude_evidence) == (2, [])
 
 
 def test_a_cancelled_run_exits_1_for_the_calls_it_never_made(root: Path) -> None:

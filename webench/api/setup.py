@@ -28,7 +28,7 @@ from webench.models import Prompt, RunManifest, Tier, Vertical
 from webench.rules import select_prompts
 from webench.runner.plan import Selection
 from webench.store import RunFolder, read_json_record, read_manifest
-from webench.store.folder import check_run_hash, manifest_entries, refuse_changed_pair, run_folder_path
+from webench.store.folder import check_run_hash, folder_name, manifest_entries, refuse_changed_pair, run_folder_path
 from webench.vendors.keys import vendor_key_missing
 
 TierTable = Mapping[str, frozenset[str]]
@@ -61,6 +61,7 @@ class RunSetup:
     prompts: tuple[Prompt, ...]
     run_dir: Path  # the folder ``--run`` names, else the one this run's hash and ``--name`` resolve to
     selection: Selection
+    named_folder: str | None  # the new folder ``--name`` asks for, when ``run_dir`` is an earlier one instead
 
     @property
     def tool(self) -> Vertical:
@@ -221,6 +222,7 @@ def run_setup(root: Path, request: RunRequest, env: Env | None = None) -> RunSet
     # Every prompt, whatever the tool: prompts.jsonl is the folder's, and the other tool may run in it next.
     prompts = datasets.load_prompts(suite, data_sets=data_sets_dir(root))
     expected_hash = run_hash(suite, configs.answer_writer)
+    named_folder = None
     if request.run is not None and manifest is not None:
         check_run_hash(RunFolder(request.run), manifest, expected_hash)
         run_dir = request.run
@@ -233,6 +235,8 @@ def run_setup(root: Path, request: RunRequest, env: Env | None = None) -> RunSet
             tier_hint=request.tier_hint,
             pair_tools=suite.pair_tools,
         )
+        if request.name and run_dir.name != (named := folder_name(suite.name, expected_hash, request.name)):
+            named_folder = named
         # the same --suite (and --name) again: that folder, resumed
         manifest = read_json_record(RunFolder(run_dir).manifest, RunManifest)
     pair = _pair_tools(request, suite, manifest, configs)
@@ -271,4 +275,5 @@ def run_setup(root: Path, request: RunRequest, env: Env | None = None) -> RunSet
         prompts=tuple(prompts),
         run_dir=run_dir,
         selection=selection,
+        named_folder=named_folder,
     )

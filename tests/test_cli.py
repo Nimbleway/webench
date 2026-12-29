@@ -34,6 +34,8 @@ class FakeApi:
         self.check_results = [real_api.Check(name="vendor keys", ok=True, detail="exa.search@high")]
         self.run_counts = real_api.StatusCounts(ok=2)
         self.run_not_run = 0
+        self.run_rows: list[real_api.VendorConfigOutcome] = []
+        self.named_folder: str | None = None
         self.judge_outcome = real_api.JudgeOutcome(run_dir=RUN_DIR, scorer_version="v@1", scored=2, unscored=0)
         self.board_error: Exception | None = None
         self.board_labels: list[list[str] | None] = []
@@ -64,6 +66,7 @@ class FakeApi:
             answer_writer_calls=3,
             answer_writer_estimated_cost_usd=None,
             total_estimated_cost_usd=0.03,
+            named_folder=self.named_folder,
         )
 
     def checks(self, root: Path, req: real_api.RunRequest, env: Any) -> list[real_api.Check]:
@@ -76,7 +79,12 @@ class FakeApi:
         if self.run_error:
             raise self.run_error
         return real_api.RunOutcome(
-            run_dir=RUN_DIR, counts=self.run_counts, rows=[], cost_usd=None, not_run=self.run_not_run
+            run_dir=RUN_DIR,
+            counts=self.run_counts,
+            rows=self.run_rows,
+            cost_usd=None,
+            not_run=self.run_not_run,
+            named_folder=self.named_folder,
         )
 
     def judge(
@@ -228,6 +236,41 @@ def test_run_says_how_many_calls_never_ran(fake: FakeApi, capsys: pytest.Capture
     assert "2 not run" in out and "--run <folder> to resume" in out
 
 
+def test_run_prints_each_failing_configs_first_error_and_says_to_fix_it_before_resuming(
+    fake: FakeApi, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake.run_counts = real_api.StatusCounts(ok=3, our_error=3)
+    fake.run_rows = [
+        real_api.VendorConfigOutcome(
+            vendor_config="exa.search@high",
+            counts=real_api.StatusCounts(our_error=3),
+            cost_usd=None,
+            first_our_error="auth: HTTP 401:\n  invalid API key " + "x" * 1000,
+        ),
+        real_api.VendorConfigOutcome(
+            vendor_config="parallel.search@low", counts=real_api.StatusCounts(ok=3), cost_usd=0.1
+        ),
+    ]
+    assert v3("run", "search", "--suite", "v2-search") == 1
+    out = capsys.readouterr().out
+    (line,) = [line for line in out.splitlines() if "first our_error" in line]
+    assert "auth: HTTP 401: invalid API key xxx" in line and len(line) < 400
+    assert out.index("exa.search@high") < out.index("first our_error") < out.index("parallel.search@low")
+    assert out.index("Fix the cause") < out.index("--run <folder> to resume")
+
+
+@pytest.mark.parametrize("flags", [(), ("--dry-run",)])
+def test_run_says_when_it_uses_another_folder_than_the_one_named(
+    fake: FakeApi, capsys: pytest.CaptureFixture[str], flags: tuple[str, ...]
+) -> None:
+    assert v3("run", "search", "--suite", "v2-search", "--name", "try2", *flags) == 0
+    assert "note:" not in capsys.readouterr().out
+    fake.named_folder = "v2-research-0123abcd-try2"
+    assert v3("run", "search", "--suite", "v2-search", "--name", "try2", *flags) == 0
+    (note,) = [line for line in capsys.readouterr().out.splitlines() if line.startswith("note:")]
+    assert "v2-research-0123abcd-try2" in note and RUN_DIR.name in note
+
+
 def test_resume_needs_no_suite(fake: FakeApi) -> None:
     assert v3("run", "research", "--run", str(RUN_DIR)) == 0
     assert fake.requests[0].run == RUN_DIR and fake.requests[0].suite is None
@@ -241,6 +284,25 @@ def test_judge_exit_1_when_unscored(fake: FakeApi, capsys: pytest.CaptureFixture
     fake.judge_outcome = fake.judge_outcome.model_copy(update={"unscored": 1, "first_error": "Parallel 402"})
     assert v3("judge", "--run", str(RUN_DIR)) == 1
     assert "first reason: Parallel 402" in capsys.readouterr().out
+
+
+def test_judge_names_the_option_that_goes_on_without_a_refused_evidence_vendor(
+    fake: FakeApi, capsys: pytest.CaptureFixture[str]
+) -> None:
+    failed = {"unscored": 1, "first_error": "Exa rejected the request (401): invalid API key"}
+    fake.judge_outcome = fake.judge_outcome.model_copy(update=failed)
+    assert v3("judge", "--run", str(RUN_DIR)) == 1
+    assert "--exclude-evidence" not in capsys.readouterr().out
+
+    without = {"exclude_evidence": ["exa", "nimble"]}
+    fake.judge_outcome = fake.judge_outcome.model_copy(update=without)
+    assert v3("judge", "--run", str(RUN_DIR)) == 1
+    out = capsys.readouterr().out
+    assert "--exclude-evidence exa nimble" in out and "--scorer-version" not in out
+
+    fake.judge_outcome = fake.judge_outcome.model_copy(update={"scorer_versions": ["v@1"]})
+    assert v3("judge", "--run", str(RUN_DIR)) == 1
+    assert "v@1" in (out := capsys.readouterr().out) and "`webench board` then needs --scorer-version" in out
 
 
 def test_judge_repeat_sample_passes_size_seed_and_cap(fake: FakeApi) -> None:

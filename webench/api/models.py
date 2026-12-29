@@ -57,6 +57,7 @@ class Plan(Record):
     answer_writer_calls: int = 0
     answer_writer_estimated_cost_usd: float | None = None
     answer_writer_estimated_cost_source: EstimateSource = "none"  # past runs, else litellm's token prices
+    named_folder: str | None = None  # as RunOutcome's
     total_estimated_cost_usd: float | None = None  # the known estimates' sum: a lower bound when any is unknown
 
 
@@ -64,6 +65,7 @@ class VendorConfigOutcome(Record):
     vendor_config: str
     counts: StatusCounts
     cost_usd: float | None
+    first_our_error: str | None = None  # where and why its first ``our_error`` call failed, redacted
 
 
 class RunOutcome(Record):
@@ -74,6 +76,8 @@ class RunOutcome(Record):
     not_run: int = 0  # vendor calls asked for that left no record: the run was cancelled, or their vendor paused
     stopped: str | None = None  # why no new vendor call started: the spend cap was reached
     spent_usd: float = 0  # this call's known spend (vendor and answer writer); an earlier one's isn't in it
+    # the new folder ``--name`` asked for, when ``run_dir`` is an earlier one of the same questions, resumed instead
+    named_folder: str | None = None
 
 
 JudgePassName = Literal["first", "repeat"]
@@ -88,6 +92,10 @@ class JudgeOutcome(Record):
     first_error: str | None = None
     judge_pass: JudgePassName = "first"
     spent_usd: float = 0  # this call's known judge spend; an earlier one's isn't in it
+    # when an evidence vendor refused its key: what ``--exclude-evidence`` takes to judge without it (that vendor and
+    # those already left out); empty when no other vendor is left, or in a repeat pass
+    exclude_evidence: list[str] = Field(default_factory=list)
+    scorer_versions: list[str] = Field(default_factory=list)  # those with verdicts in the folder
 
 
 class JudgePlan(Record):

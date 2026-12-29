@@ -6,7 +6,7 @@ the tools, the answer writer and scoring all call ``classify_failure`` or ``is_o
 """
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from types import MappingProxyType
 from typing import Literal, Protocol, runtime_checkable
 
@@ -39,6 +39,8 @@ ACCOUNT_WIDE = re.compile(
     r"|unauthori[sz]ed|forbidden|\bmodel\b.{0,40}\b(not found|does not exist|unknown|not supported)",
     re.IGNORECASE,
 )
+# How web-evals says that an evidence vendor's key is missing, or that it refused the key or the account (401, 402).
+EVIDENCE_REFUSED = re.compile(r"^(\w+) (?:rejected the request \((?:401|402)\)|API key missing)", re.IGNORECASE)
 # WebRouter's ``ProviderError.kind`` (or an HTTP status's) → how webench classifies and names it.
 PROVIDER_KINDS: Mapping[str, tuple[ErrorClass, ErrorKind]] = MappingProxyType(
     {
@@ -129,6 +131,13 @@ def described(exc: BaseException) -> str:
 def is_out_of_credit(text: str) -> bool:
     """Whether an error's text says the account is out of credit or quota: retrying won't bring it back."""
     return OUT_OF_CREDIT.search(text) is not None
+
+
+def refused_evidence_vendor(reason: str, vendors: Collection[str]) -> str | None:
+    """The one of the judge's evidence ``vendors`` that ``reason`` (why judging stopped) says refused its key or
+    account, or has no key; None for any other failure, the judge model's own refusal included."""
+    refused = EVIDENCE_REFUSED.match(reason)
+    return vendor if refused and (vendor := refused[1].lower()) in vendors else None
 
 
 def fails_one_request_only(text: str) -> bool:
