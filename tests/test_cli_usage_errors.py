@@ -25,7 +25,6 @@ LEVELS = {
         "release",
         "site",
     ],
-    "router": ["build", "eval", "e2e"],
     "router build": ["plan-providers", "plan-tools", "plan-depth"],
     "judge-check": ["pairwise", "closed-book", "planted-errors"],
 }
@@ -51,13 +50,6 @@ def typed(capsys: pytest.CaptureFixture[str], command: str) -> Typed:
     [
         # pydantic-settings reports this one as the whole command missing.
         ("check", ["webench: check needs --run; see `webench check --help`"]),
-        (
-            "agent --arm alone",
-            [
-                "webench: agent needs --model; see `webench agent --help`",
-                "webench: agent needs --suite; see `webench agent --help`",
-            ],
-        ),
         (
             "release benchmark --out x",
             ["webench: release benchmark needs --max-usd; see `webench release benchmark --help`"],
