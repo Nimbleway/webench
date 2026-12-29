@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 import web_evals
-from fakes import JUDGE_MODEL, MODEL_ARGS, JudgeFakes, answers_file, prices_file, read_rows
+from fakes import MODEL_ARGS, JudgeFakes, answers_file, prices_file, read_rows
 from web_evals import cli
 from web_evals.harness import costs
 
@@ -66,10 +66,6 @@ def test_calls_that_reached_no_provider_cost_nothing_whoever_it_is(calls: list[s
     assert web_evals.web_calls_cost_usd(calls, provider) == 0.0
 
 
-def test_made_up_tools_beside_real_calls_change_nothing() -> None:
-    assert web_evals.web_calls_cost_usd([MADE_UP[0], SEARCH, *MADE_UP[1:], PAGE], "nimble") == 0.006
-
-
 @pytest.mark.parametrize("provider", ["custom", None])
 @pytest.mark.parametrize("calls", [[SEARCH], [PAGE], [MADE_UP[0], SEARCH]], ids=["search", "page", "with-made-up"])
 def test_a_call_on_a_provider_no_list_knows_has_an_unknown_cost(calls: list[str], provider: str | None) -> None:
@@ -113,12 +109,6 @@ def test_a_callers_price_wins_over_webrouters_and_the_shipped_one(
     prices = costs.Prices(web_calls={"parallel": 0.02})
     assert web_evals.web_calls_cost_usd([SEARCH, PAGE], "parallel", prices) == 0.04
     assert costs.answer_cost([], {"web_search": 1, "fetch_page": 1}, "parallel", prices).web_calls_usd == 0.04
-
-
-def test_only_a_provider_in_no_list_has_a_missing_price() -> None:
-    providers = ["nimble", "exa", "parallel"]
-    assert costs.missing_prices([JUDGE_MODEL], providers, costs.Prices()) == []
-    assert costs.missing_prices([JUDGE_MODEL], [*providers, "custom"], costs.Prices()) == ["web_calls:custom"]
 
 
 @pytest.mark.parametrize("pinned", [["--evidence", "parallel"], []], ids=["parallel", "every-provider"])

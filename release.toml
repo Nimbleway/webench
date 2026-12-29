@@ -112,11 +112,12 @@ judge_usd_per_answer = 0.08
 # holds answers and judging of the questions the stage adds to the one before (pilot 2, half 13 per tool, full the
 # rest: 230 of router-e2e's 256 per agent config), over every attempt. Pilot and half are those questions times every
 # model's budget per question in agent_configs.toml on its three arms (base, candidate, alone), plus judging. Full is
-# below that bound (about $601): it is the spend the pilots show, where an answer uses most of its budget, with room.
+# below that bound (about $601): $450 is what the pilots' spend called for while judging counted tokens only, and about
+# $80 is the web calls judging now counts.
 [validation.max_usd]
 pilot = 12.0
 half = 60.0
-full = 450.0
+full = 530.0
 
 # A [validation.gate] table here changes what the gate holds each validation stage to (min_answered, min_judged,
 # max_web_spend_of_budget, pilot_min_diff, min_lift); none is set, so each keeps its default

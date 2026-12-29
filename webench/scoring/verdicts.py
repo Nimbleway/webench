@@ -49,7 +49,7 @@ def judgement_to_verdict(
     scorer_version: str,
     reused: bool = False,
     price: JudgeTokenPrice,
-    web_calls_usd: float | None = 0.0,
+    web_calls_usd: float | None,
 ) -> Verdict:
     """``web_calls_usd`` is what the fact-check's web calls cost, None when that isn't known. With ``reused``, only
     ``role == "judge"`` usage counts, and the caller gives no web calls: the fact-check was counted when gathered."""
