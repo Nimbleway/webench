@@ -403,20 +403,34 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
   candidate-minus-alone mean to a minimum; when the release file sets none, the lift isn't checked and `gate.json`
   says so in `notes`. The alone arm is held to `min_answered` and `min_judged`, never to a router or web spend.
 - **Limits on quality, cost and time:** `max_quality_loss` (0.02 is two points), `max_cost_rise` and `max_time_rise`
-  (0.1 is 10%) hold the candidate against base at `half` and `full`; one that isn't set isn't checked, and
-  `notes` says so at `full`. Each is `passed` (the 95% interval, for cost and time the typical answer's, is within the limit), `failed` (an interval is
-  wholly past it, over every model, the summed cost or time included, or for one model or kind of question, on at least
-  `min_group_questions` compared questions, with as many pairs of answers that have a cost or time on both sides) or
-  `not_shown`: too noisy to say, fewer questions than `min_questions`, too few compared to count, or a step with no
-  known price. Cost passes only with its measured sum within the limit too. The measured sum of time swings with a few
-  very slow answers, so alone, however high, it never keeps a pass away.
+  (0.1 is 10%) hold the candidate against base at `half` and `full`; one that isn't set isn't checked, and `notes` says
+  so at `full`. Each is `passed` (the 95% interval, for cost and time the typical answer's, is within the limit),
+  `failed` (an interval is wholly past it, over every model, the summed cost or time included, or for one model or kind
+  of question, on at least `min_group_questions` compared questions, with as many pairs of answers that have a cost or
+  time on both sides) or
+  `not_shown`: too noisy to say, fewer questions than `min_questions`, too few compared to count, or a web call with
+  no known price. Cost passes only with its measured sum within the limit too. The measured sum of time swings with a
+  few very slow answers, so alone, however high, it never keeps a pass away.
+  An answer that never came has a model turn of unknown cost. It is assumed to be at least what the model's cheapest
+  other answer on that side cost, of those that cost anything, and at most what its dearest did, or `budget_usd` if that
+  is more. Cost then fails only by the comparison most favourable to the candidate and passes only by the least
+  favourable one, and a note says what was assumed. A model with no other answer on that side that cost anything makes
+  cost `not_shown`.
   `gate.json`'s `notes` name what is past a limit but not counted: that sum when time passes, a model or kind of
-  question on too few compared questions or pairs, and one whose own summed cost or time is wholly past it. `validate`
-  prints each on a `note:` line. `half` fails on `failed` and notes `not_shown`;
-  `full` needs every one `passed`, and prints `NOT SHOWN` when nothing else failed. `passed` means within the limit,
-  not as good. A set `max_quality_loss` replaces the rule on an interval wholly below 0: a loss shown to be within it
-  passes, with a note.
-- **Failed answers:** a `vendor_error` counts as 0 in the report's quality differences, and its cost and time count.
+  question on too few compared questions or pairs, and one whose own summed cost or time is wholly past it. They also
+  name each model or kind of question left out of the cost limit, because an answer in it that never came has no such
+  other answer there, or a web call in it has no known price. `validate` prints each on a `note:` line.
+  `half` fails on `failed` and notes `not_shown`; `full` needs every one `passed`, and prints `NOT SHOWN` when nothing
+  else failed. `passed` means within the limit, not as good. A set `max_quality_loss` replaces the rule on an interval
+  wholly below 0: a loss shown to be within it passes, with a note.
+- **Failed answers:** one that failed because of what was answered stands: an empty answer after its retry, a request
+  the model refused by itself (say, a prompt grown too long or against a usage or content policy), or no answer within
+  the time limit. It is a `vendor_error`: no later run of any stage in the folder asks it again, it counts as 0 in the
+  report's quality differences, and its cost and time count. A stage's `failed` counts all of them, over every attempt.
+  One that ended on the connection to the model (a rate limit, a failed server, a dropped connection, no credit, a
+  refused key, or an account closed, on hold or over its quota, whatever policy the error names) is an `our_error`: it
+  is counted among the lost, its question is left out for that model, and the same command again asks it. A connection
+  to a model that hangs is given up only at the answer's time limit, and then counts as an answer that never came.
 - **Keys** are checked before anything is asked: those of the models with a question left to ask, the judge's, and
   every evidence vendor's when there is a question to ask or an answer to judge. Every missing one is named at once.
   A Bedrock model's AWS credentials are checked only when it is asked.
@@ -439,7 +453,7 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
 - **`--own-evidence`** is for a smoke run only: `report.json` records the evidence policy, and the gate always fails
   with that reason, since a vendor an answer used may have fact-checked it.
 - **Exit code 1** when the gate fails (its reasons are printed and in `gate.json`), or when a question has no
-  answer yet: run the same command again.
+  final answer yet, for which run the same command again.
 - **The suite** needs questions for every tool it should cover, each with `split = "test"`, and fresh: never used to
   build or tune either router.
 
@@ -484,7 +498,8 @@ Once a later stage ran, `release run` gives the verdict `release report` gives, 
 Stages run in order: a report over `full` without `half` is refused, as is a folder from before stages. A report is
 refused too, and changes nothing, when `candidate/` holds another candidate than the result is about
 (`ResultOfAnotherCandidate`) or a file of it is missing or isn't the one built (`ReleaseCandidateDamaged`): run
-`release run` again with the same options.
+`release run` again with the same options, or, when half or full ran over other tables than the baseline takes today,
+start a new `--out`. The message says which.
 
 ```sh
 uv run webench release run --datasets <folder or s3://...> --suite <suite or dataset> --out <folder> --dry-run
@@ -502,8 +517,9 @@ uv run webench release run --datasets <folder or s3://...> --suite <suite or dat
   `[router_eval]`, `[stage2]` with `--depth`, `[method_table]` with `--boards`), there is no spend cap, the suite or a
   model is unknown, or `--results` is inside `--out` or can't be created. The models', the judge's and
   every evidence vendor's keys are checked after the free steps, before any question is asked; when the folder holds a result that
-  needed a pilot, before those steps too. A refusal leaves the result the folder holds, whichever candidate it is about,
-  and its upload as they were.
+  needed a pilot, before those steps too. Full without half is refused before any question too (`StagesOutOfOrder`). A
+  refusal before the first question, whatever it is for, leaves the result the folder holds, whichever candidate it is
+  about, its report and its upload as they were. A candidate wheel that can't be built is an error, not a refusal.
 - **`--dry-run`** builds and scores the candidate into `--out`, then prints what the pilot would ask, its cost bound and
   its gate, or that the candidate is unchanged. It needs no key, makes no paid call, uploads nothing and leaves
   `release_result.json` alone; the same command without it continues from that folder.
@@ -511,17 +527,22 @@ uv run webench release run --datasets <folder or s3://...> --suite <suite or dat
   written before anything is built), `candidate/` (what `router build` and `router eval` write), `validation/` (the
   pilot's folder) and `release_result.json`, written last. An error stops the run and leaves no result file.
 - **Resuming:** the same command again, on any later day, keeps the recorded date and baseline, the built files and
-  the score, and asks only the questions with no ok answer. `--max-usd`, `--results` and `--cache` may change. Any
+  the score, and asks only the questions with no final answer. `--max-usd`, `--results` and `--cache` may change. Any
   other changed input is refused by name (`ReleaseInputsChanged`), and so is a folder that holds other files or that
-  another run is using; a refusal changes nothing in the folder. A `passed` or `unchanged` run gives its recorded
-  result again and asks nothing. A result counts only for its own candidate: when an interrupted run or `--dry-run` has
-  built another one since, the run goes on as if there were none. So it does when the baseline takes its tables from
-  another `webrouter-data-driven` version today than the result's `tables_release`; a result recorded without one is
-  given back. When half or full ran on another candidate than the one in `candidate/`, `release run` and
-  `release report` are refused (`StageMismatch`) and the last result and its upload stay; so is a `release run` that
-  needs a pilot over other tables than half or full ran on. Built files that no longer match `candidate.json`, or that
-  were built with another date, input or library version, are built again: all of them when `candidate.json` can't be
-  read or holds a file this run doesn't build; a `release_result.json` that can't be read counts as none.
+  another run is using; a refusal changes nothing in the folder. A `passed`, `gate_failed` or `unchanged` run gives its
+  recorded result again, asks nothing and needs no key. A result counts only for its own candidate: when an interrupted
+  run or `--dry-run` has built another one since, the run goes on as if there were none. So it does when the baseline
+  takes its tables from another `webrouter-data-driven` version today than the result's `tables_release`; a result
+  recorded without one is given back when it is `passed` or `unchanged`, and a `gate_failed` one is checked again. A
+  run holds to the version it started with: one published meanwhile is for the next run. When `validate pilot` ran
+  another build in the folder since, a `passed` or `gate_failed` run pilots its own candidate again from its stored
+  answers, until half or full has run on another candidate too: then it is refused (`StageMismatch`). A stage without
+  its `outcome.json` counts as not finished. When half or full ran on another candidate than the one in `candidate/`,
+  `release run` and `release report` are refused (`StageMismatch`) and the last result and its upload stay; so is a
+  `release run` that needs a pilot over other tables than half or full ran on. Built files that no longer match
+  `candidate.json`, or that were built with another date, input or library version, are built again: all of them when
+  `candidate.json` can't be read or holds a file this run doesn't build; a `release_result.json` that can't be read
+  counts as none.
 - **Results:** `passed`; `gate_failed`; `incomplete` (a question was lost or not asked, or the spend cap or the judge
   stopped the run, whatever the gate said, or an answer's judging failed and the gate did too: run it again); `unchanged`
   (every built file says what the baseline's does, `trained_at` aside, so there is no pilot and no key is needed).

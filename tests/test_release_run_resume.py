@@ -71,8 +71,8 @@ def test_a_new_spend_cap_is_accepted_on_resume(root: Path) -> None:
     assert len(second.asked()) == PAIRS - len(asked_first)
 
 
-def test_a_gate_failed_run_continues_with_the_questions_that_have_no_ok_answer(root: Path) -> None:
-    assert attempt(root, Outside(workers=OneQuestionFails())).result.result == "gate_failed"
+def test_a_run_with_answers_of_ours_continues_with_the_questions_that_have_no_ok_answer(root: Path) -> None:
+    assert attempt(root, Outside(workers=OneQuestionFails())).result.result == "incomplete"
     second = tomorrow()
     outcome = attempt(root, second)
     assert outcome.exit_code == 0 and written(root, "release_result.json")["result"] == "passed"

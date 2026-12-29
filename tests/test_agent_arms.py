@@ -243,7 +243,8 @@ async def test_a_claude_turn_that_fails_on_its_first_call_spent_nothing() -> Non
     made_clients, _ = paused_client([])
     session = new_session(made_clients, "claude-sonnet-5-5", "native", PROMPT)
     made = await attempt(session, WebTool(FakeRouter(), max_calls=10, clock=FakeClock()), LIMITS)
-    assert made.turns == [] and made.error is not None and made.error.startswith("IndexError: ")
+    assert made.error is not None and made.error.startswith("IndexError: ")
+    assert [(turn.tokens_in, turn.tokens_out, turn.cost_usd) for turn in made.turns] == [(0, 0, 0.0)]
 
 
 async def test_a_native_answer_costs_its_tokens_and_the_vendors_fee_per_search() -> None:

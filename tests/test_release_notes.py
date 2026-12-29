@@ -13,6 +13,7 @@ from tests.release_run_targets_fakes import StoredOutside
 from tests.test_release_report import report, stage
 from tests.test_release_run_cli import ENV, release_run
 from tests.test_release_run_errors import LiveApi
+from tests.test_validation_final_failures import HALF, FailsForGood
 from tests.test_validation_notes_printed import DearerAndSlowerOnOneQuestion, printed_notes
 from tests.test_validation_time_limit import SlowerOnOneQuestion
 from tests.validation_fakes import Workers
@@ -93,10 +94,10 @@ def test_the_report_holds_and_prints_every_stages_notes_in_stage_order_each_with
 
 
 def half_failed(root: Path) -> None:
-    """Half fails, as the candidate answers none of its new questions; full asks them again and passes."""
+    """Half fails, as the candidate answers none of its new questions; those failures stand, so full fails too."""
     piloted(root, TIME_LIMIT, SlowerOnOneQuestion())
-    assert not stage(root, "half", Outside(workers=Workers(by_side={"candidate": {"ok": False}}))).gate.passed
-    assert stage(root, "full", Outside(workers=SlowerOnOneQuestion())).gate.passed
+    assert not stage(root, "half", Outside(workers=FailsForGood(HALF, side="candidate"))).gate.passed
+    assert not stage(root, "full", Outside(workers=SlowerOnOneQuestion())).gate.passed
 
 
 def full_not_shown(root: Path) -> None:

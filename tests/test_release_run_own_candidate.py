@@ -25,7 +25,7 @@ from tests.storage_fakes import MemoryStore
 from tests.test_release_report import stage
 from tests.test_release_run_refused import half_that_crashed
 from tests.test_release_run_upload import BUILT, PILOTED, RECORDS, assert_finished_upload
-from tests.test_validation_release import OneQuestionFails
+from tests.test_validation_final_failures import FailsForGood
 from tests.validation_fakes import FakeWorker, Workers
 from webench.agent.wire import Job
 from webench.api import release_report
@@ -80,7 +80,7 @@ def baseline_of(verdict: str) -> ServedBaseline:
 
 def recorded(root: Path, verdict: str, store: MemoryStore) -> str | None:
     """A first release run that ends in ``verdict`` and is uploaded; the candidate its result names."""
-    workers = OneQuestionFails() if verdict == "gate_failed" else Workers()
+    workers = FailsForGood(side="candidate") if verdict == "gate_failed" else Workers()
     outside = StoredOutside(store=store, baseline=baseline_of(verdict), workers=workers)
     result = attempt(root, outside, results=RESULTS).result
     assert result.result == verdict and COUNTS in table_of(root).read_bytes()
@@ -95,12 +95,13 @@ def assert_given_back(root: Path, baseline: ServedBaseline) -> None:
 
 
 @pytest.mark.parametrize(
-    ("verdict", "asked"), [("passed", CANDIDATE_PAIRS), ("gate_failed", CANDIDATE_PAIRS + 4), ("unchanged", PAIRS)]
+    ("verdict", "asked"), [("passed", CANDIDATE_PAIRS), ("gate_failed", CANDIDATE_PAIRS), ("unchanged", PAIRS)]
 )
 def test_a_new_candidate_an_interrupted_run_built_is_piloted_by_the_same_command(
     root: Path, monkeypatch: pytest.MonkeyPatch, verdict: str, asked: int
 ) -> None:
-    """The base's and alone's answers are shared: only the 4 that failed at ``gate_failed`` are asked again."""
+    """The base's and alone's answers are shared. At ``gate_failed`` the earlier candidate failed s1 for good on both
+    models: the new one is asked it."""
     store, baseline = MemoryStore(), baseline_of(verdict)
     earlier = recorded(root, verdict, store)
     monkeypatch.setattr(BUILDER, changed_builder)

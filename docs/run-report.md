@@ -18,8 +18,9 @@ uv run python -m webench.api.run_report > docs/run-report.schema.json
 |---|---|
 | passed, failed its gate, or stopped early (`incomplete`) | written, after `release_result.json` |
 | unchanged: the candidate matches the baseline | written, with no validation stage |
-| ran again on a folder whose result is finished and about the candidate there and today's released tables | written again from the files on disk |
-| stopped by an error | none: the last report is removed when a run starts its steps |
+| ran again on a folder whose result is finished and about the candidate and the pilot there and today's released tables | written again from the files on disk |
+| stopped by an error | none: the last report is removed |
+| refused before it asked a question | the last report is left as it was |
 | a file the report points to is missing | none: the run stops with an error rather than write a partial report |
 | `release report` refused: the candidate there isn't the one the result is about, or a file of it is missing or changed | the last report is left as it was |
 

@@ -67,7 +67,7 @@ def test_a_missing_model_key_stops_a_run_before_anything_is_asked(root: Path) ->
 
 
 def test_a_missing_model_key_leaves_the_last_result(root: Path) -> None:
-    assert attempt(root, Outside(workers=OneQuestionFails())).result.result == "gate_failed"
+    assert attempt(root, Outside(workers=OneQuestionFails())).result.result == "incomplete"
     before = snapshot(root / "out")
     with pytest.raises(ModelKeyMissing):
         attempt(root, NoOpenAIKey(day=NEXT_DAY))
@@ -93,7 +93,7 @@ def test_the_production_runtime_names_each_models_key() -> None:
 def test_a_crash_takes_the_last_result_out_of_a_local_results_folder(root: Path) -> None:
     results = root / "uploaded"
     first = attempt(root, Outside(workers=OneQuestionFails()), results=str(results))
-    assert first.result.result == "gate_failed" and (results / "release_result.json").is_file()
+    assert first.result.result == "incomplete" and (results / "release_result.json").is_file()
 
     def crash() -> None:
         raise RuntimeError("no worker")

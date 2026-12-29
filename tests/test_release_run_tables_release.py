@@ -25,7 +25,7 @@ from tests.test_release_report_own_candidate import report_command, reported_can
 from tests.test_release_run_own_candidate import COUNTS, OTHER_COUNTS, RESULT_FILES, result_files, uploads
 from tests.test_release_run_recovery import unconfigured
 from tests.test_release_run_upload import BUILT, RECORDS, assert_finished_upload
-from tests.test_validation_release import OneQuestionFails
+from tests.test_validation_final_failures import FailsForGood
 from tests.validation_fakes import Workers
 from webench.errors import ScorerNotConfigured, StageMismatch
 from webench.hashing import canonical_json, sha256_hex
@@ -83,7 +83,7 @@ def first_tables(verdict: str) -> TablesRelease:
 
 def recorded_over(root: Path, verdict: str, store: MemoryStore, *stages: str) -> None:
     """A release run against the first tables release, uploaded, that ends in ``verdict``; then the later stages."""
-    workers = OneQuestionFails() if verdict == "gate_failed" else Workers()
+    workers = FailsForGood(side="candidate") if verdict == "gate_failed" else Workers()
     outside = StoredOutside(store=store, baseline=first_tables(verdict), workers=workers)
     assert attempt(root, outside, results=RESULTS).result.result == verdict
     for name in stages:

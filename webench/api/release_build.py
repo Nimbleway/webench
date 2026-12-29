@@ -14,7 +14,7 @@ from webench.api.layout import VENDOR_CONFIGS_FILE
 from webench.api.release_record import RECORD_FILE, ReleaseRecord, ReleaseTarget
 from webench.api.router_build import BuildToolTableRequest, build_stage2, build_tool_table
 from webench.api.router_build_providers import BuildMethodTableRequest, board_inputs, build_method_table, is_board_input
-from webench.errors import ReleaseCandidateDamaged, ReleaseInputsChanged, UnreadableCandidate
+from webench.errors import ReleaseInputsChanged, UnreadableCandidate
 from webench.hashing import canonical_json, file_sha256
 from webench.release import BENCHMARK_SETS, read_release
 from webench.router.candidate import CANDIDATE_FILE, Artifact, Candidate, read_candidate
@@ -65,13 +65,13 @@ def _is_recorded(candidate: Candidate, folder: Path, name: str) -> bool:
     return (folder / name).is_file() and recorded == file_sha256(folder / name)
 
 
-def check_undamaged(folder: Path) -> None:
-    """ReleaseCandidateDamaged unless candidate.json, every file it records and the score are there as recorded."""
+def damaged_file(folder: Path) -> Path | None:
+    """The first of candidate.json, the files it records and the score that isn't there as recorded; None when all
+    are."""
     if (candidate := _readable(folder)) is None:
-        raise ReleaseCandidateDamaged(str(folder / CANDIDATE_FILE))
-    for name in (*candidate.files, ROUTER_EVAL_FILE):
-        if not _is_recorded(candidate, folder, name):
-            raise ReleaseCandidateDamaged(str(folder / name))
+        return folder / CANDIDATE_FILE
+    names = (*candidate.files, ROUTER_EVAL_FILE)
+    return next((folder / name for name in names if not _is_recorded(candidate, folder, name)), None)
 
 
 def _other_inputs(target: ReleaseTarget, artifact: Artifact, record: ReleaseRecord, baseline: Baseline) -> list[str]:

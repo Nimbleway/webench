@@ -1,6 +1,7 @@
 """The one rule set: which response counts, which verdicts count, which prompts are selected."""
 
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from datetime import datetime
 
 from webench.errors import MixedScorerVersions
 from webench.models import Prompt, Record, Response, Split, Verdict, Vertical
@@ -22,6 +23,19 @@ def final_responses(responses: Iterable[Response]) -> dict[Key, Response]:
     return finals
 
 
+def with_every_try(responses: Sequence[Response]) -> dict[Key, Response]:
+    """The ``final_responses``, each with the steps of every try of its answer: the ones thrown away before it too.
+    The tries of one answer share ``started_at``, which an answer that was asked again since doesn't have."""
+    tries: dict[tuple[Key, datetime], list[Response]] = {}
+    for response in responses:
+        key = (response.prompt_id, response.vendor_config_hash)
+        tries.setdefault((key, response.started_at), []).append(response)
+    return {
+        key: final.model_copy(update={"steps": [step for made in tries[key, final.started_at] for step in made.steps]})
+        for key, final in final_responses(responses).items()
+    }
+
+
 def settled_response(finals: Mapping[Key, Response], prompt_id: str, vendor_config_hash: str) -> Response | None:
     """The final response of a prompt and vendor config when it's settled (not ``pending``); None otherwise."""
     response = finals.get((prompt_id, vendor_config_hash))
@@ -34,11 +48,16 @@ def unanswered(
     config_hash: str,
     redo: Callable[[Response], bool] | None = None,
 ) -> list[Prompt]:
-    """The prompts a vendor or agent config has no ok final answer to, in order: never asked, failed, or lost. A
-    validation asks them (again); a failed answer is asked again because the gate counts only ok ones. With
+    """The prompts a vendor or agent config has no ok final answer to, in order: never asked, failed, or lost. With
     ``redo``, a prompt with a final response is asked again only when ``redo`` accepts that response."""
     again = redo or (lambda final: final.status != "ok")
     return [prompt for prompt in prompts if (final := finals.get((prompt.id, config_hash))) is None or again(final)]
+
+
+def not_settled(final: Response) -> bool:
+    """The ``redo`` of a run whose failed answers stand (``webench validate``): only an answer that was lost, or that
+    failed on our side, is asked again."""
+    return final.status not in ("ok", "vendor_error")
 
 
 def counted_verdicts(

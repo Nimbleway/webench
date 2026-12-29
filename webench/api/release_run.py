@@ -2,18 +2,20 @@
 
 Every input is checked before the folder is touched, then the folder is locked for the whole run. ``release_run.json``
 holds the training date, the baseline and the inputs' sha256s, so the same command on a later day continues the same
-candidate. ``release_result.json`` and then ``run_report.json`` are written last, and the last run's are removed before
-the pilot asks, so a run that fails leaves neither. The folder is uploaded to ``results`` once, at the end: with an
-index when there is a result, without one after an error. A refused run leaves the last result and its upload.
+candidate. Every step is about the released tables the baseline takes when the run starts. ``release_result.json`` and
+then ``run_report.json`` are written last, and the last run's are removed when the pilot asks its first question, so a
+run that fails after that leaves neither. The folder is uploaded to ``results`` once, at the end: with an index when
+there is a result, without one after an error. A run refused without asking leaves the last result and its upload.
 
 A recorded result counts only for the candidate it names and the released tables that was compared with: when an
 interrupted run or a dry run has built another candidate since, or WebRouter takes its tables from a newer release
-today, today's build is piloted, unless a later stage in the folder is about the one before (StageMismatch).
+today, today's build is piloted, unless a later stage in the folder is about the one before (StageMismatch). So it is
+when ``webench validate pilot`` has run another build in the folder since: the stored answers count.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from webench.api.layout import VENDOR_CONFIGS_FILE
@@ -45,23 +47,25 @@ from webench.api.run_report import (
     build_run_report,
     keep_benchmark,
     stage_outcomes,
+    stopped_midway,
     write_run_report,
 )
 from webench.api.validation import validation_runtime
 from webench.config import read_vendor_configs_bytes
 from webench.errors import (
     BoardsAndBenchmark,
-    CheckedModelsChanged,
+    CandidateBuildFailed,
     CorruptRecord,
-    GateThresholdsChanged,
     OldRunFolder,
     ReleaseTargetMissing,
     SpendCapMissing,
     StageMismatch,
     StagesOutOfOrder,
     UnknownSchemaVersion,
+    WebenchError,
 )
 from webench.hashing import sha256_hex
+from webench.models import AgentConfig
 from webench.ports import Clock
 from webench.release import RELEASE_FILE, parse_release, read_release_bytes
 from webench.router.measures import read_board
@@ -70,21 +74,29 @@ from webench.storage import fetch_dataset
 from webench.storage.objects import ObjectStore
 from webench.storage.results import check_results_destination, uploaded_on_error
 from webench.store import FileLock, atomic_write, read_json_record
-from webench.validation.candidate_build import BuildPorts, check_baseline_reads, id_in_release
+from webench.validation.candidate_build import (
+    Baseline,
+    BuildPorts,
+    FetchedBaseline,
+    check_baseline_reads,
+    id_in_release,
+)
 from webench.validation.commands import (
     GATE_FILE,
+    StageOutcome,
     ValidatePlan,
     ValidationRuntime,
-    check_keys,
     plan_validation,
     ready_scorer,
     upload_finished,
     validate,
 )
 from webench.validation.config import webrouter_models
+from webench.validation.environments import CandidateInstall
 from webench.validation.gate import GateResult
+from webench.validation.run import StartWorker, WorkerSession
 from webench.validation.setup import BASELINES, StageInputs, ValidateRequest, check_destinations, stage_inputs
-from webench.validation.stages import ORDER, PILOT, stage_folder
+from webench.validation.stages import ORDER, PILOT, Stage, stage_folder
 
 __all__ = ["ReleaseRunOutcome", "ReleaseRunPlan", "ReleaseRunRequest", "plan_release_run", "release_run"]
 
@@ -181,6 +193,11 @@ def _checked(root: Path, request: ReleaseRunRequest, ports: BuildPorts) -> _Chec
     )
 
 
+def _on_its_baseline(runtime: ValidationRuntime, run: _Checked) -> ValidationRuntime:
+    """``runtime`` with the baseline ``run`` was checked against, for every step after the check."""
+    return replace(runtime, builds=replace(runtime.builds, baseline=FetchedBaseline(run.candidate.baseline)))
+
+
 def _started(run: _Checked, clock: Clock) -> ReleaseRecord:
     """The folder's record, written now for a new run. Read again here: another run may have held the folder since it
     was checked."""
@@ -194,8 +211,7 @@ def _started(run: _Checked, clock: Clock) -> ReleaseRecord:
 
 def _free_steps(root: Path, run: _Checked, record: ReleaseRecord, runtime: ValidationRuntime) -> ValidatePlan | None:
     """Build and score the candidate; what its pilot would ask, or None when it is unchanged, so there is none.
-    StageMismatch when a later stage in the folder ran on another one, or over other released tables than today's."""
-    _check_later_tables(run)
+    StageMismatch when a later stage in the folder ran on another one."""
     build_and_score(root, run.candidate, record, runtime.builds.store)
     check_later_stages(run.out, record.baseline)
     if is_unchanged(run.candidate.folder, run.candidate.baseline):
@@ -242,16 +258,30 @@ def check_later_stages(out: Path, baseline: str) -> None:
             )
 
 
+def later_stage_over_other_tables(out: Path, baseline: Baseline) -> StageOutcome | None:
+    """The first of half and full that ran in ``out`` over another release of the tables than ``baseline``'s: a pilot
+    of a build over those can't share a verdict with it. None when there is none."""
+    later = stage_outcomes(out, ORDER[1:])
+    return next((ran for ran in later if not ran.candidate_release.startswith(f"{baseline.release}+")), None)
+
+
 def _check_later_tables(run: _Checked) -> None:
-    """StageMismatch when half or full ran over another release of the tables than the baseline takes today: a pilot
-    of today's build can't share a verdict with it."""
+    """StageMismatch when half or full ran over another release of the tables than the baseline takes today."""
     baseline = run.candidate.baseline
-    for outcome in stage_outcomes(run.out, ORDER[1:]):
-        if not outcome.candidate_release.startswith(f"{baseline.release}+"):
-            raise StageMismatch(
-                f"{outcome.stage} ran on {outcome.candidate_release} against {outcome.baseline}, and webrouter "
-                f"{baseline.version} now has the tables of release {baseline.release}: start a new --out for them"
-            )
+    if (outcome := later_stage_over_other_tables(run.out, baseline)) is not None:
+        raise StageMismatch(
+            f"{outcome.stage} ran on {outcome.candidate_release} against {outcome.baseline}, and webrouter "
+            f"{baseline.version} now has the tables of release {baseline.release}: start a new --out for them"
+        )
+
+
+def _check_order(out: Path, ran: list[Stage]) -> None:
+    """StagesOutOfOrder unless ``ran``, the stages that ran in ``out``, are the first ones, the pilot included."""
+    if not ran or ran != list(ORDER[: len(ran)]):
+        skipped = next(stage for stage, done in zip(ORDER, [*ran, None], strict=False) if stage != done)
+        raise StagesOutOfOrder(
+            f"{out / VALIDATION_FOLDER}: stages {', '.join(ran) or 'none'} ran; run webench validate {skipped} first"
+        )
 
 
 def combined_result(out: Path, pilot: ReleaseResult) -> ReleaseResult:
@@ -263,16 +293,13 @@ def combined_result(out: Path, pilot: ReleaseResult) -> ReleaseResult:
         raise OldRunFolder(f"{out / RESULT_FILE}: a run from before validation stages; start a new --out")
     outcomes = stage_outcomes(out)
     ran = [outcome.stage for outcome in outcomes]
-    if not ran or ran != list(ORDER[: len(ran)]):
-        skipped = next(stage for stage, done in zip(ORDER, [*ran, None], strict=False) if stage != done)
-        raise StagesOutOfOrder(
-            f"{out / VALIDATION_FOLDER}: stages {', '.join(ran) or 'none'} ran; run webench validate {skipped} first"
-        )
+    _check_order(out, ran)
     for outcome in outcomes:
         if (outcome.baseline, outcome.candidate_release) != (pilot.baseline, pilot.candidate_release):
+            next_step = ": start a new --out" if len(ran) > 1 else ""
             raise StageMismatch(
                 f"{outcome.stage} ran on {outcome.candidate_release} against {outcome.baseline}, the pilot on "
-                f"{pilot.candidate_release} against {pilot.baseline}"
+                f"{pilot.candidate_release} against {pilot.baseline}{next_step}"
             )
     gates = {
         stage: read_json_record(stage_folder(out / VALIDATION_FOLDER, stage) / GATE_FILE, GateResult) for stage in ran
@@ -334,45 +361,77 @@ def _own_result(run: _Checked, *, complete: bool) -> ReleaseResult | None:
     return last
 
 
-def _remove_result(run: _Checked) -> None:
-    run.result_file.unlink(missing_ok=True)
-    (run.out / REPORT_FILE).unlink(missing_ok=True)
+def _cant_change(root: Path, run: _Checked, result: ReleaseResult, runtime: ValidationRuntime) -> bool:
+    """Whether the same command again gives ``result`` again. A failed gate's answers all stand, but its pilot is
+    planned first: that refuses a candidate held to other thresholds or models since."""
+    if result.result == "gate_failed":
+        return plan_validation(root, run.pilot, runtime, run.stage).answers_to_make == 0
+    return result.result in FINISHED
+
+
+@dataclass
+class _LastFiles:
+    """The result and report the folder held when this run started, and whether this run took them away."""
+
+    out: Path
+    removed: bool = False
+
+    def remove(self) -> None:
+        self.removed = True
+        for name in (RESULT_FILE, REPORT_FILE):
+            (self.out / name).unlink(missing_ok=True)
 
 
 @contextmanager
-def _no_result_on_error(run: _Checked, store: ObjectStore | None) -> Iterator[None]:
-    """When the block raises, remove the last result and upload what there is, without an index. A run refused for the
-    thresholds or models its candidate is held to, or for another candidate's later stage, asked nothing, so it leaves
-    the last result and its upload."""
+def _no_result_on_error(run: _Checked, record: ReleaseRecord, store: ObjectStore | None) -> Iterator[_LastFiles]:
+    """When the block raises, remove the last result and upload what there is, without an index. A refusal, which is a
+    WebenchError before the last result was taken away, asked nothing, so it leaves that and its upload as they were.
+    A wheel that can't be built is no refusal, nor is a router file that can't while the folder holds no result."""
+    last = _LastFiles(run.out)
     try:
-        yield
-    except (GateThresholdsChanged, CheckedModelsChanged, StageMismatch):
-        raise
-    except Exception:
+        yield last
+    except Exception as error:
+        refused = isinstance(error, WebenchError) and not isinstance(error, CandidateBuildFailed)
+        if refused and not last.removed and (run.result_file.exists() or is_complete(run.candidate, record)):
+            raise
         with uploaded_on_error(
             lambda: upload_run(run.out, run.results, store, complete=False), f"{run.out} to {run.results}"
         ):
-            _remove_result(run)
+            last.remove()
             raise
+
+
+def _told_when_asking(runtime: ValidationRuntime, tell: Callable[[], None]) -> ValidationRuntime:
+    """``runtime``, calling ``tell`` before each worker starts: that is once there is a question to ask and nothing
+    is left that could refuse the stage."""
+
+    def start(root: Path, env: Env, requirements: Sequence[str], install: CandidateInstall, logs: Path) -> StartWorker:
+        start_worker = runtime.start(root, env, requirements, install, logs)
+
+        async def told(config: AgentConfig) -> WorkerSession:
+            tell()
+            return await start_worker(config)
+
+        return told
+
+    return replace(runtime, start=start)
 
 
 def _new_result(
     root: Path, run: _Checked, record: ReleaseRecord, last: ReleaseResult | None, env: Env, runtime: ValidationRuntime
 ) -> ReleaseResult:
     """Run every step not yet done and write the result; after an error, upload what there is. A validation folder that
-    can't be continued, or a missing key when ``last`` shows there will be a pilot, is refused first. The keys the
-    pilot needs are checked again once the candidate is built, before the recorded result is removed, whichever
-    candidate that is about: a refusal keeps it and its upload, as one in ``_no_result_on_error`` does."""
+    can't be continued, later stages no pilot of today's build can share a verdict with, or a missing key when ``last``
+    shows there will be a pilot, is refused first. The recorded result is removed when the pilot asks its first
+    question. When it asks none, a refusal, also one after the pilot, keeps that result and its upload, whichever
+    candidate it is about."""
     check_destinations(run.stage, run.pilot)
+    _check_later_tables(run)
     if last is not None and last.result != "unchanged":
-        asks = last.failed or last.lost or last.not_asked
+        asks = last.lost or last.not_asked
         ready_scorer(run.pilot, env, runtime, run.inputs.models if asks else ())
-    with _no_result_on_error(run, runtime.builds.store):
+    with _no_result_on_error(run, record, runtime.builds.store) as held:
         plan = _free_steps(root, run, record, runtime)
-    if plan is not None and _last_result(run) is not None:
-        check_keys(root, run.pilot, env, runtime, run.stage)
-    with _no_result_on_error(run, runtime.builds.store):
-        _remove_result(run)
         if plan is None:
             result = ReleaseResult(
                 result="unchanged",
@@ -381,10 +440,11 @@ def _new_result(
                 tables_release=run.candidate.baseline.tables_release,
             )
         else:
-            result = _piloted(root, run, plan, env, runtime)
-            if result.result == "passed" and _later_stages(run.out):
-                # A pilot run again under later stages: the verdict covers them too, as release report's does.
-                result = combined_result(run.out, result)
+            _check_order(run.out, [PILOT, *(outcome.stage for outcome in stage_outcomes(run.out, ORDER[1:]))])
+            result = _piloted(root, run, plan, env, _told_when_asking(runtime, held.remove))
+        if result.result == "passed" and _past_the_pilot(run.out):
+            # A pilot run again under later stages: the verdict covers them too, as release report's does.
+            result = combined_result(run.out, result)
         return write_result(run.out, result)
 
 
@@ -396,13 +456,29 @@ def write_result(out: Path, result: ReleaseResult) -> ReleaseResult:
     return result
 
 
-def _later_stages(out: Path) -> bool:
-    return any(outcome.stage != PILOT for outcome in stage_outcomes(out))
+def _past_the_pilot(out: Path) -> bool:
+    """Whether the verdict on ``out`` is over more than its pilot: a later stage finished there, or the pilot passed
+    and a later one was stopped midway, which leaves the release unfinished."""
+    outcomes = stage_outcomes(out)
+    if any(outcome.stage != PILOT for outcome in outcomes):
+        return True
+    return any(pilot.passed and not pilot.can_change for pilot in outcomes) and stopped_midway(out, ORDER[1:])
+
+
+def _ran_another_pilot(out: Path, result: ReleaseResult) -> bool:
+    """Whether the pilot in ``out`` isn't known to be the one of ``result``, which covers one: ``webench validate
+    pilot`` ran another build there since, or was stopped midway."""
+    if PILOT not in result.stages:
+        return False
+    return stopped_midway(out, (PILOT,)) or any(
+        (pilot.baseline, pilot.candidate_release) != (result.baseline, result.candidate_release)
+        for pilot in stage_outcomes(out, (PILOT,))
+    )
 
 
 def _report_again(run: _Checked, result: ReleaseResult) -> None:
-    """Write a finished result's report again: a run stopped between the two files has none. One that can't be built
-    leaves none, so no report points to a file that is gone."""
+    """Write a finished result's report again: a run stopped between the two files has none, or an earlier result's. One
+    that can't be built leaves none, so no report points to a file that is gone."""
     try:
         report = build_run_report(run.out, result)
     except BaseException:
@@ -423,6 +499,7 @@ def release_run(
     ``request.results``. A refused run uploads nothing."""
     runtime = runtime or validation_runtime()
     run = _checked(root, request, runtime.builds)
+    runtime = _on_its_baseline(runtime, run)
     if (old := _last_result(run)) is not None and old.result != "unchanged" and not old.stages:
         raise OldRunFolder(f"{run.result_file}: a run from before validation stages; start a new --out")
     with FileLock(run.out / RECORD_FILE, owner=RELEASE_OWNER, clock=runtime.clock):
@@ -432,12 +509,12 @@ def release_run(
         if complete := is_complete(run.candidate, record):
             check_later_stages(run.out, record.baseline)
         last = _own_result(run, complete=complete)
-        current = last if complete else None
-        if current is not None and current.result != "unchanged" and _later_stages(run.out):
+        # A result's report must point to the files of its own pilot.
+        current = last if complete and last is not None and not _ran_another_pilot(run.out, last) else None
+        if current is not None and current.result != "unchanged" and _past_the_pilot(run.out):
             # The pilot passed before later stages ran; asking it again would charge it what they asked.
             result = write_result(run.out, combined_result(run.out, current))
-        # Running again can't improve a finished result.
-        elif current is not None and current.result in FINISHED:
+        elif current is not None and _cant_change(root, run, current, runtime):  # running again can't improve it
             result = current
             _report_again(run, result)
         else:
@@ -453,9 +530,11 @@ def plan_release_run(
     from the files built here; ``release_result.json`` and ``request.results`` are left alone."""
     runtime = runtime or validation_runtime()
     run = _checked(root, request, runtime.builds)
+    runtime = _on_its_baseline(runtime, run)
     with FileLock(run.out / RECORD_FILE, owner=RELEASE_OWNER, clock=runtime.clock):
         record = _started(run, runtime.clock)
         check_destinations(run.stage, run.pilot)
+        _check_later_tables(run)
         pilot = _free_steps(root, run, record, runtime)
         later = [] if pilot is None else _later_plans(root, run.pilot, runtime)
         return ReleaseRunPlan(out=run.out, baseline=record.baseline, pilot=pilot, later=later)
