@@ -39,7 +39,8 @@ SOL_NAME = "gpt-6.1-sol"
 
 def counting(measure: Measure, part: PairedDiff | Change, questions: int | None, pairs: int) -> dict[str, Any]:
     """``part`` compared on that many ``questions``, with that many pairs of answers."""
-    return {measure: part.model_copy(update={"questions": questions, "n" if measure == "quality" else "pairs": pairs})}
+    counts = {"n": pairs} if measure == "quality" else {"pairs": pairs, "typical_pairs": pairs}
+    return {measure: part.model_copy(update={"questions": questions, **counts})}
 
 
 def past(measure: Measure, questions: int | None, pairs: int = 400) -> dict[str, Any]:
@@ -113,17 +114,19 @@ def test_a_group_fails_a_limit_only_from_min_group_questions_compared_questions_
 
 @pytest.mark.parametrize("measure", SPENT)
 @pytest.mark.parametrize("typical_high", [0.05, 0.3], ids=["typical within the limit", "typical not shown"])
-@pytest.mark.parametrize("questions", [200, 19])
-def test_a_groups_total_past_the_limit_never_fails_or_notes_it_and_the_whole_comparisons_total_fails_it(
-    tmp_path: Path, measure: Measure, typical_high: float, questions: int
+@pytest.mark.parametrize(("questions", "noted"), [(200, [{SONNET}]), (19, [])])
+def test_a_groups_total_past_the_limit_never_fails_it_and_is_noted_once_and_the_whole_comparisons_total_fails_it(
+    tmp_path: Path, measure: Measure, typical_high: float, questions: int, noted: list[set[str]]
 ) -> None:
     dearer = group(**total_past(measure, questions, typical_high=typical_high))
     result = held(compared(tmp_path / "group", groups=[dearer]), measure)
-    assert (result.verdict, result.reasons, result.notes) == ("passed", [], [])
+    assert (result.verdict, result.reasons) == ("passed", [])
+    assert [naming((SONNET,), [note]) for note in result.notes] == noted
 
     whole = total_past(measure, 200, typical_high=typical_high)
     result = held(compared(tmp_path / "whole", groups=[dearer], **whole), measure)
-    assert (result.verdict, result.notes) == ("failed", [])
+    assert result.verdict == "failed"
+    assert [naming((SONNET,), [note]) for note in result.notes] == noted
     assert result.reasons and not naming((SONNET,), result.reasons)
 
 

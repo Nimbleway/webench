@@ -14,7 +14,7 @@ from webench.api.layout import VENDOR_CONFIGS_FILE
 from webench.api.release_record import RECORD_FILE, ReleaseRecord, ReleaseTarget
 from webench.api.router_build import BuildToolTableRequest, build_stage2, build_tool_table
 from webench.api.router_build_providers import BuildMethodTableRequest, board_inputs, build_method_table, is_board_input
-from webench.errors import ReleaseInputsChanged, UnreadableCandidate
+from webench.errors import ReleaseCandidateDamaged, ReleaseInputsChanged, UnreadableCandidate
 from webench.hashing import canonical_json, file_sha256
 from webench.release import BENCHMARK_SETS, read_release
 from webench.router.candidate import CANDIDATE_FILE, Artifact, Candidate, read_candidate
@@ -24,7 +24,7 @@ from webench.router.stage2 import STAGE2_FILE
 from webench.router.tool_table import TOOL_TABLE_FILE
 from webench.storage import Dataset
 from webench.storage.objects import ObjectStore
-from webench.validation.candidate_build import Baseline, checked_candidate
+from webench.validation.candidate_build import Baseline, candidate_id, checked_candidate
 
 TARGET_FILES: Mapping[ReleaseTarget, str] = MappingProxyType(
     {"tool_table": TOOL_TABLE_FILE, "stage2": STAGE2_FILE, "method_table": METHOD_TABLE_FILE}
@@ -43,13 +43,18 @@ class CandidateSpec:
     cache: Path
 
 
+def _readable(folder: Path) -> Candidate | None:
+    """The folder's candidate.json; None too for one that can't be read."""
+    try:
+        return read_candidate(folder)
+    except UnreadableCandidate:
+        return None
+
+
 def _recorded(folder: Path, record: ReleaseRecord) -> Candidate | None:
     """The folder's candidate.json; None too for one that can't be read or that holds a file this run doesn't build,
     since every file can be built again."""
-    try:
-        candidate = read_candidate(folder)
-    except UnreadableCandidate:
-        return None
+    candidate = _readable(folder)
     own = {TARGET_FILES[target] for target in record.inputs.targets}
     return candidate if candidate is not None and own >= set(candidate.files) else None
 
@@ -58,6 +63,15 @@ def _is_recorded(candidate: Candidate, folder: Path, name: str) -> bool:
     """Whether the folder's ``name`` is still the file ``candidate`` records."""
     recorded = {**candidate.files, **candidate.evaluations}.get(name)
     return (folder / name).is_file() and recorded == file_sha256(folder / name)
+
+
+def check_undamaged(folder: Path) -> None:
+    """ReleaseCandidateDamaged unless candidate.json, every file it records and the score are there as recorded."""
+    if (candidate := _readable(folder)) is None:
+        raise ReleaseCandidateDamaged(str(folder / CANDIDATE_FILE))
+    for name in (*candidate.files, ROUTER_EVAL_FILE):
+        if not _is_recorded(candidate, folder, name):
+            raise ReleaseCandidateDamaged(str(folder / name))
 
 
 def _other_inputs(target: ReleaseTarget, artifact: Artifact, record: ReleaseRecord, baseline: Baseline) -> list[str]:
@@ -166,6 +180,12 @@ def build_and_score(root: Path, spec: CandidateSpec, record: ReleaseRecord, stor
                 cache=spec.cache,
             )
         )
+
+
+def id_on_disk(folder: Path, baseline_version: str) -> str | None:
+    """The id the candidate in ``folder`` is built under over that baseline; None for a folder with no candidate."""
+    candidate = read_candidate(folder)
+    return None if candidate is None else candidate_id(baseline_version, candidate.files)
 
 
 def _undated(data: bytes) -> bytes:

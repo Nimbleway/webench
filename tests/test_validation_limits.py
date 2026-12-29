@@ -54,6 +54,7 @@ def change(
         candidate=1.0,
         typical=typical,
         total=sums,
+        typical_pairs=2 * questions,
         unpriced_steps=unpriced_steps,
     )
 

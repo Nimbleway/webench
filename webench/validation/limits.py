@@ -3,11 +3,13 @@ answers may cost and take, against base.
 
 Each limit is passed, failed or not shown. A difference that isn't shown is no evidence that there is none, so a small
 or noisy run ends as not shown, never as passed. Few questions can all go one way by chance, so the whole comparison,
-a model or a kind of question fails a limit only on ``min_group_questions`` compared questions or more.
+a model or a kind of question fails a limit only on ``min_group_questions`` compared questions or more. For cost and
+time, a model or a kind of question also needs that many pairs of answers its typical answer averages.
 
 Cost and time are held to the limit by the typical answer and by the total. Either fails it once its whole range is past
 it. To pass, the typical answer's whole range has to be within it, and for cost the measured total too. A few very slow
-answers can decide the total time, so its measured value alone never keeps time from passing: a note gives it."""
+answers can decide the total time, so its measured value alone never keeps time from passing: a note gives it. They
+decide the total of one model or kind of question more easily still, so it is only ever noted."""
 
 import math
 from collections.abc import Mapping, Sequence
@@ -56,7 +58,15 @@ class LimitResult(Record):
     ci95: tuple[float, float] | None
     total: float | None = None  # the measured change of the summed cost or time
     reasons: list[str] = []  # why it isn't passed, naming a model or kind of question that is shown past the limit
-    notes: list[str] = []  # what is past the limit but not counted: a group on too few questions, or the total time
+    # what is past the limit but not counted: a group on too few questions or pairs, a group's total, the total time
+    notes: list[str] = []
+
+
+class _GroupFindings(Record):
+    """What is past a limit among the groups: ``past`` fails it, ``notes`` don't."""
+
+    past: list[str]
+    notes: list[str]
 
 
 def _number(measure: Measure, limit: float, value: float) -> str:
@@ -126,6 +136,37 @@ def _too_few(questions: int | None, min_group_questions: int) -> str | None:
     return None
 
 
+def _check_groups(
+    measure: Measure, limit: float, groups: Sequence[tuple[str, PairedDiff | Change]], min_group_questions: int
+) -> _GroupFindings:
+    """Each named group held to ``limit`` by its typical answer; its total, which a few answers decide, is noted."""
+    allowed = _allowed(measure, limit)
+    past: list[str] = []
+    notes: list[str] = []
+    for name, compared in groups:
+        few = _too_few(compared.questions, min_group_questions)
+        if _is_past(compared, limit, with_total=False):
+            changed = _changes(measure, limit, compared, with_total=False)
+            found = f"{measure} for {name} is past the limit ({allowed}): {changed}"
+            uncounted = few
+            if few is None and isinstance(compared, Change) and compared.typical_pairs < min_group_questions:
+                uncounted = (
+                    f"too few pairs of answers with a {measure} on both sides ({compared.typical_pairs}, "
+                    f"min_group_questions is {min_group_questions})"
+                )
+            if uncounted is None:
+                past.append(found)
+                continue
+            notes.append(f"{found}; not counted: {uncounted}")
+        if few is None and isinstance(compared, Change) and compared.total.ci95[0] > limit + TOLERANCE:
+            changed = _with_range(measure, limit, compared.total.change, compared.total.ci95)
+            notes.append(
+                f"{measure} in total for {name} is past the limit ({allowed}): changed by {changed}; not counted: a "
+                "few answers can decide one group's total"
+            )
+    return _GroupFindings(past=past, notes=notes)
+
+
 def _check(
     measure: Measure,
     limit: float,
@@ -136,31 +177,21 @@ def _check(
     few: str | None,
     unusable: str | None = None,
 ) -> LimitResult:
-    """``whole`` and each named group held to ``limit``, a group without its total: that swings with a few answers.
-    ``few`` says why the stage can't show the limit to be kept, ``unusable`` why ``whole`` can't show anything. A pass
-    with the measured total past the limit has a note on it."""
+    """``whole`` and each named group held to ``limit``. ``few`` says why the stage can't show the limit to be kept,
+    ``unusable`` why ``whole`` can't show anything. A pass with the measured total past the limit has a note on it."""
     allowed = _allowed(measure, limit)
     unshown = f"{measure} is not shown to be within the limit ({allowed})"
     if whole is None:
         reason = f"{unshown}: {few or 'nothing to compare'}"
         return LimitResult(measure=measure, verdict="not_shown", limit=limit, change=None, ci95=None, reasons=[reason])
     changes = _changes(measure, limit, whole, with_total=True)
-    past: list[str] = []
-    notes: list[str] = []
+    found = _check_groups(measure, limit, groups, min_group_questions)
+    past, notes = found.past, found.notes
     uncounted = None
     if _is_past(whole, limit, with_total=True):
         uncounted = _too_few(whole.questions, min_group_questions)
         if uncounted is None:
-            past.append(f"{measure} is past the limit ({allowed}): {changes}")
-    for name, compared in groups:
-        if not _is_past(compared, limit, with_total=False):
-            continue
-        changed = _changes(measure, limit, compared, with_total=False)
-        found = f"{measure} for {name} is past the limit ({allowed}): {changed}"
-        if why := _too_few(compared.questions, min_group_questions):
-            notes.append(f"{found}; not counted: {why}")
-        else:
-            past.append(found)
+            past = [f"{measure} is past the limit ({allowed}): {changes}", *past]
     doubts = [why for why in (unusable, few, uncounted) if why]
     verdict: LimitVerdict = "passed"
     reasons: list[str] = []

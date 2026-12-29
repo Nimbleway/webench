@@ -1,11 +1,11 @@
 """``webench validate``: one stage of a validation, start to finish.
 
 A stage is a pipeline: set up (``setup.set_up``: the baseline fetched and the candidate WebRouter built), open the
-folder, fix the gate's thresholds when it is the candidate's first past the pilot (``fixed_thresholds``), ask every
-model on both sides and alone what it hasn't answered yet, judge the answers, write the stage's
-``report.json``, gate it into ``gate.json``, write ``outcome.json``, and upload the folder to ``--results`` when
-given. The stages share one folder, named for the suite unless ``--out`` names it, so a later stage keeps an earlier
-one's answers, and the same command again resumes. Each stage's own files are in ``stages/<stage>/``.
+folder, fix the gate's thresholds and the agent configs when it is the candidate's first past the pilot
+(``fixed_thresholds``), ask every model on both sides and alone what it hasn't answered yet, judge the answers, write
+the stage's ``report.json``, gate it into ``gate.json``, write ``outcome.json``, and upload the folder to
+``--results`` when given. The stages share one folder, named for the suite unless ``--out`` names it, so a later stage
+keeps an earlier one's answers, and the same command again resumes. Each stage's own files are in ``stages/<stage>/``.
 
 The stage's cap holds answers and judging of the questions it adds to the stage before, over every attempt: what
 earlier attempts spent is read back from the folder (``stage_spend``), so running again never resets it. No new
@@ -294,6 +294,15 @@ def ready_scorer(
     return scorer
 
 
+def check_keys(
+    root: Path, request: ValidateRequest, env: Env, runtime: ValidationRuntime, checked: StageInputs
+) -> None:
+    """Refuse the stage as ``validate`` would for a key it needs that isn't set, with nothing asked or written to its
+    folder. ``checked`` as for ``set_up``."""
+    setup = set_up(root, request, runtime.builds, checked)
+    ready_scorer(request, env, runtime, {config.model for config in _to_make(setup)}, setup)
+
+
 def validate(
     root: Path, request: ValidateRequest, env: Env, runtime: ValidationRuntime, checked: StageInputs | None = None
 ) -> ValidateOutcome:
@@ -333,7 +342,8 @@ def _stage(
     before = total(_spent(setup, folder).values())
     if setup.stage != PILOT:
         candidate = setup.sides.candidate.webrouter
-        fix_thresholds(folder, candidate, setup.stage, setup.inputs.thresholds, runtime.clock)
+        thresholds = setup.inputs.thresholds
+        fix_thresholds(folder, candidate, setup.stage, thresholds, setup.config_hashes, runtime.clock)
     tally = _answer(root, setup, folder, env, runtime, before)
     # Every answer paid for is judged: asking stopped with its judging held back from the cap.
     judged = judge(folder, setup, scorer, runtime.clock)

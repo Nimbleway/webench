@@ -18,9 +18,10 @@ uv run python -m webench.api.run_report > docs/run-report.schema.json
 |---|---|
 | passed, failed its gate, or stopped early (`incomplete`) | written, after `release_result.json` |
 | unchanged: the candidate matches the baseline | written, with no validation stage |
-| ran again on a folder whose result is finished | written again from the files on disk |
+| ran again on a folder whose result is finished and about the candidate there and today's released tables | written again from the files on disk |
 | stopped by an error | none: the last report is removed when a run starts its steps |
 | a file the report points to is missing | none: the run stops with an error rather than write a partial report |
+| `release report` refused: the candidate there isn't the one the result is about, or a file of it is missing or changed | the last report is left as it was |
 
 ## Fields
 
@@ -29,7 +30,7 @@ uv run python -m webench.api.run_report > docs/run-report.schema.json
 | `schema_version` | `2`. A reader refuses a version it doesn't know | the report |
 | `baseline` | the released version the candidate is compared with | the record step |
 | `inputs` | path to `release_run.json`: training date and the sha256 of every input | the record step |
-| `result` | path to `release_result.json`: the verdict and its counts | the gate |
+| `result` | path to `release_result.json`: the verdict, its counts and the notes of every stage's gate | the gate |
 | `candidate` | path to `candidate/candidate.json`: each router file built, its sha256, replaced or kept | the build: tool table, depth model, provider table |
 | `router_eval` | path to `candidate/router_eval.json`: accuracy and macro F1 per evaluation set, for the tool table and the depth model | the router eval |
 | `boards` | sha256 of each judged board the provider table is trained on | the record step, from the boards given |

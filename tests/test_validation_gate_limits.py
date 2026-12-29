@@ -142,7 +142,8 @@ def test_a_quality_limit_replaces_the_rule_against_any_shown_loss_and_notes_the_
     by_old_rule = [failure for failure in result.failures if failure.endswith(OLD_RULE)]
     assert len(by_old_rule) == (1 if verdict == "failed" and "max_quality_loss" not in limits else 0)
     assert bool(result.failures) == (verdict == "failed")
-    assert noted is None or ("quality" in named(result.notes)) == noted
+    checked = [note for note in result.notes if "not checked" not in note]
+    assert noted is None or ("quality" in named(checked)) == noted
     assert set(limits_of(result)) == {setting.split("_")[1] for setting in limits}
 
 

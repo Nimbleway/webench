@@ -118,9 +118,9 @@ def _required(out: Path, name: str) -> str:
     return name
 
 
-def stage_outcomes(out: Path) -> list[StageOutcome]:
-    """The outcome of each stage that finished a run in ``out``, in stage order."""
-    found = (read_json_record(out / _stage_file(stage, OUTCOME_FILE), StageOutcome) for stage in ORDER)
+def stage_outcomes(out: Path, stages: tuple[Stage, ...] = ORDER) -> list[StageOutcome]:
+    """The outcome of each of ``stages`` that finished a run in ``out``, in stage order."""
+    found = (read_json_record(out / _stage_file(stage, OUTCOME_FILE), StageOutcome) for stage in stages)
     return [outcome for outcome in found if outcome is not None]
 
 
