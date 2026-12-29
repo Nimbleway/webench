@@ -11,6 +11,11 @@ Each version is the data release the package ships.
 - A method table can name one arm per method to try first (`first`). It leads calls without a cost budget that ask for
   `quality`, `balanced` or nothing. A release that names an arm it has no row for doesn't load.
 
+### Fixed
+
+- A research or browse call with a cost budget keeps its method when none of the backends it can use has a row in the
+  method table. It ran search (or extract) instead, as if those backends cost more than half the budget.
+
 ## [0.2.0]
 
 ### Added
