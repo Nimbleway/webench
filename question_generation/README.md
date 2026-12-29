@@ -11,7 +11,8 @@ No gold answers are stored. No benchmarked vendor's search is called. No human r
 1. **Find a change** (`feeds`): about 35 free, public, primary feeds across 15 categories (SEC filings, press wires,
    Crossref, arXiv, NWS, Federal Register, city open data, recalls, GitHub releases, Kagi Small Web...). Up to
    `--per-feed` dated events per feed.
-2. **Fetch the page** (`pages`): the event's page as plain text (trafilatura), cut to 6,000 characters. A feed record
+2. **Fetch the page** (`pages`): the event's page as plain text (trafilatura), cut to 6,000 characters (60,000 for deep
+   sources). A feed record
    that is its own page (an NWS alert, a city licence row) is used as is; a long feed summary stands in for a page
    that won't fetch.
    A page is read only when its site's `robots.txt` allows it, at every address it sends us on to. A site whose
@@ -41,7 +42,7 @@ uv run question-generation --mode smoke --out runs/smoke --v1-data path/to/verti
 
 Modes: `smoke` (one per cell, 30 candidates), `pilot` (341 kept), `round1`, `round2`, `round3` (dress rehearsal,
 about 180 kept), `research_e2e` and `search_e2e` (60 kept per category), and the probes `research_v21`,
-`research_v22`, `search_v21`. Other options: `--per-feed`, `--seed`, `--concurrency`, `--categories` (a re-run of some
+`research_v22`, `search_v21`, `search_deep` and `research_deep` (below). Other options: `--per-feed`, `--seed`, `--concurrency`, `--categories` (a re-run of some
 categories), `--per-cat` (scale a probe), `--exclude-runs` (skip pages earlier runs used).
 
 To merge finished runs and select again with no model calls (a category re-run replaces that category's earlier
@@ -54,6 +55,31 @@ uv run question-generation --reselect runs/pilot runs/pilot_weather --out runs/p
 Each run folder gets `events.jsonl`, `feed_stats.json`, `candidates.jsonl`, `kept.jsonl` and `report.json`. The raw
 rows can name people from social and personal-site feeds, so `.gitignore` keeps them out of git; the aggregates can be
 committed.
+
+### Deep sources
+
+Press releases, recalls and release notes are on top of every index, so an assistant's own search settles what is asked
+of them, and such a question can't separate providers. `search_deep` and `research_deep` read other sources
+(`deep_feeds`): long documents a professional opens for a figure that a search result's few lines don't show.
+
+| Source | Recipe | Mode |
+| --- | --- | --- |
+| New arXiv papers at their full text (`arxiv.org/html`), not the abstract page | `full_text` | `search_deep` |
+| Federal Register rules of 4 to 8 printed pages: fees, limits, quotas, dates | `full_text` | `search_deep` |
+| U.S. import duty rates per company on one product, from two notices | `joined` | `search_deep` |
+| The same from three or four notices, one per country and kind of duty | `joined` | `research_deep` |
+
+- **Text:** a page is read to 60,000 characters instead of 6,000. A joined question's text holds every page it needs,
+  each under its address, for the writer, the checker and the hard filter's marker alike. If one page is missing, the
+  question is dropped. Its kept row lists the other pages in `linked_urls`. `--exclude-runs` compares them; `merge`
+  compares only `source_url`.
+- **Question:** about 12 words, mostly keywords, often a short list, never about a private person.
+- **Two more checks:** the text settles the whole answer (`not_settled`), and the answer isn't in a title, abstract or
+  summary, or in one joined page alone (`not_buried`).
+- **Cost:** by estimate about $0.07 per question written, against about $0.01 for the other modes: the text is longer.
+
+Left out: SEC filings (a contact is required), ClinicalTrials.gov's API and PyPI's JSON (closed by `robots.txt`), GAO
+(refuses programs), NTSB reports (PDF) and court opinions (they name private people).
 
 **V1 data.** `--v1-data` is the folder of V1 dataset JSON Lines files (`data_sets/webrouter-v1/`, not part of the public
 repo). Every `*.jsonl` there is used for dedupe, and `train.jsonl` and `test.jsonl` for style exemplars.
@@ -157,7 +183,9 @@ uv run mypy src
   source counted it as 0.
 - `--exclude-runs` also leaves out a Federal Register document an earlier run used under its federalregister.gov URL.
 
+- `search_deep` and `research_deep` are new, with their own feeds, recipes and checks. The other modes don't change.
+
 Everything else (prompts, categories, quotas, the random draws for a given seed, model calls and their token limits,
 check gates, selection order, the kept record and its id) matches the source. A one-off comparison against the
-source code gave identical plans, selections and reports for every mode, identical prompts and model calls in
+source code gave identical plans, selections and reports for every mode it has, identical prompts and model calls in
 `build_one`, and identical feed parsing on the test fixtures.

@@ -22,7 +22,7 @@ from question_generation import fit, hard, locations, merge, overlap, recipes
 from question_generation.assistants import Assistants
 from question_generation.llm import API_KEYS, LLM, Spend
 from question_generation.modes import CATEGORIES, MODES
-from question_generation.pages import fetch_pages, with_feed_text
+from question_generation.pages import fetch_pages, urls_of_row, with_feed_text
 from question_generation.pipeline import Options, reselect, run
 from question_generation.records import Json
 from question_generation.selection import read_jsonl
@@ -151,7 +151,7 @@ def run_hard(args: argparse.Namespace) -> None:
     spend = Spend()
 
     async def go() -> list[hard.HardRow]:
-        got = await fetch_pages(sorted({r["source_url"] for r in rows}))
+        got = await fetch_pages(sorted({url for r in rows for url in urls_of_row(r)}))
         pages = with_feed_text(got.text, read_jsonl(args.run / "events.jsonl"))  # type: ignore[arg-type]
         return await hard.filter_run(
             Assistants(spend),

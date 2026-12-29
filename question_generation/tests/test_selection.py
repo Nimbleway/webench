@@ -57,6 +57,8 @@ def test_duplicate_of() -> None:
         ("research_v21", 7, 56),
         ("research_v22", 7, 56),
         ("search_v21", 7, 56),
+        ("search_deep", 2, 16),
+        ("research_deep", 1, 8),
     ],
 )
 def test_targets(mode: str, cells: int, total: int) -> None:
@@ -101,6 +103,13 @@ def test_row_id_matches_the_source_script() -> None:
     rec = selection.row(passing("search:people:0", "who leads finance at example corp now"))
     assert rec["id"] == "v2:search:b728c73699f1"  # what the original script gave this candidate
     assert (rec["split"], rec["writer_model"]) == ("pilot", "claude-sonnet-5-5")
+
+
+def test_a_joined_question_lists_the_other_pages_it_needs() -> None:
+    c = passing("search:gov/legal:0", "final duty rates invented widgets freedonia sylvania")
+    assert "linked_urls" not in selection.row(c)
+    c["event"]["linked_urls"] = ["https://example.com/b"]
+    assert selection.row(c)["linked_urls"] == ["https://example.com/b"]
 
 
 def test_v1_inputs(tmp_path: Path) -> None:

@@ -5,7 +5,16 @@ import asyncio
 import httpx
 from conftest import make_event
 
-from question_generation.pages import PAGE_CHARS, PATIENCE_S, Fetched, fetch_pages, page_text, with_feed_text
+from question_generation.pages import (
+    DEEP_PAGE_CHARS,
+    PAGE_CHARS,
+    PATIENCE_S,
+    Fetched,
+    fetch_pages,
+    page_text,
+    with_feed_text,
+)
+from question_generation.records import Event
 
 
 def test_page_text_extracts_html() -> None:
@@ -19,8 +28,8 @@ def test_page_text_extracts_html() -> None:
 
 
 def test_page_text_keeps_plain_text_and_cuts() -> None:
-    r = httpx.Response(200, headers={"content-type": "application/json"}, text="x" * (PAGE_CHARS + 10))
-    assert page_text(r) == "x" * PAGE_CHARS
+    r = httpx.Response(200, headers={"content-type": "application/json"}, text="x" * (DEEP_PAGE_CHARS + 10))
+    assert page_text(r) == "x" * DEEP_PAGE_CHARS
 
 
 def test_with_feed_text() -> None:
@@ -34,6 +43,29 @@ def test_with_feed_text() -> None:
     assert got["https://u/sum"] == f"Example Corp appoints new CEO\n2026-11-20\n{'s' * 200}"
     assert "https://u/short" not in got
     assert got["https://u/ok"] == "p" * 200
+
+
+def deep_event(*linked: str) -> Event:
+    e = make_event(url="https://u/a")
+    e["recipe"], e["linked_urls"] = "joined", list(linked)
+    return e
+
+
+def test_only_an_event_with_a_recipe_is_read_past_the_opening() -> None:
+    pages = {"https://u/a": "a" * (PAGE_CHARS + 10), "https://u/b": "b" * (PAGE_CHARS + 10)}
+    got = with_feed_text(pages, [deep_event(), make_event(url="https://u/b")])
+    assert got["https://u/a"] == f"=== https://u/a ===\n{pages['https://u/a']}"
+    assert got["https://u/b"] == "b" * PAGE_CHARS
+
+
+def test_joined_pages_stand_under_their_addresses() -> None:
+    pages = {"https://u/a": "a" * 200, "https://u/b": "b" * 200}
+    got = with_feed_text(pages, [deep_event("https://u/b")])
+    assert got["https://u/a"] == f"=== https://u/a ===\n{'a' * 200}\n\n=== https://u/b ===\n{'b' * 200}"
+
+
+def test_a_joined_page_that_is_missing_leaves_no_text() -> None:
+    assert with_feed_text({"https://u/a": "a" * 200}, [deep_event("https://u/b")])["https://u/a"] == ""
 
 
 ROBOTS = "User-agent: *\nDisallow: /private\n"

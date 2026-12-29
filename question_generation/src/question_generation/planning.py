@@ -49,7 +49,7 @@ def draw(tool: str, cat: str, n_keep: int, mode: str, reference_date: str, rng: 
         diffs, recipes = ["hard"] * n, [PROBE_RECIPES[mode]] * n
     if mode in BALANCED_MODES:
         styles = ROUND3_STYLES[tool]
-        if tool == "search" and mode != "search_v21":
+        if tool == "search" and mode not in PROBE_RECIPES:
             recipes = (SEARCH_RECIPE_MIX.get(mode, DEFAULT_SEARCH_RECIPE_MIX) * n)[:n]
             rng.shuffle(recipes)
     elif mode in EFFORT_MODES:
@@ -75,7 +75,7 @@ def candidate(
         "event": e,
         "effort_design": effort,
         "round": d.mode,
-        "recipe": recipe,
+        "recipe": e.get("recipe", recipe),
     }
 
 

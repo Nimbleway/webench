@@ -9,11 +9,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
-from question_generation import feeds
+from question_generation import deep_feeds, feeds
 from question_generation.checking import check, drop_reason, noweb
 from question_generation.llm import LLM, Asker, Spend
 from question_generation.overlap import fr_document
-from question_generation.pages import MIN_PAGE_CHARS, fetch_pages, with_feed_text
+from question_generation.pages import MIN_PAGE_CHARS, fetch_pages, urls_of, urls_of_row, with_feed_text
 from question_generation.planning import plan
 from question_generation.records import Candidate, Cell, Event, Json
 from question_generation.report import report
@@ -94,12 +94,12 @@ def targets(opts: Options) -> dict[Cell, int]:
 def usable_events(events: list[Event], opts: Options) -> list[Event]:
     """Events minus pages earlier runs already used, limited to --categories."""
     if opts.exclude_runs:
-        used = {r["source_url"] for d in opts.exclude_runs for r in read_jsonl(d / "kept.jsonl")}
+        used = {url for d in opts.exclude_runs for r in read_jsonl(d / "kept.jsonl") for url in urls_of_row(r)}
         # Older runs stored a Federal Register document's federalregister.gov URL and the feed now gives its GovInfo
         # one, so the document number is compared too; otherwise the page is written again and `merge` refuses it.
         used_documents = {doc for url in used if (doc := fr_document(url))}
         n0 = len(events)
-        events = [e for e in events if e["url"] not in used and fr_document(e["url"]) not in used_documents]
+        events = [e for e in events if not any(url in used or fr_document(url) in used_documents for url in urls_of(e))]
         print(f"[1b] left out {n0 - len(events)} events whose pages earlier runs used", flush=True)
     if opts.categories:
         events = [e for e in events if e["category"] in opts.categories]
@@ -116,7 +116,7 @@ async def candidates_and_pages(
 ) -> tuple[list[Candidate], dict[str, str]]:
     """Plan the candidates and fetch the pages they need (step 2)."""
     cands = plan(events, tgt, opts.mode, rng, dt.date.today().isoformat())
-    urls = sorted({c["event"]["url"] for c in cands if "page_text" not in c["event"]})
+    urls = sorted({url for c in cands if "page_text" not in c["event"] for url in urls_of(c["event"])})
     got = await fetch_pages(urls)
     pages = with_feed_text(got.text, events)
     fetched = sum(1 for u in urls if len(pages.get(u, "")) >= MIN_PAGE_CHARS)
@@ -130,7 +130,8 @@ async def run(opts: Options) -> Json:
     """Find changes, fetch pages, write, check, select; writes events, candidates, kept rows and the report."""
     opts.out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    events, feed_stats = feeds.discover(per_feed=opts.per_feed, seed=opts.seed)
+    read = deep_feeds.FEEDS_BY_MODE.get(opts.mode, feeds.FEEDS)
+    events, feed_stats = feeds.discover(per_feed=opts.per_feed, seed=opts.seed, feeds=read)
     write_jsonl(opts.out / "events.jsonl", events)
     (opts.out / "feed_stats.json").write_text(json.dumps(feed_stats, indent=1))
     n_ok = sum(1 for v in feed_stats.values() if v["available"])

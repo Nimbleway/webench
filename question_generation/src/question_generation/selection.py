@@ -12,7 +12,9 @@ from question_generation.modes import (
     E2E_CATS,
     P1_RESEARCH,
     P1_SEARCH,
+    RESEARCH_DEEP_CATS,
     ROUND1_CATS,
+    SEARCH_DEEP_CATS,
     SEARCH_E2E_CATS,
     TOOLS,
     V21_CATS,
@@ -93,6 +95,8 @@ TARGETS: dict[str, Callable[[], dict[Cell, int]]] = {
     "research_v21": lambda: grid(("research",), V21_CATS, 8),
     "research_v22": lambda: grid(("research",), V21_CATS, 8),
     "search_v21": lambda: grid(("search",), SEARCH_E2E_CATS, 8),
+    "search_deep": lambda: grid(("search",), SEARCH_DEEP_CATS, 8),
+    "research_deep": lambda: grid(("research",), RESEARCH_DEEP_CATS, 8),
 }
 """Kept-question target per (tool, category), per mode."""
 
@@ -122,6 +126,8 @@ def row(c: Candidate) -> Json:
         # candidates from runs before modes were recorded carry no round
         "split": c.get("round") or ("round1" if c.get("effort_design") else "pilot"),
     }
+    if linked := e.get("linked_urls"):
+        rec["linked_urls"] = linked
     rec["id"] = "v2:" + c["tool"] + ":" + hashlib.sha256(json.dumps(rec, sort_keys=True).encode()).hexdigest()[:12]
     return rec
 
