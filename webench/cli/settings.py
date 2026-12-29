@@ -18,7 +18,7 @@ from pydantic_settings import (
 from webench.models import Server
 from webench.scoring.checks import closed_book, pairwise, planted_errors
 from webench.scoring.policy import EvidencePolicy
-from webench.validation.stages import Replay, Stage
+from webench.validation.stages import PROOF_STEPS, ProofStepName, Replay, Stage
 
 RunTool = Literal["search", "research"]  # the tools `webench run` benchmarks; models.Tool names all four
 
@@ -488,8 +488,28 @@ class ReleaseBenchmark(BaseModel):
     )
 
 
+class ReleaseProof(BaseModel):
+    """The whole proof from one file: ask every vendor, check the questions can rank them, build the router, validate it
+    through full, report, and write the site's file. The same command again keeps what passed and carries on."""
+
+    config: Path = Field(
+        description="The proof file (TOML): the questions, the judge, the router's data and baseline (docs/proof.md)."
+    )
+    out: str = Field(description="The proof's local folder; the same --out again resumes it.")
+    through: ProofStepName = Field(default=PROOF_STEPS[-1], description="Stop after this step.")
+    release: Path | None = Field(default=None, description="The release settings; the repo's release.toml if unset.")
+    cache: Path = Field(default=Path(".cache"), description="Where datasets and WebRouter builds are kept.")
+    dry_run: bool = Field(
+        default=False,
+        description="Check the questions, the judge and the keys, and show what is done and the most each step left "
+        "may spend; no paid call, nothing written.",
+    )
+
+
 class ReleaseGroup(BaseModel):
     """A router release, from training data to a gate."""
+
+    proof: CliSubCommand[ReleaseProof] = Field(description=ReleaseProof.__doc__)
 
     run: CliSubCommand[ReleaseRun] = Field(description=ReleaseRun.__doc__)
     report: CliSubCommand[ReleaseReport] = Field(description=ReleaseReport.__doc__)

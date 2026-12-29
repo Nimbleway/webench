@@ -48,6 +48,7 @@ from webench.api.models import (
 from webench.api.one_arm import OneArmPlan, ask_one_arm, judge_one_arm, judge_ready, plan_one_arm
 from webench.api.release_benchmark import BenchmarkRequest, benchmark, exit_code_for_benchmark, plan_benchmark
 from webench.api.release_models import ReleaseResult, ReleaseRunOutcome, ReleaseRunPlan, ReleaseRunRequest
+from webench.api.release_proof import ProofRequest, plan_proof, prove
 from webench.api.release_report import release_report
 from webench.api.release_run import plan_release_run, release_run
 from webench.api.router_build import (
@@ -102,6 +103,9 @@ __all__ = [
     "ReleaseRunOutcome",
     "ReleaseRunPlan",
     "ReleaseRunRequest",
+    "ProofRequest",
+    "plan_proof",
+    "prove",
     "ReplayOutcome",
     "ReplayRequest",
     "RunHealthOutcome",

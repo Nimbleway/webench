@@ -11,7 +11,7 @@ measured, shows before a paid stage is run.
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 from webench.models import Prompt
 from webench.rules import select_prompts
@@ -22,6 +22,9 @@ FULL: Stage = "full"
 STAGES: Mapping[Stage, int | None] = {"pilot": 2, "half": 13, "full": None}
 """Questions per tool at each stage; None is all of them. A stage holds every question of the one before."""
 ORDER: tuple[Stage, ...] = ("pilot", "half", "full")
+ProofStepName = Literal["benchmark", "question_check", "pilot", "half", "full", "report", "site"]
+PROOF_STEPS: tuple[ProofStepName, ...] = get_args(ProofStepName)
+"""The steps of ``webench release proof``, in order: these stages, what comes before them and what comes after."""
 STAGES_FOLDER = "stages"
 """Each stage's own files go in ``stages/<stage>/`` of the validation folder: the stages share its answers, and each
 keeps its report and gate."""

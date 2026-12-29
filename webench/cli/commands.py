@@ -32,6 +32,7 @@ from webench.cli.settings import (
     PlantedErrors,
     ReleaseBenchmark,
     ReleaseGroup,
+    ReleaseProof,
     ReleaseReport,
     ReleaseRun,
     Router,
@@ -598,6 +599,8 @@ class Commands:
             return self._release_report(subcommand(cmd, ReleaseReport))
         if isinstance(get_subcommand(cmd, is_required=True), ReleaseBenchmark):
             return self._benchmark(subcommand(cmd, ReleaseBenchmark))
+        if isinstance(get_subcommand(cmd, is_required=True), ReleaseProof):
+            return self._proof(subcommand(cmd, ReleaseProof))
         sub = subcommand(cmd, ReleaseRun)
         request = self.api.ReleaseRunRequest(
             datasets=resolve_location(self.root, sub.datasets),
@@ -669,6 +672,39 @@ class Commands:
             print(f"uploaded {out.out} to {request.results}")
         code: int = self.api.exit_code_for_benchmark(out)
         return code
+
+    def _proof(self, sub: ReleaseProof) -> int:
+        request = self.api.ProofRequest(
+            config=resolve(self.root, sub.config),
+            out=_local_out(self.root, sub.out),
+            through=sub.through,
+            release=None if sub.release is None else resolve(self.root, sub.release),
+            cache=resolve(self.root, sub.cache),
+        )
+        if sub.dry_run:
+            return self._proof_plan(self.api.plan_proof(self.root, request, self.env))
+        out = self.api.prove(self.root, request, self.env)
+        print(out.out)
+        for name in out.asked:
+            step = out.record.steps.get(name)
+            print(f"  {name:16} {step.state if step else 'not run'}{f', ${step.spent_usd:.2f}' if step else ''}")
+            for reason in step.reasons if step else ():
+                print(f"      {reason}")
+        print(f"spent ${out.record.spent_usd:.2f}; scored by {out.record.scorer_version}")
+        if any(step.state == "unfinished" for step in out.record.steps.values()):
+            print("A step isn't finished: run the same command again to carry on.")
+        code: int = out.exit_code
+        return code
+
+    def _proof_plan(self, plan: Any) -> int:
+        print(plan.out)
+        print("ok  questions      as the proof file pins them, none in both sets")
+        print("ok  judge          the version the proof file names")
+        for name in (*plan.kept, *plan.to_run):
+            cap = f"at most ${plan.caps_usd[name]:.2f}" if name in plan.caps_usd else "asks nothing"
+            print(f"  {name:16} {'done' if name in plan.kept else cap}")
+        print(f"most the steps left may spend: ${sum(plan.caps_usd.values()):.2f}")
+        return 0 if plan.benchmark is None else self._benchmark_plan(plan.benchmark)
 
     def _benchmark_cost(self, cost: Any) -> None:
         for tool, spend in cost.tools.items():

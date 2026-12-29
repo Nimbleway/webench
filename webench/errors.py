@@ -717,6 +717,30 @@ class BenchmarkUnfinished(WebenchError):
     aren't used, and no other boards stand in for them."""
 
 
+class InvalidProofFile(WebenchError):
+    """The proof file can't be read, or a key of it is missing, unknown or has a wrong value."""
+
+
+class ProofQuestionsChanged(WebenchError):
+    """A question set of a proof isn't the one its file pins: put the set back, or pin the new one in a new proof."""
+
+
+class ProofQuestionsShared(WebenchError):
+    """A proof's benchmark and validation sets share questions, so the router would be judged on what built it."""
+
+
+class ProofJudgeMismatch(WebenchError):
+    """A proof's file names another judge version than the one this webench scores with."""
+
+
+class ProofInputsChanged(WebenchError):
+    """A proof's folder was started with another proof file or release file."""
+
+
+class ProofFileChanged(WebenchError):
+    """A file that a passed step of a proof rests on isn't the one the step wrote."""
+
+
 class BoardsAndBenchmark(WebenchError):
     """``release run`` was given boards and a benchmark: the provider table is built from one or the other."""
 

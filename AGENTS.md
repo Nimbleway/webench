@@ -451,6 +451,15 @@ uv run webench release benchmark --out <folder> --max-usd <usd> [--reserve-usd <
 - **`--results`** receives the folder without logs, locks and leftover temp files, `index.json` last; an incomplete
   benchmark is uploaded marked incomplete.
 
+### The whole proof
+
+`webench release proof --config proof.toml --out <folder>` runs every step below from one file that names the questions
+(each pinned by its manifest's sha256), the judge's version, the router's training data and the baseline: the vendor
+benchmark, the check that its questions can rank vendors, the router built from its boards, the pilot, half and full
+stages, the report and the site's file. It stops at the first step that doesn't pass; the same command again carries on.
+`--dry-run` prints the most each step may spend; `--through <step>` stops after one. The file, the steps and what is
+refused: `docs/proof.md`.
+
 ### Running a release
 
 `webench release run` takes a router from its training data to a gated pilot in one command: it builds the tool table
