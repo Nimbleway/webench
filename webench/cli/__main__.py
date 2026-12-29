@@ -41,7 +41,7 @@ def missing_options(loc: list[str]) -> list[str]:
     model = command_model(loc)
     if command_model(loc[:-1]) is model:
         words, options = loc[:-1], loc[-1:]
-    else:
+    else:  # pydantic-settings reports a bare `check` as missing whole: its name also ends `judge_check`
         words = loc
         options = [name.replace("_", "-") for name, field in model.model_fields.items() if field.is_required()]
     command = " ".join(words)
