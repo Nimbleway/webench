@@ -3,10 +3,11 @@
 A model's price comes from a prices file the caller gives (``--prices``), else from the list prices shipped with the
 judge (``list_prices.json``: the Valar models LiteLLM doesn't list, from Valar's published prices), else from
 LiteLLM's model price list. A web call's price comes from the file, else from WebRouter's list prices
-(``web_router.prices``), by what the call did: a search (``web_search``) at the provider's search price, a page read
-(``fetch_page``) at its extract price. List prices are published pay-as-you-go rates: a plan or a negotiated rate
-differs, so give a prices file to price a run at your own rates. A price that isn't known is ``None``, never 0, and
-the cost says what it couldn't price (``unpriced``), so a total is never quietly low.
+(``web_router.prices``), else from the shipped list, which holds published prices WebRouter's list lacks. Both lists
+price what the call did: a search (``web_search``) at the provider's search price, a page read (``fetch_page``) at its
+extract price. List prices are published pay-as-you-go rates: a plan or a negotiated rate differs, so give a prices
+file to price a run at your own rates. A price that isn't known is ``None``, never 0, and the cost says what it
+couldn't price (``unpriced``), so a total is never quietly low.
 
 A prices file is JSON; every key is optional::
 
@@ -84,18 +85,24 @@ class Prices:
 
     def web_call(self, provider: str | None, tool: str) -> float | None:
         """One ``tool`` call's price on ``provider``: the file's figure for the provider, else WebRouter's list price
-        for what the tool does there."""
+        for what the tool does there, else the shipped list's."""
         if provider is None:
             return None
         if provider in self.web_calls:
             return self.web_calls[provider]
         method = _WEB_TOOL_METHODS.get(tool)
-        return None if method is None else web_router_prices.estimate(provider, method)
+        if method is None:
+            return None
+        listed = web_router_prices.estimate(provider, method)
+        if listed is not None:
+            return listed
+        shipped = _shipped_list()["web_calls"].get(provider, {}).get(method)
+        return None if shipped is None else float(shipped)
 
 
 def load_prices(path: Path | None) -> Prices:
     """The prices in ``path``; with no file, the list prices alone (the shipped list and LiteLLM's for models,
-    WebRouter's for web calls: see the module docstring).
+    WebRouter's and the shipped list for web calls: see the module docstring).
 
     Raises:
         ValueError: the file isn't a prices file (see the module docstring).
@@ -133,10 +140,17 @@ def _token_prices(data: Mapping[str, Any]) -> dict[str, TokenPrice]:
 
 
 @cache
-def _list_prices() -> dict[str, TokenPrice]:
-    """The model list prices shipped with the judge (``list_prices.json``)."""
+def _shipped_list() -> dict[str, Any]:
+    """The list prices shipped with the judge (``list_prices.json``)."""
     data = files("web_evals.harness").joinpath("list_prices.json").read_text("utf-8")
-    return _token_prices(json.loads(data, parse_float=Decimal))
+    shipped: dict[str, Any] = json.loads(data, parse_float=Decimal)
+    return shipped
+
+
+@cache
+def _list_prices() -> dict[str, TokenPrice]:
+    """The shipped list's model prices."""
+    return _token_prices(_shipped_list())
 
 
 def token_cost_usd(
@@ -162,6 +176,27 @@ def web_calls_by_tool(tool_calls: Iterable[str]) -> dict[str, int]:
     return dict(Counter(tool for call in tool_calls if (tool := call.split(":", 1)[0]) in _WEB_TOOL_METHODS))
 
 
+def web_calls_cost_usd(tool_calls: Iterable[str], provider: str | None, prices: Prices | None = None) -> float | None:
+    """What a fact-check's web calls (``Evidence.tool_calls``) cost on ``provider`` at ``prices`` (by default the list
+    prices: see the module docstring); 0.0 for none, and None when the price of one that was made isn't known."""
+    usd = _web_calls_usd(web_calls_by_tool(tool_calls), provider, prices or Prices())
+    return None if usd is None else float(usd)
+
+
+def _web_calls_usd(web_calls: Mapping[str, int], provider: str | None, prices: Prices) -> Fraction | None:
+    """What ``web_calls`` (how many of each web tool) cost on ``provider``, exactly; None when the price of one that
+    was made isn't known."""
+    total = Fraction(0)
+    for tool, made in web_calls.items():
+        if not made:
+            continue
+        usd = prices.web_call(provider, tool)
+        if usd is None:
+            return None
+        total += made * Fraction(str(usd))
+    return total
+
+
 def _litellm_price(model: str) -> TokenPrice | None:
     """``model``'s price in LiteLLM's model list, by its client's name for it there (``catalog_name``: a ``litellm:``
     model by its LiteLLM name, a Bedrock model as ``bedrock/<id>``); a name with no provider as it is. Valar models
@@ -183,15 +218,11 @@ def answer_cost(usage: Iterable[Usage], web_calls: Mapping[str, int], provider: 
                 unpriced.append(row.model)
             continue
         models_usd += price.cost(row.input_tokens, row.output_tokens, row.cache_read_tokens, row.cache_write_tokens)
-    made = {tool: n for tool, n in web_calls.items() if n}
-    per_call = {tool: prices.web_call(provider, tool) for tool in made}
-    web_usd: float | None = None
-    if None in per_call.values():
+    web_usd = _web_calls_usd(web_calls, provider, prices)
+    if web_usd is None:
         unpriced.append(f"web_calls:{provider or 'unknown'}")
-    else:
-        web_usd = sum(n * (per_call[tool] or 0.0) for tool, n in made.items())
     models = None if any(not u.startswith("web_calls:") for u in unpriced) else float(round(models_usd, 6))
-    web = None if web_usd is None else round(web_usd, 6)
+    web = None if web_usd is None else float(round(web_usd, 6))
     total = None if models is None or web is None else round(models + web, 6)
     return Cost(models_usd=models, web_calls_usd=web, total_usd=total, unpriced=unpriced)
 

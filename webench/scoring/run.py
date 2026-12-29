@@ -20,6 +20,7 @@ from webench.errors import NoNeutralEvidenceVendor, ScorerNotConfigured, Scoring
 from webench.models import Prompt, Record, Response, Verdict, VerdictStatus
 from webench.scoring.protocol import EvidenceRecord, ScoreItem, Scorer
 from webench.scoring.store import JudgePass, first_pass, read_evidence, write_evidence
+from webench.scoring.verdicts import total_cost
 from webench.spend import SpendMeter
 from webench.store import RunFolder, append_jsonl, read_jsonl
 from webench.vendors.errors import described, fails_one_request_only, is_out_of_credit
@@ -154,13 +155,14 @@ def _evidence(
     vendor: str,
     outcome: _Outcome,
     record_cost: Callable[[float | Fraction | None], None],
-) -> EvidenceRecord | None:
-    """Stored ok evidence, else up to GATHER_ATTEMPTS fresh gathers, each stored; the last one even when it failed.
-    None, with ``outcome.stop`` set, when a gather says the account is out of credit."""
+) -> list[EvidenceRecord]:
+    """Stored ok evidence, else up to GATHER_ATTEMPTS fresh gathers, each stored: the last is the one to score, even
+    when it failed. Empty, with ``outcome.stop`` set, when a gather says the account is out of credit."""
     stored = read_evidence(judge_pass, key, vendor)
     if stored is not None and stored.ok:
         outcome.reused = True
-        return stored
+        return [stored]
+    gathers: list[EvidenceRecord] = []
     for _ in range(GATHER_ATTEMPTS):
         evidence = scorer.gather_evidence(item, vendor)
         for cost in evidence.usage_costs if evidence.usage_costs is not None else (evidence.cost_usd,):
@@ -168,10 +170,11 @@ def _evidence(
         write_evidence(judge_pass, evidence)
         if evidence.error and is_out_of_credit(evidence.error):
             outcome.stop = _clipped(evidence.error)
-            return None
+            return []
+        gathers.append(evidence)
         if evidence.ok:
-            return evidence
-    return evidence
+            break
+    return gathers
 
 
 def _gather_and_score(
@@ -189,9 +192,10 @@ def _gather_and_score(
         outcome.skipped = True
         return
     with locks(key, vendor):
-        evidence = _evidence(judge_pass, scorer, item, key, vendor, outcome, record_cost)
-    if evidence is None:
+        gathers = _evidence(judge_pass, scorer, item, key, vendor, outcome, record_cost)
+    if not gathers:
         return
+    *failed, evidence = gathers
     outcome.verdict = scorer.score(item, evidence, reused=outcome.reused)
     if outcome.verdict.judge_usage_costs is None:
         # Scorers that only report an aggregate include the last fresh gather in their verdict.
@@ -202,6 +206,9 @@ def _gather_and_score(
     else:
         for cost in outcome.verdict.judge_usage_costs:
             record_cost(cost)
+    if failed:
+        total = total_cost([outcome.verdict.cost_usd, *(gather.cost_usd for gather in failed)])
+        outcome.verdict = outcome.verdict.model_copy(update={"cost_usd": total})
     if outcome.verdict.error and is_out_of_credit(outcome.verdict.error):
         outcome.stop = _clipped(outcome.verdict.error)
 

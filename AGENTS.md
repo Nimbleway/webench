@@ -107,8 +107,8 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   difference for repeated answers in the board's test split. With no such answers it removes any stale noise file.
   Each pass uses (mean − 1) / 9 over the scored dimensions listed for its tool in the report.
   `judge --dry-run` shows the answers a pass would judge and their estimated cost. Each priced verifier or judge
-  usage row counts toward `--max-usd`, even when another row has an unknown price. At the cap the judge
-  finishes answers already in flight. The noise section survives a resume with no pending calls. After running
+  usage row counts toward `--max-usd`, and so do a fact-check's web calls at list price, even when another cost is
+  unknown. At the cap the judge finishes answers already in flight. The noise section survives a resume with no pending calls. After running
   more calls, `board` writes it back (`judge_noise.json` stays throughout).
 - **One scorer version per verdict file;** `board --scorer-version` picks one when a run has several.
 
