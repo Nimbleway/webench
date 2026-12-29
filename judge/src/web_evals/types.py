@@ -190,7 +190,7 @@ class Judgement(Strict):
 class EvidenceTools(Protocol):
     """How the verifier searches the web and reads a page, returned as text. Raise ``web_evals.EvidenceAuthError`` when
     no later call can succeed either (a missing or rejected key, exhausted quota), and any other error for a failure of
-    this call alone, which the verifier works around. ``fetch`` raises ``web_evals.errors.PageNotOpened`` when the
+    this call alone, which the verifier works around. ``fetch`` raises ``web_evals.PageNotOpened`` when the
     provider says that it could not open the page: no failed call, but no evidence of what the page states.
 
     ``search`` and ``fetch`` may be called from several threads at once (the tool calls of one verifier turn run

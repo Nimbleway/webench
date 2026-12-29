@@ -60,8 +60,36 @@ def _exa_error(**error: Any) -> dict[str, Any]:
             {"status": "blocked", "status_code": 403, "data": {"markdown": ""}},
             "could not open https://a.example: blocked (HTTP 403)",
         ),
+        (
+            "exa",
+            _exa("\n\n", _exa_error(tag="CRAWL_TIMEOUT", httpStatusCode=408)),
+            "could not open https://a.example: CRAWL_TIMEOUT (HTTP 408)",
+        ),
+        (
+            "parallel",
+            {
+                "results": [{"url": URL, "full_content": None, "excerpts": [" ", "\u00a0\n"]}],
+                "errors": [{"url": URL, "error_type": "fetch_error", "http_status_code": 500}],
+            },
+            "could not open https://a.example: fetch_error (HTTP 500)",
+        ),
+        (
+            "nimble",
+            {"status": "blocked", "status_code": 403, "data": {"markdown": " \t\r\n "}},
+            "could not open https://a.example: blocked (HTTP 403)",
+        ),
     ],
-    ids=["exa", "exa-empty-text", "exa-no-reason", "parallel", "parallel-no-reason", "nimble"],
+    ids=[
+        "exa",
+        "exa-empty-text",
+        "exa-no-reason",
+        "parallel",
+        "parallel-no-reason",
+        "nimble",
+        "exa-whitespace",
+        "parallel-whitespace",
+        "nimble-whitespace",
+    ],
 )
 def test_a_page_the_provider_could_not_open_is_an_error_with_its_reason(
     provider: str, reply: dict[str, Any], says: str, http: FakeHTTP, router_evidence: RouterEvidence
@@ -82,14 +110,18 @@ def test_a_nimble_page_that_is_not_a_success_was_not_opened_whatever_its_http_st
     assert "could not open https://a.example: blocked" in str(err.value) and "None" not in str(err.value)
 
 
+@pytest.mark.parametrize("text", ["", " \n"], ids=["no-text", "whitespace"])
 @pytest.mark.parametrize("status_code", [400, 503])
-def test_a_nimble_page_with_an_http_error_was_not_opened_whatever_its_status_says(
-    status_code: int, http: FakeHTTP, router_evidence: RouterEvidence
+def test_success_is_not_the_reason_a_nimble_page_could_not_be_opened(
+    status_code: int, text: str, http: FakeHTTP, router_evidence: RouterEvidence
 ) -> None:
-    http.replies.append(FakeResponse(200, {"status": "success", "status_code": status_code, "data": {"markdown": ""}}))
+    http.replies.append(
+        FakeResponse(200, {"status": "success", "status_code": status_code, "data": {"markdown": text}})
+    )
     with pytest.raises(PageNotOpened) as err:
         router_evidence("nimble", _no_search).fetch(URL)
-    assert "could not open https://a.example" in str(err.value) and f"(HTTP {status_code})" in str(err.value)
+    assert f"could not open https://a.example: no reason given (HTTP {status_code})" in str(err.value)
+    assert "success" not in str(err.value)
 
 
 @pytest.mark.parametrize(
@@ -100,8 +132,20 @@ def test_a_nimble_page_with_an_http_error_was_not_opened_whatever_its_status_say
         ("nimble", {"status": "success", "status_code": 200, "data": {"markdown": ""}}),
         ("nimble", {"status": "success", "status_code": 399, "data": {"markdown": ""}}),
         ("nimble", {"data": {"markdown": ""}}),
+        ("exa", _exa(" \n", {"status": "success"})),
+        ("parallel", {"results": [{"url": URL, "full_content": " \n", "excerpts": []}], "errors": []}),
+        ("nimble", {"status": "success", "status_code": 200, "data": {"markdown": " \n"}}),
     ],
-    ids=["exa", "parallel", "nimble", "nimble-399", "nimble-no-status"],
+    ids=[
+        "exa",
+        "parallel",
+        "nimble",
+        "nimble-399",
+        "nimble-no-status",
+        "exa-whitespace",
+        "parallel-whitespace",
+        "nimble-whitespace",
+    ],
 )
 def test_a_page_that_opened_without_text_says_it_had_none(
     provider: str, reply: dict[str, Any], http: FakeHTTP, router_evidence: RouterEvidence
