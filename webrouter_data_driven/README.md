@@ -36,6 +36,26 @@ The plugin speaks webrouter's router wire format (schema 1):
 
 A decision takes well under a millisecond, inside the contract's default timeout, so it declares no `timeout_s`.
 
+## A release's first choice
+
+The router orders the backends of a method by the quality, cost and time in `data/method_table.json`. A release can also
+name one arm (a backend at one effort) to try first for a method, for example after a test showed that it gives better
+answers:
+
+```json
+{"measured": "...", "rows": ["..."], "first": {"search": "you.search@base"}}
+```
+
+- **When it goes first:** the call has no cost budget, and it asks for `quality`, for `balanced` or for nothing. The
+  other arms follow in the order they have without it.
+- **When it changes nothing:** the call asks for `cost` or `speed`, or has a cost budget. The same when the arm can't
+  run in that call: webrouter didn't offer it, or its measured time is above the call's time limit.
+- **Who gets it:** every call webrouter orders with this router. webrouter itself doesn't read `first`.
+- **What is refused:** a method the table can't have, an arm without a row, or an arm of another method. The release
+  then doesn't load.
+
+Version 0.2.0 and older ignore `first`.
+
 ## Versions
 
 The package version is the version of the data release it ships (`src/webrouter_data_driven/data/manifest.json`),

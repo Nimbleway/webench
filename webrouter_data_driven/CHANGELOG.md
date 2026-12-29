@@ -8,6 +8,8 @@ Each version is the data release the package ships.
 
 - `optimize_for` (`balanced`, `cost`, `speed`, `quality`): the router's goal, beside the older `prefer`, which keeps
   working. Given both, `optimize_for` wins. A request that carries its own is ordered by that.
+- A method table can name one arm per method to try first (`first`). It leads calls without a cost budget that ask for
+  `quality`, `balanced` or nothing. A release that names an arm it has no row for doesn't load.
 
 ## [0.2.0]
 
