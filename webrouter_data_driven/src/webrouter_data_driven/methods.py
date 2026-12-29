@@ -20,6 +20,8 @@ from webrouter_data_driven.constants import (
     DATA_DRIVEN_MANIFEST_FILE,
     DATA_DRIVEN_MODE_TIERED,
     DATA_DRIVEN_TIERED,
+    MSG_DATA_DRIVEN_FIRST,
+    MSG_DATA_DRIVEN_FIRST_SHAPE,
     MSG_DATA_DRIVEN_METHOD_ROW,
     MSG_DATA_DRIVEN_METHOD_RUN,
     MSG_DATA_DRIVEN_METHOD_TABLE,
@@ -158,7 +160,15 @@ def checked_methods(data: Mapping[str, Any]) -> MethodTable:
     Raises:
         ReleaseError: naming what makes ``data`` unusable as a method table.
     """
-    raise NotImplementedError
+    rows, first = checked_rows(data["rows"]), data.get("first", {})
+    if not isinstance(first, Mapping):
+        raise ReleaseError(MSG_DATA_DRIVEN_METHOD_TABLE.format(why=MSG_DATA_DRIVEN_FIRST_SHAPE.format(got=first)))
+    arms = [(row.method, row.point.id) for row in rows]
+    for method, arm in first.items():
+        if (method, arm) not in arms:
+            why = MSG_DATA_DRIVEN_FIRST.format(method=method, arm=arm)
+            raise ReleaseError(MSG_DATA_DRIVEN_METHOD_TABLE.format(why=why))
+    return MethodTable(str(data["measured"]), rows, first)
 
 
 @lru_cache(maxsize=1)
@@ -169,7 +179,7 @@ def shipped_methods() -> MethodTable:
         if named is None:
             return MethodTable()
         data = read_release(named["file"], sha256=named["sha256"], message=MSG_DATA_DRIVEN_METHOD_TABLE)
-        return MethodTable(str(data["measured"]), checked_rows(data["rows"]))
+        return checked_methods(data)
     except ReleaseError:  # already says what is wrong
         raise
     except (KeyError, TypeError, AttributeError, ValueError, OSError) as exc:

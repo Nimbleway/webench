@@ -107,6 +107,10 @@ MSG_DATA_DRIVEN_METHOD_ROW = (
     "quality, cost and latency, each a finite number of 0 or more; a browse row also needs cost_p90, its "
     "90th-percentile cost per run, at or above its cost, and no other row may have one"
 )
+MSG_DATA_DRIVEN_FIRST_SHAPE = "its `first` needs an object naming an arm per method; got {got!r}"
+MSG_DATA_DRIVEN_FIRST = (
+    "its first choice for {method!r} is {arm!r}, which is not the arm of a row measuring that method"
+)
 MSG_DATA_DRIVEN_STAGE2 = "the data-driven router's search-or-research model is not usable: {why}."
 MSG_DATA_DRIVEN_STAGE2_SHAPE = (
     "it needs features it can compute, an intercept, one-hot and term weights, and a threshold"
