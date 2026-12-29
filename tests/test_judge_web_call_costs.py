@@ -104,7 +104,7 @@ def test_a_fresh_fact_checks_web_calls_count_in_its_evidence_its_verdict_and_the
     assert judge.gathered == [("one", "exa")]
     assert evidence_costs(folder) == [pytest.approx(evidence)]
     assert verdict_costs(folder) == [pytest.approx(verdict)]
-    assert summary.cost_usd == pytest.approx(verdict)
+    assert summary.known_usd == pytest.approx(verdict)
 
 
 def test_only_the_answer_that_gathered_shared_evidence_pays_its_web_calls(tmp_path: Path) -> None:
@@ -115,7 +115,7 @@ def test_only_the_answer_that_gathered_shared_evidence_pays_its_web_calls(tmp_pa
     summary = score_run(folder, priced(judge), vendor_of=vendor_of, workers=1)
     assert (judge.gathered, summary.reused_evidence) == ([("same", "parallel")], 1)
     assert verdict_costs(folder) == [pytest.approx(0.85), pytest.approx(0.50)]
-    assert summary.cost_usd == pytest.approx(1.35)
+    assert summary.known_usd == pytest.approx(1.35)
 
 
 @pytest.mark.parametrize(
@@ -132,7 +132,7 @@ def test_a_later_run_on_saved_evidence_costs_only_the_judges_tokens(tmp_path: Pa
     judge.gathered.clear()
     later = score_run(folder, adapter, vendor_of=vendor_of)
     assert (judge.gathered, later.reused_evidence) == ([], 1)
-    assert (verdict_costs(folder), later.cost_usd) == ([0.50], 0.50)
+    assert (verdict_costs(folder), later.known_usd) == ([0.50], 0.50)
 
 
 def test_evidence_saved_before_web_calls_were_priced_loads_and_costs_only_the_judges_tokens(tmp_path: Path) -> None:
@@ -165,7 +165,7 @@ def test_evidence_saved_before_web_calls_were_priced_loads_and_costs_only_the_ju
     unpriced_web = scorer(judge, price=lambda model, *tokens: 0.25 if model == "valar:verifier" else 0.50)
     summary = score_run(folder, unpriced_web, vendor_of=vendor_of)
     assert (judge.gathered, summary.scored, summary.reused_evidence) == ([], 1, 1)
-    assert (verdict_costs(folder), summary.cost_usd) == ([0.50], 0.50)
+    assert (verdict_costs(folder), summary.known_usd) == ([0.50], 0.50)
 
 
 @pytest.mark.parametrize("second_reports", [True, False], ids=["then-a-good-one", "twice"])
@@ -187,7 +187,7 @@ def test_a_failed_fact_check_costs_the_verdict_and_the_run_its_tokens_and_web_ca
     assert len(judge.gathered) == 2
     assert evidence_costs(folder) == [pytest.approx(evidence)]  # the last fact-check's own
     assert verdict_costs(folder) == [pytest.approx(verdict)]
-    assert summary.cost_usd == pytest.approx(verdict)
+    assert summary.known_usd == pytest.approx(verdict)
 
 
 def test_a_failed_fact_check_is_charged_to_its_own_answer_only(tmp_path: Path) -> None:
@@ -196,7 +196,7 @@ def test_a_failed_fact_check_is_charged_to_its_own_answer_only(tmp_path: Path) -
     judge = ScriptedGathers({"retried": [(calls, False), (calls, True)], "once": [(calls, True)]})
     summary = score_run(folder, priced(judge), vendor_of=vendor_of, workers=1)
     assert verdict_costs(folder) == [pytest.approx(1.20), pytest.approx(0.85)]
-    assert summary.cost_usd == pytest.approx(2.05)
+    assert summary.known_usd == pytest.approx(2.05)
 
 
 @pytest.mark.parametrize(
@@ -217,7 +217,8 @@ def test_one_fact_check_of_unknown_price_makes_the_verdicts_cost_unknown_and_the
     with pytest.raises(ScoringStopped, match=r"spent \$1\.10 of the \$1\.10 cap") as stopped:
         score_run(folder, adapter, vendor_of=vendor_of, workers=1, max_usd=1.10)
     assert evidence_costs(folder) == [None if evidence is None else pytest.approx(evidence)]
-    assert (verdict_costs(folder), stopped.value.summary.cost_usd) == ([None], None)
+    assert verdict_costs(folder) == [None]
+    assert stopped.value.summary.known_usd == pytest.approx(1.10)
 
 
 @pytest.mark.parametrize(("cap", "started"), [(0.75, 1), (math.nextafter(0.75, math.inf), 2)], ids=["at", "under"])
@@ -233,7 +234,7 @@ def test_web_calls_of_unknown_price_leave_the_cost_unknown_and_the_tokens_reach_
     assert len(judge.gathered) == started
     assert evidence_costs(folder) == [None] * started
     assert verdict_costs(folder) == [None] * started
-    assert stopped.value.summary.cost_usd is None
+    assert stopped.value.summary.known_usd == pytest.approx(0.75 * started)
 
 
 @pytest.mark.parametrize(("cap", "started"), [(0.20, 2), (math.nextafter(0.20, math.inf), 3)], ids=["at", "under"])
@@ -246,7 +247,7 @@ def test_web_calls_reach_the_cap_when_no_token_price_is_known(tmp_path: Path, ca
     assert len(judge.gathered) == started
     assert evidence_costs(folder) == [None] * started
     assert verdict_costs(folder) == [None] * started
-    assert stopped.value.summary.cost_usd is None
+    assert stopped.value.summary.known_usd == pytest.approx(0.10 * started)
 
 
 @pytest.mark.parametrize(
