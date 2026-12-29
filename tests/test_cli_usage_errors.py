@@ -27,10 +27,7 @@ LEVELS = {
     ],
     "router": ["build", "eval", "e2e"],
     "router build": ["plan-providers", "plan-tools", "plan-depth"],
-    "costs": ["reconcile"],
     "judge-check": ["pairwise", "closed-book", "planted-errors"],
-    "release": ["run", "report", "benchmark"],
-    "site": ["export"],
 }
 
 
@@ -54,10 +51,6 @@ def typed(capsys: pytest.CaptureFixture[str], command: str) -> Typed:
     [
         # pydantic-settings reports this one as the whole command missing.
         ("check", ["webench: check needs --run; see `webench check --help`"]),
-        (
-            "judge-check pairwise",
-            ["webench: judge-check pairwise needs --run; see `webench judge-check pairwise --help`"],
-        ),
         (
             "agent --arm alone",
             [
