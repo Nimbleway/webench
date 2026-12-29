@@ -723,8 +723,9 @@ Without a prices file, a run is priced at published list prices:
   ([`list_prices.json`](src/web_evals/harness/list_prices.json)); `litellm:` and Bedrock models from LiteLLM's
   price list;
 - web calls: WebRouter's list prices (`web_router.prices`), by what each call did: a search at the provider's search
-  price, a page read at its extract price. A provider with no published price for one of them (Parallel's search,
-  today) leaves the web calls' cost unknown.
+  price, a page read at its extract price. Parallel's search, which that list gives no price for, is at Parallel's
+  published price (`list_prices.json` too). A provider with no price in either list for a call it served leaves the
+  web calls' cost unknown.
 
 List prices are pay-as-you-go rates: your plan or negotiated rates differ. A prices file sets your own, and wins
 over any list price:
@@ -752,8 +753,8 @@ Cost per answer depends on the model, the provider's prices and the answer. What
 - **Model calls.** The verifier runs a tool-use loop: one model call per step, until it writes its report.
   The judge then makes one call per dimension that applies.
 - **Web calls.** The verifier's budget is 16 searches and page reads per answer (the turn that reaches it
-  can run a few more), each billed by the
-  evidence provider.
+  can run a few more), each billed by the evidence provider. When every one of them fails, the verifier starts
+  again, and only the last round's calls are counted and priced.
 - **Tokens.** Long answers, many citations and long pages read mean more input tokens.
 - **Prompt caching.** Each verifier step sends its whole history again, so its calls are marked for prompt
   caching where the host supports it (Valar, and Claude on Bedrock or through LiteLLM; OpenAI caches a repeated
