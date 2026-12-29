@@ -41,7 +41,7 @@ uv run python -m webench.api.run_report > docs/run-report.schema.json
 | `validation[].stage` | `pilot`, `half` or `full`, each a stage that wrote its `outcome.json` | validation |
 | `validation[].arms` | the arms asked: `base`, `candidate` and `alone` | validation |
 | `validation[].report` | path to the stage's `report.json`: per model, each arm's scores (`base`, `candidate`, `alone`) and the lift between them | validation |
-| `validation[].gate` | path to the stage's `gate.json`: the thresholds, what passed, and notes on what wasn't checked | the gate |
+| `validation[].gate` | path to the stage's `gate.json`: the thresholds, what passed, each limit's verdict, and notes on what wasn't checked | the gate |
 | `validation[].outcome` | path to the stage's `outcome.json`: how far it got, its cap, its estimate and its spend; null in a report from before stages wrote one | validation |
 | `gate.result` | `passed`, `gate_failed`, `incomplete` or `unchanged` | the gate |
 | `gate.failures` | the gate's reasons, for `gate_failed` | the gate |

@@ -53,8 +53,10 @@ from webench.scoring.protocol import Scorer
 from webench.storage.locations import S3Location, parse_location
 from webench.validation.config import SideBuild
 from webench.validation.gate import POINTS, decimal, percent
+from webench.validation.limits import described
 from webench.validation.run import ValidationTally
 from webench.validation.stages import FULL, ORDER, PILOT, REPLAY
+from webench.validation.thresholds import Thresholds
 
 
 def resolve(root: Path, path: Path) -> Path:
@@ -89,6 +91,23 @@ def total_estimate(plan: Any) -> str:
         return "cost unknown"
     unknown = " (at least: some costs unknown)" if None in parts else ""
     return f"about ${plan.total_estimated_cost_usd:.2f}{unknown}"
+
+
+def _limits(held: Thresholds) -> str:
+    """The release limits that are set, and how many questions they need; ``none set`` when none is."""
+    limits = []
+    if held.max_quality_loss is not None:
+        limits.append(f"quality at most {decimal(held.max_quality_loss * POINTS, 1)} points worse")
+    if held.max_cost_rise is not None:
+        limits.append(f"cost at most {percent(held.max_cost_rise)} dearer")
+    if held.max_time_rise is not None:
+        limits.append(f"time at most {percent(held.max_time_rise)} longer")
+    if not limits:
+        return "none set"
+    return (
+        f"{', '.join(limits)}; a pass needs {held.min_questions} questions or more, and a group "
+        f"{held.min_group_questions} compared questions or more to fail"
+    )
 
 
 def router_eval_lines(evaluation: Any) -> list[str]:
@@ -520,9 +539,10 @@ class Commands:
             f"spent so far ${plan.spent.total_usd:.2f}"
         )
         held = plan.thresholds
+        direction = ""
         if stage == PILOT:
             direction = f", pilot difference at least {decimal(held.pilot_min_diff * POINTS, 1)} points"
-        else:
+        elif held.max_quality_loss is None:
             direction = ", candidate minus base not wholly below 0 (95% interval)"
         if stage == FULL:
             lift = "not checked" if held.min_lift is None else f"at least {decimal(held.min_lift * POINTS, 1)} points"
@@ -531,6 +551,10 @@ class Commands:
             f"gate: answered and judged at least {percent(held.min_answered)} and {percent(held.min_judged)}, web "
             f"spend at most {decimal(held.max_web_spend_of_budget, 2)}x the budget{direction}"
         )
+        if stage != PILOT:
+            print(f"limits: {_limits(held)}")
+        if plan.fixed is not None:
+            print(f"fixed for this candidate by its {plan.fixed.stage} run: other thresholds are refused")
         return 0
 
     def _replay(self, cmd: Validate) -> int:
@@ -757,7 +781,10 @@ class Commands:
             print(f"stopped: {out.stopped}")
         if out.a_a_check:
             print("A/A check: the candidate's files are the baseline's own, so any difference is noise")
-        print(f"gate ({out.gate.stage}): {'passed' if out.gate.passed else 'FAILED'}")
+        not_shown = out.gate.verdict == "not_shown"
+        print(f"gate ({out.gate.stage}): {'passed' if out.gate.passed else 'NOT SHOWN' if not_shown else 'FAILED'}")
+        for limit in out.gate.limits:
+            print(f"  {limit.measure}: {limit.verdict.replace('_', ' ')}, {described(limit)}")
         for failure in out.gate.failures:
             print(f"  {failure}")
         code: int = out.exit_code

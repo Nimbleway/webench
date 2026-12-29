@@ -119,9 +119,11 @@ half = 60.0
 full = 450.0
 
 # A [validation.gate] table here changes what the gate holds each validation stage to (min_answered, min_judged,
-# max_web_spend_of_budget, pilot_min_diff, min_lift); none is set, so each keeps its default
-# (validation/thresholds.py). With min_lift unset, the full stage doesn't hold the candidate's lift over the alone arm
-# to a minimum, and gate.json says so in its notes.
+# max_web_spend_of_budget, pilot_min_diff, min_lift, max_quality_loss, max_cost_rise, max_time_rise, min_questions,
+# min_group_questions); none is set, so each keeps its default (validation/thresholds.py). With min_lift unset, the full
+# stage doesn't hold the candidate's lift over the alone arm to a minimum, and gate.json says so in its notes. With no
+# max_quality_loss, max_cost_rise or max_time_rise, no limit is checked on how much worse the candidate may be than
+# base. A candidate's first half or full run fixes them for it: set them before that run.
 
 # What `webench router eval` scores a candidate on, each file pinned by the dataset's manifest. The benchmark's test
 # rows are scored as they are, and again with each source held out of training. Each named set pools its files' rows.

@@ -14,3 +14,10 @@ class Thresholds(Record):
     pilot_min_diff: float = Field(default=-0.05, ge=-1, le=1)
     # candidate minus alone, pooled over the models, at the full stage; None: the lift isn't checked
     min_lift: float | None = Field(default=None, ge=-1, le=1)
+    # How much worse the candidate may be than base (``validation/limits.py``), past the pilot; None: not checked
+    max_quality_loss: float | None = Field(default=None, gt=0, le=1)  # 0.02 is two points
+    max_cost_rise: float | None = Field(default=None, gt=0, allow_inf_nan=False)  # 0.1 is 10% dearer
+    max_time_rise: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    min_questions: int = Field(default=2, ge=2)  # fewer questions than this never show that a limit is kept
+    # fewer questions with an answer on both sides than this never show that a limit is broken
+    min_group_questions: int = Field(default=20, ge=2)

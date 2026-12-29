@@ -55,6 +55,17 @@ class ModelReport(Record):
     lift: Lift | None = None
 
 
+class Group(Record):
+    """Candidate against base on a part of the stage: one model's answers, or every model's to one kind of question."""
+
+    kind: Literal["model", "tool"]
+    name: str
+    questions: int  # the stage's questions of this kind; for a model, all of them
+    quality: PairedDiff | None
+    cost: Change | None
+    time: Change | None
+
+
 class ValidationReport(Record):
     schema_version: Literal[1] = 1
     run_hash: str
@@ -70,6 +81,7 @@ class ValidationReport(Record):
     pooled_lift: Lift | None = None  # each build side minus alone, over every model at once
     cost: Change | None = None  # of an answer, model and web, over every model at once
     time: Change | None = None  # of an answer, without our own waits, over every model at once
+    groups: list[Group] = []  # each model, then each kind of question; empty in a report from before the limits
     n_scored: int  # ok answers judged, over every model and side
     n_unscored: int  # ok answers not judged
     self_judged: int  # answers fact-checked by a vendor they were written from: there should be none
@@ -141,6 +153,52 @@ def _scored(folder: RunFolder, stage: Stage, scorer_version: str | None) -> Scor
     return Scored(stage_prompts(read_jsonl(folder.prompts, Prompt), stage), finals, verdicts)
 
 
+def _group(
+    kind: Literal["model", "tool"],
+    name: str,
+    pairs: list[tuple[str, str]],
+    scored: Scored,
+    *,
+    judged: bool,
+    seed: int,
+    resamples: int,
+) -> Group:
+    """The (candidate, base) ``pairs`` compared on the questions of ``scored`` alone."""
+    return Group(
+        kind=kind,
+        name=name,
+        questions=len(scored.prompts),
+        quality=_pooled(pairs, scored, seed, resamples) if judged else None,
+        cost=cost_change(pairs, scored, seed=seed, resamples=resamples),
+        time=time_change(pairs, scored, seed=seed, resamples=resamples),
+    )
+
+
+def _groups(
+    pairs: list[tuple[str, str]],
+    configs: Mapping[str, AgentConfig],
+    scored: Scored,
+    *,
+    judged: bool,
+    seed: int,
+    resamples: int,
+) -> list[Group]:
+    """Each model on every question, in the order of ``pairs``, then every model on each kind of question, by name."""
+    models = [
+        _group("model", configs[base].model, [(candidate, base)], scored, judged=judged, seed=seed, resamples=resamples)
+        for candidate, base in pairs
+    ]
+    by_tool = {
+        tool: Scored([prompt for prompt in scored.prompts if prompt.vertical == tool], scored.finals, scored.verdicts)
+        for tool in sorted({prompt.vertical for prompt in scored.prompts})
+    }
+    tools = [
+        _group("tool", tool, pairs, part, judged=judged, seed=seed, resamples=resamples)
+        for tool, part in by_tool.items()
+    ]
+    return models + tools
+
+
 def build_report(
     folder: RunFolder,
     *,
@@ -197,6 +255,7 @@ def build_report(
         pooled_lift=pooled_lift,
         cost=cost_change(pairs, scored, seed=seed, resamples=resamples),
         time=time_change(pairs, scored, seed=seed, resamples=resamples),
+        groups=_groups(pairs, configs, scored, judged=bool(scorer_version), seed=seed, resamples=resamples),
         n_scored=sum(result.n_answered - result.n_unscored for result in results.values()),
         n_unscored=sum(result.n_unscored for result in results.values()),
         self_judged=sum(

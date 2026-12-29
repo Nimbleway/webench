@@ -8,16 +8,23 @@ verdicts aren't independent even where no answer happened to be checked by its o
 
 Each stage also has a direction check, pooled over the models. The pilot fails a clear regression (a mean under
 ``pilot_min_diff``), so it stops the run before most of the money is spent. Half and full fail a regression the
-data shows: a 95% interval of candidate minus base wholly below 0, by more than float noise. Full also holds the
-candidate's lift over the agent alone to ``min_lift``, when the release file sets one; when it doesn't, the gate notes
-that it wasn't checked.
+data shows: a 95% interval of candidate minus base wholly below 0, by more than float noise. A ``max_quality_loss`` in
+the release file replaces that rule: a loss shown to be smaller passes, with a note. Full also holds the candidate's
+lift over the agent alone to ``min_lift``, when the release file sets one; when it doesn't, the gate notes that it
+wasn't checked.
+
+Past the pilot, every limit the release file sets is checked (``validation/limits.py``). Half fails on a limit shown to
+be broken and notes one that isn't shown to be kept; full needs each one shown to be kept. Both note a model or kind of
+question past a limit on too few questions to count.
 """
 
-import math
+from typing import Literal
 
 from webench.metrics import UNKNOWN, AgentConfigResult
 from webench.models import AgentConfig, Record
 from webench.stats import TOLERANCE, PairedDiff
+from webench.validation.limits import LimitResult, LimitVerdict, check_limits, described, measured, meets
+from webench.validation.limits import decimal as decimal  # as itself, so that others can import it from here
 from webench.validation.report import ValidationReport
 from webench.validation.stages import FULL, PILOT, Stage
 from webench.validation.thresholds import Thresholds
@@ -30,31 +37,17 @@ def percent(share: float) -> str:
     return f"{share * 100:g}%"
 
 
-def decimal(value: float, places: int) -> str:
-    """``value`` to ``places`` decimals, or to six digits when rounding changes it: 1.1 is "1.10", 1.104 "1.104"."""
-    rounded = f"{value:.{places}f}"
-    return rounded if math.isclose(float(rounded), value, rel_tol=1e-9, abs_tol=1e-12) else f"{value:g}"
-
-
-def _meets(value: float, limit: float) -> bool:
-    """Whether ``value`` is its ``limit`` but for float noise: a mean of 0.75 - 0.80 is a hair under -0.05."""
-    return math.isclose(value, limit, rel_tol=1e-9, abs_tol=1e-9)
-
-
-def _measured(value: float, places: int, limit: float) -> str:
-    """``value`` to ``places`` decimals, or to as many digits as show which side of ``limit`` it is on."""
-    for text in (f"{value:.{places}f}", f"{value:g}"):
-        if not _meets(float(text), limit) and (float(text) > limit) == (value > limit):
-            return text
-    return repr(value)
-
-
 class GateResult(Record):
+    schema_version: Literal[1, 2] = 1
+    """2 since the release limits (``verdict``, ``limits``); a gate.json without the field is a 1."""
     stage: Stage
     passed: bool
     failures: list[str]
     thresholds: Thresholds
-    notes: list[str] = []  # what the gate didn't check, and why
+    notes: list[str] = []  # what the gate didn't check or doesn't hold against the stage, and why
+    # ``not_shown`` when nothing failed but a limit isn't shown to be kept; None in a gate from before the limits
+    verdict: LimitVerdict | None = None
+    limits: list[LimitResult] = []  # each limit the release file sets, past the pilot
 
 
 def _config_failures(
@@ -75,9 +68,9 @@ def _config_failures(
         return failures
     spend = result.web_spend_of_budget
     most = thresholds.max_web_spend_of_budget
-    if spend is not None and spend > most and not _meets(spend, most):
+    if spend is not None and spend > most and not meets(spend, most):
         failures.append(
-            f"{config.name}: web spend is {_measured(spend, 2, most)} of the budget, over {decimal(most, 2)}"
+            f"{config.name}: web spend is {measured(spend, 2, most)} of the budget, over {decimal(most, 2)}"
         )
     tool = config.web_tool()
     expected = f"{tool.router} {tool.release}"
@@ -98,10 +91,17 @@ def _interval(diff: PairedDiff) -> str:
     return f"{diff.mean_diff * POINTS:.1f} points (95% interval {low:.1f} to {high:.1f}) over {diff.n} pairs"
 
 
-def _lift_notes(report: ValidationReport, thresholds: Thresholds) -> list[str]:
+def _notes(report: ValidationReport, thresholds: Thresholds, limits: list[LimitResult]) -> list[str]:
+    notes = []
     if report.stage == FULL and thresholds.min_lift is None:
-        return ["lift over alone not checked: the release file sets no [validation.gate] min_lift"]
-    return []
+        notes.append("lift over alone not checked: the release file sets no [validation.gate] min_lift")
+    for result in limits:
+        if result.measure == "quality" and result.ci95 is not None and result.ci95[1] < -TOLERANCE:
+            notes.append(f"quality is shown to be worse: {described(result)}")
+        if report.stage != FULL and result.verdict == "not_shown":
+            notes += result.reasons
+        notes += result.notes
+    return notes
 
 
 def _lift_failures(report: ValidationReport, thresholds: Thresholds) -> list[str]:
@@ -115,9 +115,9 @@ def _lift_failures(report: ValidationReport, thresholds: Thresholds) -> list[str
             f"full: no question was judged on both the candidate and alone, so its lift can't be held to "
             f"{decimal(limit, 1)} points"
         ]
-    if lift.mean_diff < thresholds.min_lift and not _meets(lift.mean_diff, thresholds.min_lift):
-        measured = _measured(lift.mean_diff * POINTS, 1, limit)
-        return [f"full: candidate minus alone is {measured} points over {lift.n} pairs, under {decimal(limit, 1)}"]
+    if lift.mean_diff < thresholds.min_lift and not meets(lift.mean_diff, thresholds.min_lift):
+        points = measured(lift.mean_diff * POINTS, 1, limit)
+        return [f"full: candidate minus alone is {points} points over {lift.n} pairs, under {decimal(limit, 1)}"]
     return []
 
 
@@ -143,15 +143,33 @@ def gate(report: ValidationReport, thresholds: Thresholds) -> GateResult:
     elif (
         report.stage == PILOT
         and report.pooled.mean_diff < thresholds.pilot_min_diff
-        and not _meets(report.pooled.mean_diff, thresholds.pilot_min_diff)
+        and not meets(report.pooled.mean_diff, thresholds.pilot_min_diff)
     ):
         limit = thresholds.pilot_min_diff * POINTS
         failures.append(
-            f"pilot: candidate minus base is {_measured(report.pooled.mean_diff * POINTS, 1, limit)} points over "
+            f"pilot: candidate minus base is {measured(report.pooled.mean_diff * POINTS, 1, limit)} points over "
             f"{report.pooled.n} pairs, under {decimal(limit, 1)}"
         )
-    elif report.stage != PILOT and report.pooled.ci95[1] < -TOLERANCE:
+    elif report.stage != PILOT and thresholds.max_quality_loss is None and report.pooled.ci95[1] < -TOLERANCE:
         failures.append(f"{report.stage}: candidate minus base is {_interval(report.pooled)}, wholly below 0")
     failures += _lift_failures(report, thresholds)
-    notes = _lift_notes(report, thresholds)
-    return GateResult(stage=report.stage, passed=not failures, failures=failures, thresholds=thresholds, notes=notes)
+    limits = [] if report.stage == PILOT else check_limits(report, thresholds)
+    failures += [f"{report.stage}: {why}" for result in limits if result.verdict == "failed" for why in result.reasons]
+    unshown = [
+        f"full: {why}"
+        for result in limits
+        if report.stage == FULL and result.verdict == "not_shown"
+        for why in result.reasons
+    ]
+    verdict: LimitVerdict = "failed" if failures else "not_shown" if unshown else "passed"
+    failures += unshown
+    return GateResult(
+        schema_version=2,
+        stage=report.stage,
+        passed=not failures,
+        failures=failures,
+        thresholds=thresholds,
+        notes=_notes(report, thresholds, limits),
+        verdict=verdict,
+        limits=limits,
+    )

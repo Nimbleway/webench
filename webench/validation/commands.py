@@ -1,7 +1,8 @@
 """``webench validate``: one stage of a validation, start to finish.
 
 A stage is a pipeline: set up (``setup.set_up``: the baseline fetched and the candidate WebRouter built), open the
-folder, ask every model on both sides and alone what it hasn't answered yet, judge the answers, write the stage's
+folder, fix the gate's thresholds when it is the candidate's first past the pilot (``fixed_thresholds``), ask every
+model on both sides and alone what it hasn't answered yet, judge the answers, write the stage's
 ``report.json``, gate it into ``gate.json``, write ``outcome.json``, and upload the folder to ``--results`` when
 given. The stages share one folder, named for the suite unless ``--out`` names it, so a later stage keeps an earlier
 one's answers, and the same command again resumes. Each stage's own files are in ``stages/<stage>/``.
@@ -35,6 +36,7 @@ from webench.storage.results import uploaded_on_error
 from webench.store import RunFolder, atomic_write, read_json_record, read_jsonl
 from webench.validation.candidate_build import BuildPorts, record_candidate
 from webench.validation.environments import CandidateInstall
+from webench.validation.fixed_thresholds import FixedThresholds, fix_thresholds
 from webench.validation.gate import GateResult, gate
 from webench.validation.judging import has_unjudged, judge
 from webench.validation.manifest import is_leftover, open_validation
@@ -42,7 +44,7 @@ from webench.validation.report import ValidationReport, build_report, write_repo
 from webench.validation.run import StartWorker, ValidationTally, run_validation
 from webench.validation.setup import Setup, StageInputs, ValidateRequest, set_up
 from webench.validation.stage_spend import ZERO, StageSpend, preloaded, stage_spend, total
-from webench.validation.stages import ORDER, Stage, own_prompts, stage_folder
+from webench.validation.stages import ORDER, PILOT, Stage, own_prompts, stage_folder
 from webench.validation.thresholds import Thresholds
 from webench.vendors.keys import secret_values
 
@@ -64,6 +66,7 @@ class ValidatePlan(Record):
     spent: StageSpend  # what the stage's own questions already cost, every earlier attempt included
     max_usd: float  # the spend cap: --max-usd, else the stage's default in the release file
     thresholds: Thresholds
+    fixed: FixedThresholds | None = None  # what an earlier half or full run holds this candidate to
     baseline: str  # the WebRouter version on the base side
     base_release: str
     candidate: str  # the candidate side's build: "built:<baseline>+<id>" or "git:<commit>"
@@ -192,6 +195,7 @@ def plan_validation(
         spent=total(_spent(setup, setup.inputs.folder).values()),
         max_usd=setup.inputs.max_usd,
         thresholds=setup.inputs.thresholds,
+        fixed=setup.fixed,
         baseline=sides.baseline.version,
         base_release=sides.base.release,
         candidate=sides.candidate.webrouter,
@@ -327,6 +331,9 @@ def _stage(
     if setup.sides.built is not None:
         record_candidate(setup.sides.built, folder.root)
     before = total(_spent(setup, folder).values())
+    if setup.stage != PILOT:
+        candidate = setup.sides.candidate.webrouter
+        fix_thresholds(folder, candidate, setup.stage, setup.inputs.thresholds, runtime.clock)
     tally = _answer(root, setup, folder, env, runtime, before)
     # Every answer paid for is judged: asking stopped with its judging held back from the cap.
     judged = judge(folder, setup, scorer, runtime.clock)

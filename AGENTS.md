@@ -402,14 +402,32 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
   wholly below 0 (the pilot keeps its `pilot_min_diff` floor). At `full`, `min_lift` holds the pooled
   candidate-minus-alone mean to a minimum; when the release file sets none, the lift isn't checked and `gate.json`
   says so in `notes`. The alone arm is held to `min_answered` and `min_judged`, never to a router or web spend.
+- **Limits on quality, cost and time:** `max_quality_loss` (0.02 is two points), `max_cost_rise` and `max_time_rise`
+  (0.1 is 10%) hold the candidate against base at `half` and `full`; one that isn't set isn't checked. Each is
+  `passed` (the 95% interval, for cost and time the typical answer's, is within the limit), `failed` (an interval is
+  wholly past it, over every model, the summed cost or time included, or for one model or kind of question, on at least
+  `min_group_questions` compared questions) or `not_shown`: too noisy to say, fewer questions than `min_questions`, too
+  few compared to count, or a step with no known price. Cost passes only with its measured sum within the limit too. The
+  measured sum of time swings with a few very slow answers, so alone, however high, it never keeps a pass away.
+  `gate.json`'s `notes` name what is past a limit but not counted: that sum when time passes, and a model or kind of
+  question on too few compared questions. `half` fails on `failed` and notes `not_shown`;
+  `full` needs every one `passed`, and prints `NOT SHOWN` when nothing else failed. `passed` means within the limit,
+  not as good. A set `max_quality_loss` replaces the rule on an interval wholly below 0: a loss shown to be within it
+  passes, with a note.
 - **Failed answers:** a `vendor_error` counts as 0 in the report's quality differences, and its cost and time count.
 - **Keys** are checked before anything is asked: those of the models with a question left to ask, the judge's, and
   every evidence vendor's when there is a question to ask or an answer to judge. Every missing one is named at once.
   A Bedrock model's AWS credentials are checked only when it is asked.
 - **The release file** is `--release <path>` (resolved like `--out`), else the repo's `release.toml`. Its
   `[validation.gate]` sets the gate's thresholds (`min_answered`, `min_judged`, `max_web_spend_of_budget`,
-  `pilot_min_diff`, `min_lift`); a key left out keeps its default. An unknown key, an out-of-range value or a missing `--release`
-  file is refused before any paid call. The dry run prints the thresholds, and `gate.json` records them.
+  `pilot_min_diff`, `min_lift`, `max_quality_loss`, `max_cost_rise`, `max_time_rise`, `min_questions`,
+  `min_group_questions`); a key left out keeps its default. An unknown key, an out-of-range value or a missing `--release` file is refused before any paid
+  call. The dry run prints the thresholds, and `gate.json` records them.
+- **The thresholds are fixed** for a candidate by its first `half` or `full` run in a validation folder, in
+  `fixed_thresholds.json`, before it asks anything. From then on any stage of that candidate there, the pilot and the
+  dry run too, is refused when the release file sets another value (`GateThresholdsChanged` names each): put them back,
+  or give a new `--out`. Another candidate in the folder has its own, and the spend caps may still change. A folder
+  from before this has nothing fixed until its next `half` or `full` run.
 - **`--results`** gets the run folder at the end (`storage.upload_folder`): with `index.json` once `report.json` and
   `gate.json` are written (a failed gate is a finished result), without one when the run crashed. Worker logs are
   never uploaded: they are raw stderr, not redacted.

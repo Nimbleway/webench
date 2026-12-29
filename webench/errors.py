@@ -809,6 +809,17 @@ class StageMismatch(WebenchError):
     covers stages of different builds."""
 
 
+class GateThresholdsChanged(WebenchError):
+    """A validation stage asks for other gate thresholds than its candidate's first run past the pilot fixed: a limit
+    moved after a result is known decides nothing."""
+
+    def __init__(self, record: str, candidate: str, stage: str, changed: list[str]) -> None:
+        super().__init__(
+            f"{record}: the {stage} run of {candidate} fixed its gate thresholds, and the release file now has others "
+            f"({'; '.join(changed)}); put them back as they were, or give a new --out folder"
+        )
+
+
 class OldRunFolder(WebenchError):
     """A release run's folder from before validation stages: its result names no stage, and its pilot's files are
     where this version doesn't read them. Start a new run folder."""
