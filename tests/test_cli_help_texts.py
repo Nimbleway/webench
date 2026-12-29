@@ -6,7 +6,7 @@ from collections.abc import Iterator
 import pytest
 from pydantic import BaseModel
 
-from tests.test_cli import ROOT, ValidateApi, validating  # noqa: F401  (validating is a fixture)
+from tests.test_cli import ROOT
 from webench.cli import __main__ as cli
 from webench.cli.settings import Webench
 
@@ -83,18 +83,6 @@ def test_help_describes_every_tool_and_stage_with_its_question_count(capsys: pyt
     assert "13" in said["half"], stage
     assert "all" in said["full"], stage
     assert said["replay"] & {"none", "no"} and "free" in said["replay"], stage
-
-
-def test_an_unknown_stage_is_refused_in_one_line_naming_all_four(
-    validating: ValidateApi,  # noqa: F811
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    assert cli.run(["validate", "pilt", "--suite", "x"], root=ROOT) == 2
-    lines = capsys.readouterr().err.splitlines()
-    assert len(lines) == 1, lines
-    assert lines[0].startswith("webench:")
-    assert set(STAGES) <= words(lines[0]), lines
-    assert validating.calls == []
 
 
 def test_every_option_and_positional_of_every_command_has_a_help_text() -> None:

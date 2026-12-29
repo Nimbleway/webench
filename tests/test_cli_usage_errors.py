@@ -1,11 +1,11 @@
-"""`webench` typed incompletely: a missing required option, and a missing subcommand. No network, no keys."""
+"""`webench` typed wrong: a missing required option, an invalid value, and a missing subcommand. No network, no keys."""
 
 # ruff: noqa: F811  (tests take the imported fixture as an argument)
 from typing import NamedTuple
 
 import pytest
 
-from tests.test_cli import ROOT, FakeApi, fake  # noqa: F401  (fake is a fixture)
+from tests.test_cli import ROOT, FakeApi, ValidateApi, fake, validating  # noqa: F401  (fake and validating are fixtures)
 from webench.cli import __main__ as cli
 
 # What the CLI accepts at each level, keyed by the words typed before it.
@@ -96,6 +96,15 @@ def test_an_invalid_value_keeps_its_own_message(fake: FakeApi, capsys: pytest.Ca
     invalid_only = typed(capsys, "judge --run x --workers z")
     assert invalid_only.err.splitlines() == others
     assert (both.code, invalid_only.code, fake.calls) == (2, 2, [])
+
+
+def test_an_unknown_stage_is_refused_in_one_line_naming_all_four(
+    validating: ValidateApi, capsys: pytest.CaptureFixture[str]
+) -> None:
+    result = typed(capsys, "validate pilt --suite x")
+    assert len(result.err.splitlines()) == 1 and result.err.startswith("webench:"), result.err
+    assert all(f"'{stage}'" in result.err for stage in ("pilot", "half", "full", "replay")), result.err
+    assert (result.code, validating.calls) == (2, [])
 
 
 # --- a missing subcommand ---------------------------------------------------------------------------------------------
