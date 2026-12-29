@@ -97,6 +97,11 @@ class JudgeNotConfigured(WebEvalsError):
     """A key is missing or refused: every answer would fail the same way."""
 
 
+class PageNotOpened(WebEvalsError):
+    """A page read whose provider answered, and said that it could not open the page: with the URL, the provider's
+    reason and the page's HTTP status. That says nothing about what the page states."""
+
+
 class EvidenceAuthError(WebEvalsError, RuntimeError):
     """An evidence provider's key missing or rejected, or its quota or billing exhausted: fatal, never retried."""
 
