@@ -59,6 +59,14 @@ def test_the_browse_rule_needs_a_router_built_with_browse() -> None:
     assert held.tools and held.tools[0] == "extract" and "browse" not in held.tools
 
 
+@pytest.fixture
+def no_first_choice(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The shipped method table with no first choice named, whatever the release names."""
+    table = replace(shipped_methods(), first={})
+    monkeypatch.setattr("webrouter_data_driven.router.shipped_methods", lambda: table)
+
+
+@pytest.mark.usefixtures("no_first_choice")
 def test_with_no_budget_research_runs_the_best_quality_for_its_cost() -> None:
     """The cheapest tier as good as the best within the measures' confidence intervals: not the top tier."""
     decision = DataDrivenRouter().route(_req(RESEARCH))
@@ -67,6 +75,7 @@ def test_with_no_budget_research_runs_the_best_quality_for_its_cost() -> None:
     assert "the cheapest of the best first" in (decision.reason or "")
 
 
+@pytest.mark.usefixtures("no_first_choice")
 def test_with_no_budget_research_does_not_land_on_the_top_quality_tier() -> None:
     """Nimble at ``effort="high"`` measured best, at $0.50 a call; a tier within its confidence interval costs less."""
     top = max(shipped_methods().of("research"), key=lambda row: row.point.quality)
