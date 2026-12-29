@@ -71,7 +71,7 @@ def test_example_readme_marks_each_prompt_field_required_or_optional_and_nothing
 
 
 def test_quick_start_commands_parse_and_run_repo_suites_starting_with_a_dry_run_of_example() -> None:
-    commands = [command.run for _, command in quick_start_commands() if command.run]
+    commands = [command.run for command in quick_start_commands() if command.run]
     runs = [(run.suite, run.dry_run) for run in commands if run.suite]
     assert runs, "no quick start command runs a --suite"
     assert runs[0] == ("example", True), "the first suite the quick start runs isn't a --dry-run of `example`"

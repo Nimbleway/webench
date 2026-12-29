@@ -31,11 +31,11 @@ def quick_start() -> str:
     return section((ROOT / "README.md").read_text(), "## Quick start")
 
 
-def quick_start_commands() -> list[tuple[str, Webench]]:
-    """Each ``uv run webench`` line of the quick start's ``sh`` blocks, as written and as the CLI parses it."""
+def quick_start_commands() -> list[Webench]:
+    """Each ``uv run webench`` line of the quick start's ``sh`` blocks, as the CLI parses it."""
     lines = [line for block in SH_BLOCK.findall(quick_start()) for line in block.splitlines()]
     return [
-        (line, Webench(_cli_parse_args=shlex.split(line.removeprefix(WEBENCH), comments=True)))
+        Webench(_cli_parse_args=shlex.split(line.removeprefix(WEBENCH), comments=True))
         for line in lines
         if line.startswith(WEBENCH)
     ]
