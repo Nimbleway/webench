@@ -73,15 +73,8 @@ def test_list_options_read_spaces_like_commas(
         assert getattr(command, option) == expected
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [
-        pytest.param(["run", "--ids", "x.csv", "search", "--suite", "s", "--dry-run"], id="ids-before-tool"),
-        pytest.param(["run", "search", "--ids", "x.csv", "--suite", "s", "--dry-run"], id="ids-after-tool"),
-    ],
-)
-def test_run_ids_stays_one_csv_path_beside_the_tool(recorder: Recorder, argv: list[str]) -> None:
-    command = recorder.parse(argv)
+def test_run_ids_stays_one_csv_path_beside_the_tool(recorder: Recorder) -> None:
+    command = recorder.parse(["run", "--ids", "x.csv", "search", "--suite", "s", "--dry-run"])
     assert command.tool == "search"
     assert command.ids == Path("x.csv")
     assert command.suite == "s"

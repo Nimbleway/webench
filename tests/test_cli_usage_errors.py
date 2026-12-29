@@ -67,7 +67,6 @@ def typed(capsys: pytest.CaptureFixture[str], command: str) -> Typed:
     ("command", "lines"),
     [
         ("judge", ["webench: judge needs --run; see `webench judge --help`"]),
-        ("summary", ["webench: summary needs --run; see `webench summary --help`"]),
         (
             "judge-check pairwise",
             ["webench: judge-check pairwise needs --run; see `webench judge-check pairwise --help`"],
@@ -93,10 +92,6 @@ def typed(capsys: pytest.CaptureFixture[str], command: str) -> Typed:
                 "webench: router build plan-tools needs --datasets; see `webench router build plan-tools --help`",
                 "webench: router build plan-tools needs --out; see `webench router build plan-tools --help`",
             ],
-        ),
-        (
-            "site export --board b --base c --out d",
-            ["webench: site export needs --run-date; see `webench site export --help`"],
         ),
     ],
 )

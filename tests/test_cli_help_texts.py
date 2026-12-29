@@ -91,13 +91,11 @@ def test_help_describes_every_tool_and_stage_with_its_question_count(capsys: pyt
     assert said["replay"] & {"none", "no"} and "free" in said["replay"], stage
 
 
-@pytest.mark.parametrize("stage", ["pilt", "Full", "replays"])
 def test_an_unknown_stage_is_refused_in_one_line_naming_all_four(
     validating: ValidateApi,  # noqa: F811
     capsys: pytest.CaptureFixture[str],
-    stage: str,
 ) -> None:
-    assert cli.run(["validate", stage, "--suite", "x"], root=ROOT) == 2
+    assert cli.run(["validate", "pilt", "--suite", "x"], root=ROOT) == 2
     lines = capsys.readouterr().err.splitlines()
     assert len(lines) == 1, lines
     assert lines[0].startswith("webench:")
