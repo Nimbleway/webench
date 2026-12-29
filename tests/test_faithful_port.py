@@ -92,16 +92,13 @@ def _job(prompt_id: str = "uc:j:1", *, use_case: str = "research", tier_hint: st
 def test_nimble_gets_the_task_with_the_instructions_as_its_skill_and_the_schema() -> None:
     query, params = research_request(config("nimble.research@high", effort="high"), _job())
     assert query == "TASK"  # no date line: the instructions carry the date
-    assert params == {"effort": "high", "output_schema": SCHEMA, "provider_options": {"skill": "INSTRUCTIONS"}}
+    options = {"skill": "INSTRUCTIONS", "use_case": "research", "agent_name": None}
+    assert params == {"effort": "high", "output_schema": SCHEMA, "provider_options": options}
 
 
-def test_nimble_runs_another_use_case_on_an_agent_of_its_own() -> None:
+def test_nimble_gets_the_jobs_own_use_case() -> None:
     _, params = research_request(config("nimble.research@high"), _job(use_case="dataset_building"))
-    assert params["provider_options"] == {
-        "skill": "INSTRUCTIONS",
-        "use_case": "dataset_building",
-        "agent_name": "webench-dataset_building",
-    }
+    assert params["provider_options"] == {"skill": "INSTRUCTIONS", "use_case": "dataset_building", "agent_name": None}
 
 
 def test_parallel_gets_instructions_and_task_with_a_strict_schema() -> None:
@@ -122,7 +119,7 @@ def test_strict_schema_requires_every_property_and_refuses_others() -> None:
     ("vendor_config", "asked"),
     [
         ("you.research@high", _job()),  # a vendor the old benchmark didn't call
-        ("nimble.research@high", prompt("r1", text="Compare A and B.", reference_date="2026-11-03")),  # not a job
+        ("parallel.research@high", prompt("r1", text="Compare A and B.", reference_date="2026-11-03")),  # not a job
     ],
 )
 def test_everything_else_is_asked_as_before(vendor_config: str, asked: Any) -> None:
@@ -135,7 +132,8 @@ async def test_the_research_tool_submits_the_vendors_own_request() -> None:
     await ResearchTool(ctx(router=router)).call(config("nimble.research@medium", effort="medium"), _job())
     _, query, sent = router.calls[0]
     assert query == "TASK"
-    assert sent["output_schema"] == SCHEMA and sent["provider_options"] == {"skill": "INSTRUCTIONS"}
+    assert sent["output_schema"] == SCHEMA
+    assert sent["provider_options"] == {"skill": "INSTRUCTIONS", "use_case": "research", "agent_name": None}
 
 
 def test_a_config_variant_is_part_of_its_name() -> None:

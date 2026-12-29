@@ -18,7 +18,7 @@ from webench.cli.__main__ import run
 from webench.config import load_vendor_configs
 from webench.hashing import file_sha256
 from webench.router.method_table import METHOD_TABLE_FILE
-from webench.router.modes import DEFAULT_DROPS_DEPTH, tier_of
+from webench.router.modes import DEFAULT_DROPS_DEPTH, Tier, tier_of
 
 
 @pytest.fixture
@@ -217,6 +217,15 @@ def test_another_config_whose_default_drops_its_measured_depth_cannot_be_publish
     unlisted = brave.model_copy(update={"variant": "again"})
     with pytest.raises(api.WebenchError, match=r"brave\.search@base\.again.*search_depth 'lite'.*no depth"):
         tier_of(unlisted)
+
+
+def test_a_research_row_may_name_what_its_vendors_account_stores_and_nothing_else() -> None:
+    config = load_vendor_configs(ROOT / "vendor_configs.toml").by_name("nimble.research@medium")
+    assert tier_of(config) == Tier(provider="nimble", effort="medium", mode=None)
+    options = config.params["provider_options"] | {"skill": "Answer in one line."}
+    with_a_skill = config.model_copy(update={"params": config.params | {"provider_options": options}})
+    with pytest.raises(api.WebenchError, match=r"nimble\.research@medium.*skill"):
+        tier_of(with_a_skill)
 
 
 @pytest.mark.parametrize(
@@ -488,6 +497,18 @@ def test_firecrawl_accepts_only_v2_measurements_even_after_a_v1_run_resumes(
             api.build_method_table(ROOT, req)
 
 
+def _with_todays_nimble_hashes(board: Path, out: Path) -> str:
+    """``board`` as if its Nimble rows had been measured with today's configs. Release 0.2.0's named no trust mode, so
+    the builder refuses the rows as they are."""
+    configs = load_vendor_configs(ROOT / "vendor_configs.toml").configs
+    today = {config.name: config_hash for config_hash, config in configs.items() if config.vendor == "nimble"}
+    content = json.loads(board.read_bytes())
+    for row in content["tools"]["research"]:
+        row["vendor_config_hash"] = today.get(row["vendor_config"], row["vendor_config_hash"])
+    out.write_text(json.dumps(content))
+    return str(out)
+
+
 def test_release_0_2_0s_measured_boards_build_its_shipped_table_with_no_vendor_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -497,7 +518,10 @@ def test_release_0_2_0s_measured_boards_build_its_shipped_table_with_no_vendor_k
     req = api.BuildMethodTableRequest(
         out=tmp_path / "out",
         release=ROOT / "release.toml",
-        boards=[str(boards / "search_board.json"), str(boards / "research_board.json")],
+        boards=[
+            str(boards / "search_board.json"),
+            _with_todays_nimble_hashes(boards / "research_board.json", tmp_path / "research_board.json"),
+        ],
     )
     result = api.build_method_table(ROOT, req)
     shipped = json.loads(files("web_router").joinpath(*DATA_DRIVEN_DATA_DIR, METHOD_TABLE_FILE).read_bytes())
