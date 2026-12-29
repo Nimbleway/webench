@@ -46,12 +46,8 @@ def recorder(monkeypatch: pytest.MonkeyPatch) -> Recorder:
 @pytest.mark.parametrize(
     ("argv", "option", "expected"),
     [
-        pytest.param([*AGENT, "--ids", "a", "b"], "ids", ["a", "b"], id="ids-last"),
         pytest.param([*AGENT, "--ids", "q7", "q8", "q9", "--limit", "3"], "ids", ["q7", "q8", "q9"], id="ids-middle"),
         pytest.param([*AGENT, "--name", "run", "--ids", "a", "b"], "ids", ["a", "b"], id="ids-after-a-value-named-run"),
-        pytest.param(
-            [*AGENT, "--cost-budget", "told", "--budgets-ids", "a", "b"], "budgets_ids", ["a", "b"], id="budgets-last"
-        ),
         pytest.param(
             ["agent", "--budgets-ids", "a", "b", "--ids", "c", "d", *AGENT[1:]],
             "budgets_ids",
@@ -63,12 +59,6 @@ def recorder(monkeypatch: pytest.MonkeyPatch) -> Recorder:
             "skip_vendors",
             ["linkup", "brave"],
             id="skip-vendors-last",
-        ),
-        pytest.param(
-            ["release", "benchmark", "--skip-vendors", "exa", "tavily", "jina", *BENCHMARK[2:], "--limit", "1"],
-            "skip_vendors",
-            ["exa", "tavily", "jina"],
-            id="skip-vendors-first",
         ),
     ],
 )

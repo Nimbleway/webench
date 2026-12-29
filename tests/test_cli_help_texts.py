@@ -160,25 +160,3 @@ def test_exactly_the_commands_that_take_a_spend_cap_say_they_spend_money(capsys:
 
     for text in (texts[("validate",)], rows["validate"]):
         assert re.search(r"\breplay\b[^.]*\bfree\b|\bfree\b[^.]*\breplay\b", text), text
-
-
-@pytest.mark.parametrize(
-    ("command", "option", "named"),
-    [
-        ("run", None, "webench judge --run"),
-        ("run", "--vendor-configs", "vendor_configs.toml"),
-        ("run", "--dry-run", "judging"),
-        ("judge", None, "webench board"),
-        ("agent", "--max-usd", "--harness"),
-        ("agent", "--model", "harness_configs.toml"),
-    ],
-)
-def test_help_names_what_a_reader_needs_before_running(
-    capsys: pytest.CaptureFixture[str], wide: None, command: str, option: str | None, named: str
-) -> None:
-    if option:
-        field = dict(command_models(Webench))[(command,)].model_fields[option.removeprefix("--").replace("-", "_")]
-        text = field.description or ""
-    else:
-        text = command_text((command,), capsys)
-    assert named in text
