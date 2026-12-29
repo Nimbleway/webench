@@ -3,7 +3,7 @@
 import os
 import sys
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -130,7 +130,8 @@ def test_litellm_is_imported_offline_without_leaving_the_flag_set(
     fake.mkdir()
     (fake / "__init__.py").write_text("import os\nFLAG_AT_IMPORT = os.environ.get('LITELLM_LOCAL_MODEL_COST_MAP')\n")
     monkeypatch.syspath_prepend(str(tmp_path))
-    monkeypatch.delitem(sys.modules, "litellm", raising=False)
+    monkeypatch.setitem(sys.modules, "litellm", ModuleType("litellm"))  # so the undo takes the fake out again
+    monkeypatch.delitem(sys.modules, "litellm")
     monkeypatch.delenv(llm.LOCAL_COST_MAP, raising=False)
     llm.import_litellm_offline()
     assert sys.modules["litellm"].FLAG_AT_IMPORT == "True"

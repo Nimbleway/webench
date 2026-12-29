@@ -6,7 +6,7 @@ import asyncio
 import re
 import signal
 import threading
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -206,6 +206,14 @@ def _repo(root: Path) -> RetrainRepo:
     made_up.suite("forty-research", rows([question(n) for n in ALL], label="research", tool="research"))
     made_up.settings(suite="forty", rivals=[HIGH])
     return made_up
+
+
+@pytest.fixture(autouse=True)
+def _ctrl_c_is_on() -> Iterator[None]:
+    """A shell that starts pytest in the background has it ignore Ctrl-C."""
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, before)
 
 
 @pytest.fixture
