@@ -14,7 +14,7 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from pydantic import ConfigDict, Field, JsonValue, field_validator, model_validator
+from pydantic import AliasChoices, ConfigDict, Field, JsonValue, field_validator, model_validator
 
 from webench.errors import InvalidReadyLimits
 from webench.hashing import sha256_hex
@@ -40,7 +40,8 @@ class FinishedQuestion(Question):
     model_config = ConfigDict(frozen=True, extra="allow")
 
     answer: JsonValue = None
-    written_by: str | None = None
+    written_by: str | None = Field(default=None, validation_alias=AliasChoices("written_by", "writer_model"))
+    """The question generator calls it ``writer_model``."""
     checked_by: str | None = None
     verdict: str | None = None
     """``ok`` when the checker accepted question and answer, else why not."""
@@ -51,7 +52,9 @@ class FinishedQuestion(Question):
     read_on: str | None = None
     """The day the answer was read from its sources."""
     expires: str | None = None
-    """The first day the answer may no longer hold, or ``never``."""
+    """The first day the answer may no longer hold, or ``never``. Not needed with a ``reference_date``."""
+    reference_date: str | None = None
+    """The day the question is asked as of, which vendors and the judge are told: its answer can't move."""
 
     @property
     def content_sha256(self) -> str:
@@ -190,7 +193,7 @@ def _date_problems(row: FinishedQuestion, use_on: date, limits: DateLimits) -> I
         yield "no usable date for when the answer was read"
     elif (use_on - read).days > limits.oldest_days:
         yield f"read {(use_on - read).days} days before use"
-    if expires is None and row.expires != "never":
+    if expires is None and row.expires != "never" and _day(row.reference_date) is None:
         yield "doesn't say until when the answer holds"
     if expires is not None and expires <= use_on:
         yield f"the answer expires on {expires}"

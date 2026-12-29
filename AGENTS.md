@@ -212,12 +212,14 @@ uv run webench questions ready --questions <set.jsonl> --register <file> --limit
 | `difficulty` | too few are hard, or too many were found by nobody, which often means a wrong answer |
 | `mix` | a share, a trait of the wording or the median length is too far from real use |
 
-Each row needs, beside `id` and `query`: `answer`, `written_by`, `checked_by`, `verdict` (`ok`, or why not),
-`checked_sha256`, `found_share` (0 to 1: how much of the answer an independent helper found), `read_on` and `expires`
-(a day, or `never`). A field left out fails its check. The checker writes `checked_sha256` for what they read:
+Each row needs, beside `id` and `query`: `written_by` (or `writer_model`), `checked_by`, `verdict` (`ok`, or why
+not), `checked_sha256`, `found_share` (0 to 1: how much of the answer an independent helper found), `read_on`, and
+`expires` (a day, or `never`) unless the question has a `reference_date`, which fixes its answer to that day. A field
+left out fails its check. `question-generation` writes them all, `found_share` in its `hard` step. The checker writes
+`checked_sha256` for what they read (`answer` is null in a set that holds none):
 
 ```python
-hashlib.sha256(json.dumps([row["query"], row["answer"]], ensure_ascii=False).encode()).hexdigest()
+hashlib.sha256(json.dumps([row["query"], row.get("answer")], ensure_ascii=False).encode()).hexdigest()
 ```
 
 The limits, with made-up numbers. Take the shares from what your own users ask:
@@ -247,7 +249,8 @@ share = 0.1
 points = 0.1
 ```
 
-Never drop a question for being easy or hard: that bends the set. Change the way they are made.
+Never pick single questions out for being easy or hard: that bends the set. Change the way they are made, or use one
+rule for all of them that reads no benchmarked vendor's result, as `question-generation hard` does, and say so.
 
 ## Building the router
 

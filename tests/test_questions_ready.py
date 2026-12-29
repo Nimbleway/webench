@@ -309,3 +309,20 @@ def test_the_report_never_replaces_what_it_was_made_from(desk: Desk) -> None:
         )
         assert desk.ready(good_set(), "--out", str(desk.folder / name)) == 2
         assert (desk.folder / name).read_bytes() == before
+
+
+def test_a_question_as_the_generator_writes_it_passes_the_checks_of_its_making(desk: Desk) -> None:
+    """The file is what `question-generation` writes, byte for byte (its own test holds it to that). ``found_share``
+    is added by its `hard` step."""
+    written = json.loads((ROOT / "tests/data/generated_question.jsonl").read_text())
+    assert desk.failed([written | {"found_share": 0.5}], use_on=written["reference_date"]) == set()
+
+
+def test_a_question_asked_as_of_a_day_needs_no_expiry_but_still_ages(desk: Desk) -> None:
+    pinned = [_checked(row | {"query": f"{row['query'][:-1]} at the latest count?"}) for row in good_set()]
+    for row in pinned:
+        del row["expires"]
+    assert desk.failed(pinned) == {"dates"}
+    pinned = [row | {"reference_date": "2030-01-20"} for row in pinned]
+    assert desk.failed(pinned) == set()
+    assert desk.failed(pinned, use_on="2030-03-31") == {"dates"}
