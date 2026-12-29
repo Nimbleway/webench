@@ -89,7 +89,7 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   only the configs its table names for the tiers it asks, and refuses a tier no selected config answers. `--labels`, `--ids` and `--limit` aren't recorded: pass them again. One writer per folder.
 - **`run` exits 1** when a call ended `our_error` or `pending`, or never ran: resume it. **`judge` exits 1** when a
   response couldn't be scored and prints the first reason; usually a judge or evidence vendor is out of credit.
-  Run again, `judge` takes the answers that no attempt has tried first and those that failed before last.
+  Run again, `judge` takes the answers no attempt has tried first, then those that failed the fewest times.
 - **Per-label boards:** `board --labels` slices the run's answers by the suite's labels file as it is now, so
   runs of different labels can share one folder. Each `summary-<label>.md` names the label's prompts that weren't run.
 - **Tiers:** the board puts each scored vendor config of a tool in a statistical tier: tier 1 is the quality leader

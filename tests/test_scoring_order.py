@@ -72,6 +72,22 @@ def test_old_refusals_with_the_same_words_stop_the_judge_only_after_the_untried(
     assert judge.scored == [text(RUN[n]) for n in (3, 4, 5, 6, 0, 1, 2)]
 
 
+def test_an_answer_that_failed_once_comes_before_those_that_fail_every_time(tmp_path: Path) -> None:
+    folder = run_with(tmp_path, [answered(one[0], text(one), one[1]) for one in RUN[:4]])
+    judge = FakeJudge()
+    judge.raises |= {text(one): "it refuses the text" for one in RUN[:3]} | {text(RUN[3]): "a passing fault"}
+    for _ in range(2):  # the refusals stop the first attempt before the last answer, and the second one after it
+        with pytest.raises(ScoringStopped):
+            attempt(folder, judge)
+    del judge.raises[text(RUN[3])]
+
+    with pytest.raises(ScoringStopped):
+        attempt(folder, judge)
+
+    assert judge.scored == [text(RUN[n]) for n in (3, 0, 1, 2)]
+    assert [one.response_id for one in verdicts(folder) if one.status == "ok"] == ["r-p2-exa"]
+
+
 def test_a_failure_in_the_first_pass_is_no_failure_of_the_repeat_pass(tmp_path: Path) -> None:
     folder = run_with(tmp_path, [answered(one[0], text(one), one[1]) for one in RUN])
     judge = FakeJudge()
