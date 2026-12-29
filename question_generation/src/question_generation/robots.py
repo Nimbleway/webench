@@ -31,7 +31,7 @@ class Robots:
         """The longest matching pattern decides, an opening one before a closing one of the same length."""
         parts = urlsplit(url)
         path = unquote((parts.path or "/") + (f"?{parts.query}" if parts.query else ""))
-        matching = [(len(pattern), opens) for pattern, opens in self.rules if _matches(pattern, path)]
+        matching = [(len(unquote(pattern)), opens) for pattern, opens in self.rules if _matches(pattern, path)]
         return max(matching)[1] if matching else True
 
 
@@ -39,8 +39,22 @@ CLOSED = Robots(rules=(("/", False),))
 
 
 def _matches(pattern: str, path: str) -> bool:
-    pieces = [re.escape(piece) for piece in re.split(r"\*+", pattern.removesuffix("$"))]
-    return re.match(".*".join(pieces) + ("$" if pattern.endswith("$") else ""), path, re.DOTALL) is not None
+    """Whether the pattern fits the path from its start. ``%24`` and ``%2A`` are the characters, not an end or a star.
+
+    No regular expression: one made from a pattern with many stars can take hours on a path that doesn't fit.
+    """
+    first, *later = (unquote(piece) for piece in pattern.removesuffix("$").split("*"))
+    if not path.startswith(first):
+        return False
+    end = len(first)
+    for piece in later:
+        start = path.find(piece, end)
+        if start < 0:
+            return False
+        end = start + len(piece)
+    if not pattern.endswith("$"):
+        return True
+    return path.endswith(later[-1]) if later else end == len(path)
 
 
 def _rules(text: str) -> Iterator[tuple[tuple[str, ...], str, str]]:
@@ -51,7 +65,8 @@ def _rules(text: str) -> Iterator[tuple[tuple[str, ...], str, str]]:
         field, _, value = (part.strip() for part in line.split("#")[0].partition(":"))
         field = field.lower()
         if field == "user-agent":
-            group = (*group, value.lower()) if naming else (value.lower(),)
+            agent = value.lower().partition("/")[0].rstrip()  # a name may carry a version
+            group = (*group, agent) if naming else (agent,)
         naming = field == "user-agent" or (naming and field not in RULES)
         yield group, field, value
 
@@ -63,7 +78,7 @@ def parse(text: str) -> Robots:
     ours = [(field, value) for group, field, value in lines if agent in group]
     delays = [float(value) for field, value in ours if field == "crawl-delay" and re.fullmatch(r"\d+(\.\d+)?", value)]
     return Robots(
-        rules=tuple((unquote(value), field == "allow") for field, value in ours if field in PATHS and value),
+        rules=tuple((value, field == "allow") for field, value in ours if field in PATHS and value),
         delay_s=max(delays, default=0.0),
     )
 
