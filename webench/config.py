@@ -3,6 +3,7 @@
 A vendor config's identity is its hash (``hashing.vendor_config_hash``); its name (``exa.search@high``) is a label.
 """
 
+import asyncio
 import math
 import tomllib
 from collections.abc import Collection, Iterable, Sequence
@@ -193,8 +194,18 @@ def _hashed(config: VendorConfig, writer: AnswerWriterConfig) -> str:
         ) from error
 
 
+def _with_server_reply(writer: AnswerWriterConfig) -> AnswerWriterConfig:
+    """``writer`` with the digest of the installed server's reply, when that is how it reads results."""
+    if writer.results_as != "server_reply":
+        return writer
+    from webench.vendors.server_reply import server_reply_sha256
+
+    return writer.model_copy(update={"server_reply_sha256": asyncio.run(server_reply_sha256())})
+
+
 def load_vendor_configs(path: Path, statics: Path = STATICS) -> VendorConfigs:
-    """Load and validate the file; fill in the answer writer's ``prompt_sha256`` from the statics file."""
+    """Load and validate the file; fill in the answer writer's ``prompt_sha256`` from the statics file, and its
+    ``server_reply_sha256`` from the installed WebRouter when it reads the server's reply."""
     return parse_vendor_configs(read_vendor_configs_bytes(path), path, statics)
 
 
@@ -218,7 +229,7 @@ def parse_vendor_configs(content: bytes, path: Path, statics: Path = STATICS) ->
         if not prompt_file.is_file():
             raise InvalidVendorConfigs(f"{path}: the answer writer's prompt file {prompt_file} doesn't exist")
         writer_raw["prompt_sha256"] = file_sha256(prompt_file)
-        writer = AnswerWriterConfig.model_validate(writer_raw)
+        writer = _with_server_reply(AnswerWriterConfig.model_validate(writer_raw))
         entries = [VendorConfig.model_validate(entry) for entry in data.get("vendor_config", [])]
         concurrency = _concurrency(data.get("concurrency", {}))
     except (ValidationError, ValueError, TypeError) as error:

@@ -64,7 +64,8 @@ def _answer_writer_check(configs: config.VendorConfigs | None, env: Env) -> Chec
         wire_model(answer_writer), temperature=answer_writer.temperature, max_tokens=answer_writer.max_tokens
     )
     problems += [f"{refused.rstrip('.')}: fix [answer_writer] in {VENDOR_CONFIGS_FILE}"] if refused else []
-    detail = "; ".join(problems) or f"{answer_writer.vendor}/{answer_writer.model}, {key} set, prompt sha256 ok"
+    ready = f"{answer_writer.vendor}/{answer_writer.model}, {key} set, prompt sha256 ok"
+    detail = "; ".join(problems) or f"{ready}, reads results as {answer_writer.results_as}"
     return Check(name="answer writer", ok=not problems, detail=detail)
 
 

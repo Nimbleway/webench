@@ -15,7 +15,8 @@ from webench import config, llm
 from webench.answer_writer import AnswerWriter
 from webench.api.key_probe import Search, Searcher
 from webench.api.models import Env
-from webench.models import Vertical
+from webench.errors import ServerReplyChanged
+from webench.models import AnswerWriterConfig, Vertical
 from webench.ports import Clock, Sleeper
 from webench.scoring.checks.models import ModelClient, production_models
 from webench.scoring.policy import EvidencePolicy
@@ -69,6 +70,17 @@ def _search_timeouts(configs: config.VendorConfigs) -> dict[str, dict[str, Any]]
     return {vendor: {"timeout": limit} for vendor, limit in limits.items() if limit > SEARCH_TIMEOUT_S}
 
 
+async def _check_server_reply(writer: AnswerWriterConfig) -> None:
+    """ServerReplyChanged when the server, under the environment just exported, no longer replies as the run's hash
+    says it does: a setting in ``.env`` can change how long a reply may be."""
+    if writer.results_as != "server_reply":
+        return
+    from webench.vendors.server_reply import server_reply_sha256
+
+    if (now := await server_reply_sha256()) != writer.server_reply_sha256:
+        raise ServerReplyChanged(f"WebRouter's search reply is {now}, but the run's is {writer.server_reply_sha256}")
+
+
 @asynccontextmanager
 async def _production_tools(env: Env, configs: config.VendorConfigs) -> AsyncIterator[Mapping[Vertical, ToolAdapter]]:
     """WebRouter for vendor calls, httpx for the direct-HTTP vendors, litellm for the answer writer.
@@ -78,6 +90,7 @@ async def _production_tools(env: Env, configs: config.VendorConfigs) -> AsyncIte
     from web_router import AsyncWebRouter
 
     _export(env)
+    await _check_server_reply(configs.answer_writer)
     try:
         router_ = AsyncWebRouter(provider_config=_search_timeouts(configs))
         async with httpx.AsyncClient(timeout=_VENDOR_HTTP_TIMEOUT_S) as http, router_ as router:
@@ -87,6 +100,7 @@ async def _production_tools(env: Env, configs: config.VendorConfigs) -> AsyncIte
                 answer_writer=AnswerWriter(configs.answer_writer),
                 price_for=price_for,
                 secrets=tuple(secret_values(env)),
+                results_as=configs.answer_writer.results_as,
             )
             yield build_tools(context)
     finally:

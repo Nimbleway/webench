@@ -85,7 +85,12 @@ def _short_hash(body: dict[str, Any]) -> str:
 
 
 def _answer_writer_body(answer_writer: "AnswerWriterConfig") -> dict[str, Any]:
-    return answer_writer.model_dump(include=set(ANSWER_WRITER_FIELDS))
+    """``ANSWER_WRITER_FIELDS``, plus how it reads results unless that is ``page_starts``, the only way there was
+    before the setting: answers stored then keep their hash."""
+    body = answer_writer.model_dump(include=set(ANSWER_WRITER_FIELDS))
+    if answer_writer.results_as != "page_starts":
+        body |= answer_writer.model_dump(include={"results_as", "server_reply_sha256"})
+    return body
 
 
 def vendor_config_hash(config: "VendorConfig", answer_writer: "AnswerWriterConfig") -> str:

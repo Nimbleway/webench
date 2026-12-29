@@ -111,7 +111,8 @@ def _header(manifest: RunManifest) -> list[str]:
         "",
         f"- Suite: {manifest.suite} ({', '.join(file.path for file in manifest.files)})",
         f"- Run hash: {manifest.run_hash}",
-        f"- Answer writer: {llm.model_name(answer_writer)}, prompt sha256 {answer_writer.prompt_sha256[:12]}",
+        f"- Answer writer: {llm.model_name(answer_writer)}, prompt sha256 {answer_writer.prompt_sha256[:12]}, "
+        f"reads results as {answer_writer.results_as}",
         f"- Versions: {', '.join(f'{name} {version}' for name, version in sorted(manifest.versions.items()))}",
         *(
             f"- Later versions: {', '.join(f'{name} {version}' for name, version in sorted(later.items()))}"

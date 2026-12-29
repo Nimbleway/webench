@@ -36,7 +36,9 @@ What blocks what:
 - **Vendor keys:** every vendor config a run selects needs its key. A missing one stops the run before any call
   (`VendorKeysMissing`, naming each config and its env name) and is the dry run's `vendor keys` `NO`. Nothing is
   skipped for a missing key: set it, or narrow the run with `--vendor-configs`.
-- **Search:** needs `ANTHROPIC_API_KEY` for the answer writer (`[answer_writer]` in `vendor_configs.toml`).
+- **Search:** needs `ANTHROPIC_API_KEY` for the answer writer (`[answer_writer]` in `vendor_configs.toml`). Its
+  `results_as` says what the writer reads: `page_starts`, or `server_reply`, WebRouter's MCP server's own reply
+  (`docs/methodology.md`).
   `exa.research@*.reader` is Exa's deep search through WebRouter with the answer writer writing from its results, so
   a research run with it needs the writer's key too.
 - **Judge:** web-evals (`judge/`). It needs `VALAR_API_KEY` and the keys of the vendors it checks facts on

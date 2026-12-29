@@ -11,6 +11,7 @@ from typing import Any
 
 from tests.fixtures import FakeWriter, prompt
 from webench.config import VendorConfig
+from webench.models import ResultsAs
 from webench.tools import CallContext
 
 CONFIG_DATA = Path(__file__).parent / "data" / "configs"
@@ -208,7 +209,10 @@ def price_for(config: VendorConfig) -> float | None:
 
 
 def ctx(
-    router: FakeRouter | None = None, http: FakeHttp | None = None, writer: FakeWriter | None = None
+    router: FakeRouter | None = None,
+    http: FakeHttp | None = None,
+    writer: FakeWriter | None = None,
+    results_as: ResultsAs = "page_starts",
 ) -> CallContext:
     return CallContext(
         router=router or FakeRouter(),
@@ -216,4 +220,5 @@ def ctx(
         answer_writer=writer or FakeWriter(),
         price_for=price_for,
         secrets=("sk-exa-SECRET",),
+        results_as=results_as,
     )
