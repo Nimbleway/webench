@@ -51,6 +51,18 @@ Each run folder gets `events.jsonl`, `feed_stats.json`, `candidates.jsonl`, `kep
 rows can name people from social and personal-site feeds, so `.gitignore` keeps them out of git; the aggregates can be
 committed.
 
+**From requests people made.** `requests` starts from a JSON Lines file of real requests (`id`, `query`) instead of
+the feeds. A model labels each one; those that need several facts from several pages are written anew, with the same
+need and way of asking, about another subject. Use only requests you may use this way.
+
+```sh
+uv run question-generation requests --requests requests.jsonl --out runs/requests --max-usd 5
+```
+
+`kept.jsonl` holds the questions, for `fit` and `merge`; `requests.jsonl` says why each other request made none. The
+requests' own words are in neither. No program checks these questions against a page: read them before you use them.
+The same command goes on where it stopped.
+
 **V1 data.** `--v1-data` is the folder of V1 dataset JSON Lines files (`data_sets/webrouter-v1/`, not part of the public
 repo). Every `*.jsonl` there is used for dedupe, and `train.jsonl` and `test.jsonl` for style exemplars.
 Without it the run still works, but nothing is deduped against V1 and style prompts say "no examples", so runs are only
