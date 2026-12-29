@@ -271,8 +271,7 @@ Four things the frozen 0.2.0 rows don't show:
   routed result can be longer than the measured one. The pinned router offers no candidate for a mode whose body is
   its default's, so the row can't name `lite` yet. Exa deep uses the same full text as its default. The builder refuses unverified depth substitutions
   (`DEFAULT_DROPS_DEPTH` in `router/modes.py`).
-- **Nimble research.** Its configs name a trust mode and each run gets an agent of its own. A routed call names
-  WebRouter's agent and no trust mode. The row is the level alone.
+- **Nimble research.** Its configs name a trust mode and each run gets an agent of its own. The row is the level alone.
 - **Research request shape.** The frozen export records no request shape. Its historical row comparison uses the published quality, cost and latency.
 
 ### Evaluating a candidate
