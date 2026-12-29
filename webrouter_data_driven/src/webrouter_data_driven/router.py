@@ -19,7 +19,8 @@ The method that runs then has its backends ranked from what a benchmark measured
 ranks search from its provider table (:mod:`.providers`). :mod:`.lines` orders them: with no budget, the best
 quality for its cost (the cheapest tier as good as the best within the measures' confidence intervals); under a
 budget, the best quality that fits the budget left. ``optimize_for`` (or the older ``prefer``) walks the cost or
-speed line instead. Every other backend runs after, in ``auto``'s order. web-router builds it from the
+speed line instead. With neither a cost budget nor one of those lines, an arm the method table names as the method's
+first choice goes ahead of the rest. Every other backend runs after, in ``auto``'s order. web-router builds it from the
 ``webrouter.routers`` entry point when a call names ``router="data-driven"``, and speaks to it in the router wire
 format (:mod:`.wire`); it declares ``route_tools=[]``, so only web-router's ``plan()`` and ``run()`` ask it.
 
@@ -39,6 +40,7 @@ from webrouter_data_driven.constants import (
     DATA_DRIVEN_MODE_TIERED,
     DATA_DRIVEN_NEEDS_URL,
     DATA_DRIVEN_ORDER_BUDGET,
+    DATA_DRIVEN_ORDER_FIRST,
     DATA_DRIVEN_ORDERS,
     DATA_DRIVEN_REASON,
     DATA_DRIVEN_REASON_BACKENDS,
@@ -172,9 +174,12 @@ class DataDrivenRouter:
                 return plain
             reason = DATA_DRIVEN_REASON_BACKENDS.format(reason=reason, order=order, measured=self.providers.measured)
             return Decision(tools=tools, attempts=attempts, confidence=share, reason=reason, prefer=prefer)
-        rows = tier_rows(req, self.methods.of(runs), prefer) if runs in DATA_DRIVEN_TIERED else []
+        first = self.methods.first.get(runs) if runs else None
+        rows = tier_rows(req, self.methods.of(runs), prefer, first) if runs in DATA_DRIVEN_TIERED else []
         if not rows:
             return plain
+        if rows[0].point.id == first and order == DATA_DRIVEN_ORDERS[None]:  # the other orders ignore the named arm
+            order = DATA_DRIVEN_ORDER_FIRST.format(order=order)
         reason = DATA_DRIVEN_REASON_TIERS.format(reason=reason, tool=runs, order=order, measured=self.methods.measured)
         return self._tiered(req, tools, rows, share, reason, prefer)
 

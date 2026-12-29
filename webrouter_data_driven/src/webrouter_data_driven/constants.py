@@ -80,6 +80,9 @@ DATA_DRIVEN_REASON_TIERS = "{reason}; {tool} backends {order}, by the {measured}
 DATA_DRIVEN_ORDER_BUDGET = "best measured quality that fits the budget left first"
 """How backends are ranked under a budget with no preference: what the reason says."""
 
+DATA_DRIVEN_ORDER_FIRST = "with the release's first choice ahead, then {order}"
+"""How backends are ranked when the arm the release names for the method runs first: what the reason says."""
+
 ID_METHODS = ("search", "extract", "live_data", "answer", "research", "open_browser", "browse")
 """Every method name a candidate id may start with, as web-router names them."""
 

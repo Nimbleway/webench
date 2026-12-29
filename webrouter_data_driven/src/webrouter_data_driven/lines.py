@@ -2,14 +2,15 @@
 
 A *line* holds the points no other point beats on both quality and one cost: price for the cost line, median
 latency for the speed line. A point off its line is never tried before one on it: something else is at least as
-good and cheaper, or faster.
+good and cheaper, or faster. Only an arm the release names as a method's first choice can be.
 
 - ``cheap`` walks the cost line from its cheapest point up.
 - ``fast`` walks the speed line from its fastest point up.
 - ``accurate``, or no preference, with no budget walks the cost line from its best point down, after the *knee*:
   when cheaper points overlap the best one within their confidence intervals, the cheapest of them goes first. So
   a call with no budget gets the best quality for its cost, not the most expensive tier. This holds for every
-  method's tiers (:func:`tier_rows`) as for search's.
+  method's tiers (:func:`tier_rows`) as for search's. A method's named first choice goes before the knee, and the
+  rest keep their order.
 - ``accurate``, or no preference, under a budget walks the cost line from its best point that fits down, with no
   knee: the call spends what it was given on quality. Points over the budget left are never tried.
 
@@ -42,8 +43,11 @@ def _overlap(one: Point, other: Point) -> bool:
     return abs(one.quality - other.quality) <= one.ci95 + other.ci95
 
 
-def ranked(points: Sequence[Point], prefer: Prefer | None, *, best_first: bool = False) -> list[Point]:
-    """``points`` on the line ``prefer`` names, in the order to try them; ``best_first`` skips the knee."""
+def ranked(
+    points: Sequence[Point], prefer: Prefer | None, *, best_first: bool = False, first: str | None = None
+) -> list[Point]:
+    """``points`` on the line ``prefer`` names, in the order to try them; ``best_first`` skips the knee. The point
+    with the id ``first`` goes before the knee, so an order with no knee ignores it."""
     if prefer == "fast":
         return line(points, lambda p: p.p50_s)
     rising = line(points, lambda p: p.usd_per_1k)
@@ -53,7 +57,8 @@ def ranked(points: Sequence[Point], prefer: Prefer | None, *, best_first: bool =
         return rising[::-1]
     best = rising[-1]
     knee = next(point for point in rising if _overlap(point, best))  # the cheapest one as good as the best
-    return [knee, *(point for point in reversed(rising) if point is not knee)]
+    order = [knee, *(point for point in reversed(rising) if point is not knee)]
+    return [*(point for point in points if point.id == first), *(point for point in order if point.id != first)]
 
 
 def search_attempts(req: Request, points: Sequence[Point], prefer: Prefer | None) -> list[str] | None:
@@ -87,9 +92,12 @@ def runnable(req: Request, rows: Sequence[MethodRow]) -> list[MethodRow]:
     ]
 
 
-def tier_rows(req: Request, rows: Sequence[MethodRow], prefer: Prefer | None) -> list[MethodRow]:
+def tier_rows(
+    req: Request, rows: Sequence[MethodRow], prefer: Prefer | None, first: str | None = None
+) -> list[MethodRow]:
     """The measured rows of one method the call can run, in ``prefer``'s order: with none or ``accurate``, from the
-    knee down with no budget (the best quality for its cost), or from the best that fits under one.
+    knee down with no budget (the best quality for its cost), or from the best that fits under one. ``first`` is the
+    arm the release names to try before the knee.
 
     A row runs only when the call was shown its backend, at the row's mode, as a measured candidate; it fits only
     when its :attr:`~.methods.MethodRow.budget_cost` is within the budget left and its median latency within the
@@ -98,4 +106,4 @@ def tier_rows(req: Request, rows: Sequence[MethodRow], prefer: Prefer | None) ->
     cap = req.budget.max_cost_usd if req.budget is not None else None
     fits = {row.point.id: row for row in runnable(req, rows) if cap is None or row.budget_cost <= cap}
     points = [row.point for row in fits.values()]
-    return [fits[point.id] for point in ranked(points, prefer, best_first=budgeted(req))]
+    return [fits[point.id] for point in ranked(points, prefer, best_first=budgeted(req), first=first)]
