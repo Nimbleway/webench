@@ -103,7 +103,6 @@ def test_every_option_and_positional_of_every_command_has_a_help_text() -> None:
         (*path, name): (field.description or "").strip()
         for path, model in models.items()
         for name, field in model.model_fields.items()
-        if (*path, (field.alias or name).replace("_", "-")) not in models
     }
     # The walk reached top-level, nested and twice-nested commands, positionals included.
     assert {
