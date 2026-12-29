@@ -12,7 +12,6 @@ import os
 import re
 from functools import cache
 from importlib import metadata
-from importlib.util import find_spec
 from types import ModuleType
 from typing import Any, Literal, NamedTuple
 
@@ -27,10 +26,12 @@ def litellm_problem() -> str | None:
     """Why LiteLLM can't serve a model here: not installed, or a version outside the range of the ``litellm`` extra,
     which pip enforces only when the extra is asked for. None if it can."""
     install = 'pip install "web-evals[litellm]"'
-    if find_spec("litellm") is None:
+    try:
+        found = metadata.version("litellm")
+    except metadata.PackageNotFoundError:
         return f"needs LiteLLM: {install}"
     supported = next(r.specifier for r in map(Requirement, metadata.requires("web-evals") or ()) if r.name == "litellm")
-    if not supported.contains(found := metadata.version("litellm"), prereleases=True):
+    if not supported.contains(found, prereleases=True):
         return f"needs LiteLLM {supported}, not {found}: {install}"
     return None
 
@@ -69,8 +70,10 @@ class ListedPrice(NamedTuple):
 
 @cache
 def price(model: str) -> ListedPrice | None:
-    """``model``'s price per token; None when unlisted or when the list prices both input and output at 0 (unknown,
-    never free). A missing cache price is the input price."""
+    """``model``'s price per token; None when unlisted, when the list prices both input and output at 0 (unknown, never
+    free), or when LiteLLM is missing or outside the supported range. A missing cache price is the input price."""
+    if litellm_problem():
+        return None
     info = _info(model) or {}
     given, output = info.get("input_cost_per_token"), info.get("output_cost_per_token")
     if given is None or output is None or (given == 0 and output == 0):

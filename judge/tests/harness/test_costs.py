@@ -2,6 +2,7 @@
 
 import json
 from decimal import Decimal, localcontext
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from fakes import (
     JudgeFakes,
     answers_file,
     gather,
+    installed_litellm,
     prices_file,
     score_record,
     text_reply,
@@ -314,3 +316,12 @@ def test_first_price_lookup_preserves_cached_rates_under_low_decimal_precision()
         assert costs.token_cost_usd(MODEL, 0, 0, cache_read_tokens=1_000_000) == 0.104
     finally:
         costs._list_prices.cache_clear()
+
+
+@pytest.mark.parametrize("installed", [None, "1.107.9"], ids=["missing", "outside-the-range"])
+def test_a_litellm_the_judge_refuses_gives_no_price(installed: str | None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(catalog, "price", cache(catalog.price.__wrapped__))  # prices are kept for the process
+    assert costs.token_cost_usd("gpt-4.1", 100, 10) is not None
+    monkeypatch.setattr(catalog, "price", cache(catalog.price.__wrapped__))
+    installed_litellm(monkeypatch, installed)
+    assert costs.token_cost_usd("gpt-4.1", 100, 10) is None

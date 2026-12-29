@@ -1,14 +1,12 @@
 import io
 import json
 import re
-import sys
-from importlib import metadata
 from pathlib import Path
 
 import pytest
 
-from fakes import JUDGE_MODEL, MODEL_ARGS, JudgeFakes, answers_file, read_rows
-from web_evals import Judge, LiteLLMNotInstalled, cli
+from fakes import JUDGE_MODEL, MODEL_ARGS, JudgeFakes, answers_file, installed_litellm, read_rows
+from web_evals import Judge, LiteLLMUnavailable, cli
 from web_evals.clients.models.base import ProviderCallError
 
 
@@ -122,7 +120,7 @@ def test_check_names_the_right_key_for_each_kind_of_model(
 def test_without_litellm_a_model_that_needs_it_stops_with_the_install_command(
     model: str, command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setitem(sys.modules, "litellm", None)  # as on an install without the extra
+    installed_litellm(monkeypatch, None)
     answers = _answers(tmp_path, json.dumps({"question": "q", "answer": "x"}))
     with pytest.raises(SystemExit) as stopped:
         cli.main([str(answers) if part == "{answers}" else part for part in command.split()] + ["--model", model])
@@ -134,17 +132,16 @@ def test_without_litellm_a_model_that_needs_it_stops_with_the_install_command(
 def test_a_litellm_outside_the_extras_range_stops_with_the_install_command(
     installed: str, works: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    real = metadata.version
-    monkeypatch.setattr(metadata, "version", lambda name: installed if name == "litellm" else real(name))
+    installed_litellm(monkeypatch, installed)
     if works:
         assert Judge(model="gpt-4.1").models["judge"] == "litellm:gpt-4.1"
         return
-    with pytest.raises(LiteLLMNotInstalled, match=re.escape(f'not {installed}: pip install "web-evals[litellm]"')):
+    with pytest.raises(LiteLLMUnavailable, match=re.escape(f'not {installed}: pip install "web-evals[litellm]"')):
         Judge(model="gpt-4.1")
 
 
 def test_a_valar_judge_needs_no_litellm(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setitem(sys.modules, "litellm", None)
+    installed_litellm(monkeypatch, None)
     monkeypatch.setenv("VALAR_API_KEY", "k")
     Judge(model=JUDGE_MODEL).check()
 

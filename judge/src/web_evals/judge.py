@@ -25,7 +25,7 @@ from web_evals.errors import (
     EvidenceFromAnotherVersion,
     JudgeError,
     JudgeNotConfigured,
-    LiteLLMNotInstalled,
+    LiteLLMUnavailable,
     MissingModel,
     UnknownEvidenceProvider,
     UnknownRole,
@@ -144,11 +144,10 @@ class Judge:
         if missing := [role for role in ROLES if not refs.get(role)]:
             raise MissingModel(missing_model(version, missing, given_as="Judge(model=...)"))
         self._models = {role: model_ref(refs[role]) for role in ROLES}
-        # Checked here: without LiteLLM, or with one too old, its model list knows no model, and a wrong price or
-        # setting would show first.
+        # Checked here: a missing LiteLLM, or one outside the range, would first show as a wrong price or setting.
         on_litellm = sorted({ref for ref in self._models.values() if provider_of(ref) != "valar"})
         if on_litellm and (problem := litellm_problem()):
-            raise LiteLLMNotInstalled(f"{', '.join(on_litellm)} {problem}")
+            raise LiteLLMUnavailable(f"{', '.join(on_litellm)} {problem}")
         self._clients = JudgeClients({"valar": valar_api_key}, call_settings)
 
     @property
