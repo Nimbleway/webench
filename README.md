@@ -59,7 +59,8 @@ sed 's|example/|mydata/|g' data_sets/suites/example.toml > data_sets/suites/myda
 
 1. Replace the rows in the copy's `*.questions.jsonl` files. Each row needs `id`, `tool`, `query` and `split`.
 2. Run `shasum -a 256 data_sets/mydata/*.questions.jsonl`. Put each file's new `sha256` in its manifest
-   (`search.toml`, `research.toml`), with your own `license`.
+   (`search.toml`, `research.toml`), with your own `name`, `description` and `license`. The copied `README.md` and
+   `LICENSE-simpleqa` describe the example's rows: replace the first with your own and delete the second.
 3. Don't need search or research? Delete its manifest from `manifests` in `data_sets/suites/mydata.toml`.
 4. Run `uv run webench datasets` to check the files. Then run the command of each tool your rows have, with
    `--suite mydata`: `run search` for search rows, `run research` for research rows.
