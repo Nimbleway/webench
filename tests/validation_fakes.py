@@ -12,7 +12,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-import web_router
+import webrouter_data_driven
 
 from tests.judge_fakes import FakeJudge
 from tests.judge_fakes import scorer as make_scorer
@@ -191,7 +191,7 @@ def checkout(path: Path) -> str:
     return git(path, "rev-parse", "HEAD")
 
 
-SHIPPED = Path(web_router.__file__).parent / "data" / "data_driven"  # the installed WebRouter's release
+SHIPPED = Path(webrouter_data_driven.__file__).parent / "data"  # the installed WebRouter's release
 GOLDEN_TABLE = Path(__file__).parent / "data" / "router" / "golden_tool_table.json"  # a table webench builds
 
 

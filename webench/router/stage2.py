@@ -4,7 +4,7 @@ import json
 from collections.abc import Sequence
 from importlib.metadata import PackageNotFoundError, version
 
-from web_router.routing.data_driven.stage2 import checked_stage2
+from webrouter_data_driven.stage2 import checked_stage2
 
 from webench.errors import Stage2SelfCheckFailed, TrainExtraMissing
 from webench.models import Record

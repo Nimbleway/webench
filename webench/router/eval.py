@@ -23,11 +23,11 @@ from pathlib import Path
 from typing import Literal
 
 from pydantic import ConfigDict, Field, model_validator
-from web_router.exceptions import ConfigurationError
-from web_router.routing.contract import RouteRequest
-from web_router.routing.data_driven import DataDrivenRouter
-from web_router.routing.data_driven.stage2 import Stage2, checked_stage2
-from web_router.routing.data_driven.table import ToolTable, checked_table
+from webrouter_data_driven import DataDrivenRouter
+from webrouter_data_driven.errors import ReleaseError
+from webrouter_data_driven.stage2 import Stage2, checked_stage2
+from webrouter_data_driven.table import ToolTable, checked_table
+from webrouter_data_driven.wire import Request
 
 from webench.errors import (
     CandidateFileChanged,
@@ -218,7 +218,7 @@ class Routers(Record):
         return router
 
     def route(self, query: str) -> dict[RouterName, str]:
-        request = RouteRequest(prompt=query, candidates=(), deadline_s=60.0)
+        request = Request(prompt=query, candidates=())
         row = self.table.row(query)
         picked = self._router._ranked(row, request)[0]
         routed: dict[RouterName, str] = {"table": picked}
@@ -326,14 +326,14 @@ def _refuse_other_settings(path: Path, built: dict[str, object], release: dict[s
 
 @contextmanager
 def _unusable_when_unreadable(path: Path) -> Iterator[None]:
-    """CandidateFolderUnusable when the installed web_router can't read ``path``: a file can have the sha256 recorded
-    for it and still be one this web_router has no reader for."""
+    """CandidateFolderUnusable when the installed router package can't read ``path``: a file can have the sha256
+    recorded for it and still be one this version has no reader for."""
     try:
         yield
-    except (ConfigurationError, AttributeError, KeyError, TypeError, ValueError) as error:
-        # Only web_router's own wording is repeated: another error's text could quote a word of a training row.
-        why = str(error) if isinstance(error, ConfigurationError) else type(error).__name__
-        raise CandidateFolderUnusable(str(path), f"the installed web_router can't read it ({why})") from None
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        # Only the router's own wording is repeated: another error's text could quote a word of a training row.
+        why = str(error) if isinstance(error, ReleaseError) else type(error).__name__
+        raise CandidateFolderUnusable(str(path), f"the installed webrouter-data-driven can't read it ({why})") from None
 
 
 def _table(folder: Path, candidate: Candidate, config: ToolTableRelease) -> ToolTable:

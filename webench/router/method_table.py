@@ -7,10 +7,10 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
-from web_router.constants_data_driven import DATA_DRIVEN_DATA_DIR, DATA_DRIVEN_MANIFEST_FILE
-from web_router.exceptions import ConfigurationError
-from web_router.routing.data_driven.methods import METHOD_ENTRY, checked_rows
-from web_router.routing.data_driven.table import read_release
+from webrouter_data_driven.constants import DATA_DRIVEN_DATA_DIR, DATA_DRIVEN_MANIFEST_FILE
+from webrouter_data_driven.errors import ReleaseError
+from webrouter_data_driven.methods import METHOD_ENTRY, checked_rows
+from webrouter_data_driven.table import read_release
 
 from webench.config import VendorConfigs
 from webench.errors import MethodTableRefused, UnreadablePreviousTable
@@ -34,11 +34,11 @@ class PreviousTable:
 
 
 def previous_table(path: Path | None) -> PreviousTable:
-    where = str(path or "WebRouter's installed method table")
+    where = str(path or "webrouter-data-driven's installed method table")
     try:
         if path is None:
             entry = read_release(DATA_DRIVEN_MANIFEST_FILE)[METHOD_ENTRY]
-            data = files("web_router").joinpath(*DATA_DRIVEN_DATA_DIR, entry["file"]).read_bytes()
+            data = files("webrouter_data_driven").joinpath(*DATA_DRIVEN_DATA_DIR, entry["file"]).read_bytes()
             if sha256_hex(data) != entry["sha256"]:
                 raise ValueError("sha256 differs from its manifest")
         else:
@@ -47,7 +47,7 @@ def previous_table(path: Path | None) -> PreviousTable:
         if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
             raise ValueError("rows must be a list of objects")
         checked_rows(rows)
-    except (ConfigurationError, OSError, KeyError, TypeError, ValueError) as e:
+    except (OSError, KeyError, TypeError, ValueError) as e:
         raise UnreadablePreviousTable(where, str(e)) from e
     return PreviousTable(sha256_hex(data), rows)
 
@@ -86,7 +86,7 @@ def method_table(
     rows.extend(carried)
     try:
         checked_rows(rows)
-    except ConfigurationError as e:
+    except ReleaseError as e:
         raise MethodTableRefused(str(e)) from e
     data = (json.dumps({"_about": ABOUT, "measured": release.measured, "rows": rows}, indent=2) + "\n").encode()
     return BuiltTable(data, dict(counts), tuple(row["arm"] for row in carried))

@@ -11,8 +11,8 @@ from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from web_router.routing.contract import ToolName
-from web_router.routing.data_driven.features import FEATURES
-from web_router.routing.data_driven.stage2_features import STAGE2_FEATURES
+from webrouter_data_driven.features import FEATURES
+from webrouter_data_driven.stage2_features import STAGE2_FEATURES
 
 from webench.check.thresholds import CheckRelease
 from webench.cli.paths import NotInRepoError, repo_root

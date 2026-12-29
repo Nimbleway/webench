@@ -193,7 +193,7 @@ uv run webench router build plan-tools --datasets <folder or s3://bucket/prefix>
 - **`--results`** is checked before anything is built: `--out` itself or a folder inside it is refused. At the end it
   gets `candidate.json` and the files it lists, nothing else in `--out`: with `index.json` when the build succeeded,
   without one when it failed, so a failed build never looks finished.
-- **Features** are web_router's own (`web_router.routing.data_driven.features`, the pinned version).
+- **Features** are the router's own (`webrouter_data_driven.features`, the pinned version).
 - **Never commit training data:** rows may name people, so a bad row is reported by file, line, field and error type
   only. CI guards the table's bytes with a small golden fixture (`tests/data/router/`); the parity test runs only with
   `WEBENCH_V1_DATASETS` pointing at the V1 inputs: the table must equal the shipped one byte for byte.

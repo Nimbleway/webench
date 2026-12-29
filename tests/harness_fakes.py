@@ -15,8 +15,8 @@ from typing import Any
 from mcp.types import CallToolResult, ListToolsResult, TextContent, Tool
 from pydantic_settings import get_subcommand
 from web_router.routing.contract import ToolName
-from web_router.routing.data_driven.methods import MethodRow
-from web_router.routing.data_driven.providers import Point
+from webrouter_data_driven.methods import MethodRow
+from webrouter_data_driven.providers import Point
 
 from tests.fixtures import SCORER, FakeClock, agent_config, agent_response, model_turn, prompt, web_call
 from tests.validation_fakes import data_sets

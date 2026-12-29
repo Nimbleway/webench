@@ -11,7 +11,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from web_router.routing.data_driven import DataDrivenRouter
+from webrouter_data_driven import DataDrivenRouter
 
 from tests.router_fakes import manifest_toml
 from tests.test_stage2_parity import shipped_release

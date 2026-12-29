@@ -11,7 +11,7 @@ from pathlib import Path
 from threading import Event
 
 import pytest
-from web_router.routing.data_driven.stage2 import checked_stage2
+from webrouter_data_driven.stage2 import checked_stage2
 
 from tests.router_fakes import RELEASE_TOML, write_datasets, write_jsonl, write_manifest, write_release
 from webench.api.router_build import BuildToolTableRequest, build_stage2, build_tool_table
@@ -200,7 +200,7 @@ def test_runtime_score_mismatch_leaves_the_previous_candidate_intact(
     request = setup(tmp_path)
     build_stage2(tmp_path, request)
     previous = {p.name: p.read_bytes() for p in request.out.iterdir()}
-    monkeypatch.setattr("web_router.routing.data_driven.stage2.Stage2.p_research", lambda self, query: score)
+    monkeypatch.setattr("webrouter_data_driven.stage2.Stage2.p_research", lambda self, query: score)
     with pytest.raises(Stage2SelfCheckFailed, match="training row 1"):
         build_stage2(tmp_path, request)
     assert {p.name: p.read_bytes() for p in request.out.iterdir()} == previous

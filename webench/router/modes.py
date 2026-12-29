@@ -2,7 +2,7 @@
 
 The benchmark parameters determine the row's mode or effort:
 
-- **search**: WebRouter's ``measured_mode``, which tries the backend's default, the config's depth, then each vendor
+- **search**: ``_measured_mode``, which tries the backend's default, the config's depth, then each vendor
   tier at that depth, and names the first that sends the measured request body, in its canonical spelling. A config
   that sends no ``search_depth`` (Linkup's: its depth is its effort) is matched the same way against the default and
   each bare tier, since a mode with a depth would ask for one the measured call didn't.
@@ -12,13 +12,13 @@ Three retained direct-search rows have no backend in the pinned WebRouter. See r
 default that drops the depth it was measured at (``DEFAULT_DROPS_DEPTH``).
 """
 
+from collections.abc import Iterable
 from inspect import signature
 from typing import Any
 
 from web_router.exceptions import WebRouterError
 from web_router.providers._pinning import pinned_request
 from web_router.registry import available_providers, get_provider_class
-from web_router.routing.data_driven.modes import MEASURED, measured_mode, mode_body
 from web_router.types import SearchRequest
 
 from webench.config import DIRECT_SEARCH, VendorConfig
@@ -30,6 +30,10 @@ SEARCH_PARAMS = frozenset({"max_results", "search_depth", "effort"})
 search_depth=..., effort=...)``."""
 
 
+MEASURED: dict[str, Any] = {"query": "q", "max_results": 10}
+"""What every measured search shared, besides its depth and effort."""
+
+
 NO_BACKEND_YET = frozenset({"jina.search@base", "brightdata.search@base", "oxylabs.search@base"})
 """Direct-search rows the pinned WebRouter has no backend for: they ship as measured, with no mode."""
 
@@ -37,7 +41,7 @@ NO_BACKEND_YET = frozenset({"jina.search@base", "brightdata.search@base", "oxyla
 DEFAULT_DROPS_DEPTH = frozenset({"brave.search@base"})
 """Rows measured at a ``search_depth`` that ship at the backend's default, which sets none.
 
-Brave sends one request body with or without a depth, so ``measured_mode`` names its default. Its backend cuts each
+Brave sends one request body with or without a depth, so ``_measured_mode`` names its default. Its backend cuts each
 result's content to a snippet at ``lite`` alone, so a routed Brave result can be longer than the one the answer
 writer was measured on. Naming ``lite`` instead would drop the row: the pinned WebRouter offers no candidate for a
 mode whose body is its default's. Release 0.2.0 shipped the row this way and it stays so until WebRouter carries the
@@ -52,13 +56,58 @@ class Tier(Record):
     mode: str | None
 
 
-def _depthless_mode(provider: Any, effort: str | None) -> tuple[bool, str | None]:
-    """``measured_mode`` for a call that sent no ``search_depth``: the default first, then each bare tier."""
-    want = provider._build_payload(SearchRequest(**MEASURED, effort=effort))
-    for mode in (None, *getattr(provider, "tiers", ())):
+def _measured_body(provider: Any, depth: str, effort: str | None) -> Any:
+    """What ``provider`` sends for the measured call at ``depth`` and ``effort``; None when it builds no payload, or
+    refuses the measured effort, as a call would. The depth is not validated: a backend measured at a depth it ignores
+    is still matched by its tier alone."""
+    build = getattr(provider, "_build_payload", None)
+    if build is None:
+        return None
+    try:
+        provider.validate(SearchRequest(**MEASURED, effort=effort))
+        return build(SearchRequest(**MEASURED, search_depth=depth, effort=effort))
+    except WebRouterError:
+        return None
+
+
+def mode_body(provider: Any, mode: str | None) -> Any:
+    """What ``provider`` sends at ``mode``, its default for none; None when it builds no payload, or refuses the mode
+    as a call would: the pin itself, or a field the pin sets that it does not accept."""
+    build = getattr(provider, "_build_payload", None)
+    if build is None:
+        return None
+    try:
+        request = SearchRequest(**MEASURED)
+        moded = pinned_request(provider, request, mode) if mode else request
+        provider.validate(moded)
+        return build(moded)
+    except WebRouterError:
+        return None
+
+
+def _first_sending(provider: Any, want: Any, modes: Iterable[str | None]) -> tuple[bool, str | None]:
+    """Whether one of ``modes`` sends the body ``want``, and the first that does, spelled as a router is shown it."""
+    for mode in modes:
         if mode_body(provider, mode) == want:
             return True, mode if mode is None else str(pinned_request(provider, SearchRequest(**MEASURED), mode).mode)
     return False, None
+
+
+def _measured_mode(provider: Any, effort: str | None, depth: str) -> tuple[bool, str | None]:
+    """Whether a mode of ``provider`` sends what the call measured at ``effort`` and ``depth`` sent, and which. The
+    default comes first, so a mode that sends its body is never named beside it; the effort last, so a declared tier
+    names the same request where there is one."""
+    want = _measured_body(provider, depth, effort)
+    if want is None:
+        return False, None
+    tiers = getattr(provider, "tiers", ())
+    return _first_sending(provider, want, (None, depth, *(f"{tier}+{depth}" for tier in tiers), *tiers, effort))
+
+
+def _depthless_mode(provider: Any, effort: str | None) -> tuple[bool, str | None]:
+    """``_measured_mode`` for a call that sent no ``search_depth``: the default first, then each bare tier."""
+    want = provider._build_payload(SearchRequest(**MEASURED, effort=effort))
+    return _first_sending(provider, want, (None, *getattr(provider, "tiers", ())))
 
 
 def _unkeyed(vendor: str) -> Any:
@@ -80,7 +129,7 @@ def _search_mode(config: VendorConfig) -> str | None:
     depth, effort = params.get("search_depth"), params.get("effort")
     try:
         provider = _unkeyed(config.vendor)
-        found, mode = measured_mode(provider, effort, depth) if depth else _depthless_mode(provider, effort)
+        found, mode = _measured_mode(provider, effort, depth) if depth else _depthless_mode(provider, effort)
     except (WebRouterError, TypeError) as error:
         raise ModeNotSendable({config.name: f"WebRouter refused its params ({type(error).__name__})"}) from error
     if not found:

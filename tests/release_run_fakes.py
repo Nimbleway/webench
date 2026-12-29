@@ -32,7 +32,7 @@ FIRST_DAY = datetime(2027, 3, 1, 12, 0, tzinfo=UTC)
 NEXT_DAY = datetime(2027, 3, 2, 12, 0, tzinfo=UTC)
 PAIRS = 48
 """Two test questions for each of four tools, asked by two models on each of three sides: base, candidate, alone."""
-RELEASES = {"0.17.0": "0.1.2", "0.18.0": "0.1.3", "0.19.0": "0.1.4"}
+RELEASES = {"0.17.0": "0.1.2", "0.18.0": "0.1.3", "0.19.0": "0.1.4", "0.20.0": "0.2.0"}
 """The router release each released WebRouter logs."""
 ROUTER_EVAL = '\n[router_eval]\nbenchmark_test = "test.jsonl"\nseed = 0\nresamples = 50\n\n'
 RELEASE = GOLDEN_RELEASE_TOML + ROUTER_EVAL + CAPS

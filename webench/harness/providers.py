@@ -23,7 +23,7 @@ from web_router.constants import (
 )
 from web_router.constants_live_data import EXTRACT_ALT_ENV_BY_PROVIDER
 from web_router.prices import estimate as list_price
-from web_router.routing.data_driven.methods import MethodRow, shipped_methods
+from webrouter_data_driven.methods import MethodRow, shipped_methods
 
 from webench.harness.proxy.pricing import Estimate
 from webench.harness.settings import ProviderCheckSettings, load_harness_settings
