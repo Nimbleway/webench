@@ -18,7 +18,7 @@ from pydantic_settings import (
 from webench.models import Server
 from webench.scoring.checks import closed_book, pairwise, planted_errors
 from webench.scoring.policy import EvidencePolicy
-from webench.validation.stages import Replay, Stage
+from webench.validation.stages import STAGES, Replay, Stage
 
 RunTool = Literal["search", "research"]  # the tools `webench run` benchmarks; models.Tool names all four
 
@@ -30,7 +30,9 @@ class Datasets(BaseModel):
 class Run(BaseModel):
     """Answer a suite on every vendor config; each needs its key. Re-running the same folder resumes."""
 
-    tool: CliPositionalArg[RunTool]
+    tool: CliPositionalArg[RunTool] = Field(
+        description="The tool to benchmark: search (one quick search) or research (multi-step research)."
+    )
     suite: str | None = Field(
         default=None, description="A suite in data_sets/suites/, or a dataset folder or s3:// location. Not to resume."
     )
@@ -87,8 +89,8 @@ class EvidenceFlags(BaseModel):
 class Judge(EvidenceFlags):
     """Score every ok response in a run that isn't scored yet, with web-evals."""
 
-    run: Path
-    workers: int = 16
+    run: Path = Field(description="The run folder to judge, e.g. runs/v3/<folder>.")
+    workers: int = Field(default=16, description="Answers judged at once.")
     repeat_sample: int | None = Field(
         default=None,
         gt=0,
@@ -112,7 +114,7 @@ class Judge(EvidenceFlags):
 class Board(BaseModel):
     """Write a run's board.json and summary.md from its responses and verdicts."""
 
-    run: Path
+    run: Path = Field(description="The run folder to board, e.g. runs/v3/<folder>.")
     scorer_version: str | None = Field(
         default=None, description="Which verdict file to use; needed only when the run has several."
     )
@@ -125,7 +127,7 @@ class Board(BaseModel):
 class Summary(BaseModel):
     """Rewrite a run's board.json and summary.md."""
 
-    run: Path
+    run: Path = Field(description="The run folder whose board.json and summary.md to rewrite.")
 
 
 class Check(BaseModel):
@@ -134,7 +136,7 @@ class Check(BaseModel):
     harness runs against a rule set in harness_rules.toml instead, and prints the paired report."""
 
     run: list[Path] = Field(
-        min_length=1, description="The run folder; with --rules, the first harness run, then each later one."
+        min_length=1, description="The run folder; with --rules, repeat it: the first harness run, then each later one."
     )
     rules: str | None = Field(
         default=None, description="A rule set in harness_rules.toml, over the harness runs given by --run."
@@ -195,7 +197,7 @@ class CostsReconcile(BaseModel):
     """Replace a run's estimated or unknown costs with measured ones where the vendor reports them later (Tavily
     research credits; Firecrawl agent jobs from run-attributed credits). Others are listed and left alone."""
 
-    run: Path
+    run: Path = Field(description="The run folder whose costs to replace.")
     firecrawl_credits_used: float | None = Field(
         default=None,
         ge=0,
@@ -315,7 +317,10 @@ class Validate(EvidenceFlags):
     web tool; then judge, report and gate. The same command again resumes, and a later stage keeps an earlier one's
     answers."""
 
-    stage: CliPositionalArg[Stage | Replay]
+    stage: CliPositionalArg[Literal[Stage, Replay]] = Field(
+        description=f"How many test questions of each tool to ask: pilot the first {STAGES['pilot']}, half the first "
+        f"{STAGES['half']}, full all of them, replay none (free: it plans the web calls of --calls again, offline)."
+    )
     suite: str | None = Field(
         default=None,
         description="A suite in data_sets/suites/, or a dataset folder or s3:// location with a manifest.toml: fresh "
@@ -502,7 +507,7 @@ class SiteExport(BaseModel):
 
     board: list[str] = Field(
         min_length=1,
-        description="tool=path, once per tool: a board.json, or a judged run folder to board over --ids and the "
+        description="tool=path, repeated per tool: a board.json, or a judged run folder to board over --ids and the "
         "configs the site shows (search=runs/v3/x).",
     )
     ids: Path | None = Field(
@@ -540,7 +545,7 @@ class Pairwise(CheckFlags):
     """For each prompt with a vendor's low and high answer both scored, a model of a family that wrote neither picks
     the better side by side; its picks set against the judge's scores, with a sign test."""
 
-    run: Path
+    run: Path = Field(description="The judged run folder whose answers to compare.")
     model: str = Field(default=pairwise.DEFAULT_MODEL, description="The comparer, as vendor/model (litellm).")
     seed: int = Field(default=0, description="The seed that sets each pair's A/B order.")
     both_orders: bool = Field(
@@ -567,7 +572,7 @@ class PlantedErrors(EvidenceFlags, CheckFlags):
     copies apart: the judge's score must drop. The kind ``control`` is an unchanged copy: the drop to read the others
     against."""
 
-    run: Path
+    run: Path = Field(description="The judged run folder whose good answers to copy.")
     size: int = Field(default=planted_errors.DEFAULT_SIZE, gt=0, description="How many good answers to copy.")
     seed: int = Field(default=0, description="The seed that picks them and draws each error.")
     kinds: list[planted_errors.Kind] | None = Field(
