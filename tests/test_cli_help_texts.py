@@ -2,7 +2,6 @@
 
 import re
 from collections.abc import Iterator
-from typing import get_args
 
 import pytest
 from pydantic import BaseModel
@@ -57,12 +56,9 @@ def command_models(
     model: type[BaseModel], path: tuple[str, ...] = ()
 ) -> Iterator[tuple[tuple[str, ...], type[BaseModel]]]:
     """Every command and group below ``model``, by the path a user types."""
-    for name, field in model.model_fields.items():
-        for arg in get_args(field.annotation):
-            if isinstance(arg, type) and issubclass(arg, BaseModel):
-                below = (*path, (field.alias or name).replace("_", "-"))
-                yield below, arg
-                yield from command_models(arg, below)
+    for name, kind in cli.subcommands(model).items():
+        yield (*path, name), kind
+        yield from command_models(kind, (*path, name))
 
 
 def positional_help(command: str, capsys: pytest.CaptureFixture[str]) -> str:
