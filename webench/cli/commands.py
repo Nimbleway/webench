@@ -49,6 +49,7 @@ from webench.harness.arms import HarnessArm
 from webench.models import Vertical
 from webench.release import RELEASE_FILE
 from webench.router.candidate import CANDIDATE_FILE
+from webench.router.simple_rules import beats_every_rule
 from webench.scoring.protocol import Scorer
 from webench.storage.locations import S3Location, parse_location
 from webench.validation.config import SideBuild
@@ -121,7 +122,8 @@ def _diff(diff: Any) -> str:
 
 
 def router_e2e_lines(result: Any) -> list[str]:
-    """One line per policy (quality and differences on 0-100), then each router against a random split."""
+    """One line per policy (quality and differences on 0-100), then each router against a random split and each simple
+    rule."""
     left = ", ".join(f"{why} {n}" for why, n in result.left_out.items()) or "none"
     costed = result.policies[0].costed
     lines = [
@@ -142,6 +144,14 @@ def router_e2e_lines(result: Any) -> list[str]:
             f"{s.router} vs random at {s.research_share:.0%} research: {_diff(s.vs_random)} "
             f"(random {100 * s.random_quality:.1f})"
         )
+    for c in result.rule_comparisons:
+        lines.append(
+            f"{c.router} vs {c.rule}: quality {_diff(c.quality)}, gain beyond its research share {_diff(c.gain)} "
+            f"({c.picks_that_differ} picks differ)"
+        )
+    for router in dict.fromkeys(c.router for c in result.rule_comparisons):
+        shown = "yes" if beats_every_rule(result.rule_comparisons, router) else "not shown"
+        lines.append(f"{router} picks better than every simple rule: {shown}")
     return lines
 
 

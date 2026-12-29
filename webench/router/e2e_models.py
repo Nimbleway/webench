@@ -6,7 +6,7 @@ from typing import Literal
 from webench.models import Record
 from webench.stats import PairedDiff
 
-ROUTER_E2E_SCHEMA = 1
+ROUTER_E2E_SCHEMA = 2
 Side = Literal["search", "research"]
 
 
@@ -69,6 +69,18 @@ class RandomSplit(Record):
     """The router's quality minus the random split's, over the same resampled questions."""
 
 
+class RuleComparison(Record):
+    """One router against one simple rule."""
+
+    router: str
+    rule: str
+    picks_that_differ: int
+    quality: PairedDiff
+    """The router's quality minus the rule's."""
+    gain: PairedDiff
+    """What the router's picks add beyond its research share, minus what the rule's add beyond its own."""
+
+
 class RouterE2E(Record):
     schema_version: int = ROUTER_E2E_SCHEMA
     run_hash: str
@@ -84,6 +96,7 @@ class RouterE2E(Record):
     """Questions excluded because an answer is missing, the rendered questions differ, or a score is missing."""
     policies: tuple[Policy, ...]
     random_splits: tuple[RandomSplit, ...]
+    rule_comparisons: tuple[RuleComparison, ...] = ()
 
     def to_bytes(self) -> bytes:
         return (self.model_dump_json(indent=2) + "\n").encode()

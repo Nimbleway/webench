@@ -135,10 +135,36 @@ resamples = 1000
 v2_test = ["v2/scale_r21/kept.jsonl", "v2/scale_r22/kept.jsonl", "v2/scale_s21/kept.jsonl", "v2/scale_s22/kept.jsonl"]
 
 # How `webench router e2e` draws its intervals: the paired bootstrap against always-search and the random split at a
-# router's own research share.
+# router's own research share. Each rule is one a customer could write down: research when the question has more words
+# than `research_over_words` or matches one of `research_patterns` (any case), else search. Every router is set against
+# every rule.
 [router_e2e]
 seed = 0
 resamples = 2000
+
+[router_e2e.rules.over_15_words]
+research_over_words = 15
+
+[router_e2e.rules.several_sources]
+research_patterns = [
+  '\b(report|analy[sz]e|analysis|compare|comparison|versus|vs|overview|research|in[- ]depth|deep dive)\b',
+  '\b(comprehensive|detailed|literature review|state of the art|pros and cons|advantages and disadvantages)\b',
+  '\b(differences? between|summari[sz]e|synthesi[sz]e|(multiple|several|different|various) sources|landscape)\b',
+  '\b(trends?|evaluate|evaluation|assess(ment)?|impact of|implications|review of)\b',
+]
+
+# Research unless the question looks like one fact: short, one question mark at most, no list and nothing to explain.
+[router_e2e.rules.more_than_one_fact]
+research_over_words = 20
+research_patterns = [
+  '\b(report|analy[sz]e|analysis|compare|comparison|versus|vs|overview|research|in[- ]depth|deep dive)\b',
+  '\b(comprehensive|detailed|literature review|state of the art|pros and cons|advantages and disadvantages)\b',
+  '\b(differences? between|summari[sz]e|synthesi[sz]e|(multiple|several|different|various) sources|landscape)\b',
+  '\b(trends?|evaluate|evaluation|assess(ment)?|impact of|implications|review of)\b',
+  '\b(list|all|every|each|top \d+|best|examples|options|alternatives)\b',
+  '\b(how to|how do|how does|how can|how should|why|explain|describe)\b',
+  '\?[\s\S]*\?',
+]
 
 [method_table]
 version = "0.2.0"
