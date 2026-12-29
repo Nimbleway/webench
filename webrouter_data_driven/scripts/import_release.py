@@ -67,7 +67,7 @@ from scripts.release_replay import (
 )
 from scripts.release_version import PYPROJECT, with_version
 from webrouter_data_driven.constants import DATA_DRIVEN_DATA_DIR, DATA_DRIVEN_MANIFEST_FILE
-from webrouter_data_driven.methods import METHOD_ENTRY, checked_rows
+from webrouter_data_driven.methods import METHOD_ENTRY, checked_methods
 from webrouter_data_driven.providers import checked_points
 from webrouter_data_driven.stage2 import STAGE2_ENTRY, checked_stage2
 from webrouter_data_driven.table import checked_table
@@ -177,7 +177,7 @@ def staged_check(staged: Path, version: str, rows: list[list[Any]]) -> list[str]
     manifest = json.loads((staged / DATA_DRIVEN_MANIFEST_FILE).read_bytes())
     table = checked_table(version, staged_json("tool_table", manifest["tool_table"], staged))
     if METHOD_ENTRY in manifest:
-        checked_rows(staged_json(METHOD_ENTRY, manifest[METHOD_ENTRY], staged, DATA)["rows"])
+        checked_methods(staged_json(METHOD_ENTRY, manifest[METHOD_ENTRY], staged, DATA))
     if PROVIDER_ENTRY in manifest:
         checked_points(staged_json(PROVIDER_ENTRY, manifest[PROVIDER_ENTRY], staged, DATA)["search"])
     stage2 = None

@@ -80,6 +80,9 @@ DATA_DRIVEN_REASON_TIERS = "{reason}; {tool} backends {order}, by the {measured}
 DATA_DRIVEN_ORDER_BUDGET = "best measured quality that fits the budget left first"
 """How backends are ranked under a budget with no preference: what the reason says."""
 
+DATA_DRIVEN_ORDER_FIRST = "with the release's first choice ahead, then {order}"
+"""How backends are ranked when the arm the release names for the method runs first: what the reason says."""
+
 ID_METHODS = ("search", "extract", "live_data", "answer", "research", "open_browser", "browse")
 """Every method name a candidate id may start with, as web-router names them."""
 
@@ -103,6 +106,12 @@ MSG_DATA_DRIVEN_METHOD_ROW = (
     "the row {row!r} needs an arm, a method it measures, a provider, an effort or null, a mode or null, and "
     "quality, cost and latency, each a finite number of 0 or more; a browse row also needs cost_p90, its "
     "90th-percentile cost per run, at or above its cost, and no other row may have one"
+)
+MSG_DATA_DRIVEN_MEASURED_SHAPE = "its `measured` needs a label, a non-empty text; got {got!r}"
+MSG_DATA_DRIVEN_ROWS_SHAPE = "its `rows` needs a list with a row per arm; got {got!r}"
+MSG_DATA_DRIVEN_FIRST_SHAPE = "its `first` needs an object naming an arm per method; got {got!r}"
+MSG_DATA_DRIVEN_FIRST = (
+    "its first choice for {method!r} is {arm!r}, which is not the arm of a row measuring that method"
 )
 MSG_DATA_DRIVEN_STAGE2 = "the data-driven router's search-or-research model is not usable: {why}."
 MSG_DATA_DRIVEN_STAGE2_SHAPE = (

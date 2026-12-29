@@ -59,6 +59,14 @@ def test_the_browse_rule_needs_a_router_built_with_browse() -> None:
     assert held.tools and held.tools[0] == "extract" and "browse" not in held.tools
 
 
+@pytest.fixture
+def no_first_choice(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The shipped method table with no first choice named, whatever the release names."""
+    table = replace(shipped_methods(), first={})
+    monkeypatch.setattr("webrouter_data_driven.router.shipped_methods", lambda: table)
+
+
+@pytest.mark.usefixtures("no_first_choice")
 def test_with_no_budget_research_runs_the_best_quality_for_its_cost() -> None:
     """The cheapest tier as good as the best within the measures' confidence intervals: not the top tier."""
     decision = DataDrivenRouter().route(_req(RESEARCH))
@@ -67,6 +75,7 @@ def test_with_no_budget_research_runs_the_best_quality_for_its_cost() -> None:
     assert "the cheapest of the best first" in (decision.reason or "")
 
 
+@pytest.mark.usefixtures("no_first_choice")
 def test_with_no_budget_research_does_not_land_on_the_top_quality_tier() -> None:
     """Nimble at ``effort="high"`` measured best, at $0.50 a call; a tier within its confidence interval costs less."""
     top = max(shipped_methods().of("research"), key=lambda row: row.point.quality)
@@ -119,6 +128,25 @@ def test_the_half_budget_check_reads_only_the_tiers_the_call_can_run() -> None:
 def test_the_half_budget_check_leaves_out_tiers_too_slow_for_the_time_limit() -> None:
     req = replace(_req(RESEARCH), budget=Budget(max_cost_usd=0.014, time_limit_s=100))
     decision = DataDrivenRouter().route(req)  # parallel low ($0.005) takes 134s; the cheapest that fits is $0.00824
+    assert decision.tools and decision.tools[0] == "search"
+    assert "instead of research" in (decision.reason or "")
+
+
+def _with_research_from(*providers: str) -> tuple[Candidate, ...]:
+    return (*_shown("extract"), *(Candidate(tool="research", provider=p, id=f"research:{p}") for p in providers))
+
+
+def test_a_budgeted_research_call_keeps_a_backend_no_row_measured() -> None:
+    req = replace(_req(RESEARCH, budget=0.5), candidates=_with_research_from("unmeasured"))
+    decision = DataDrivenRouter().route(req)
+    assert decision.tools and decision.tools[0] == "research"
+    assert decision.providers is None and decision.params is None, "no row ranks it, so webrouter's own order runs it"
+
+
+def test_an_unmeasured_backend_beside_a_measured_one_leaves_the_half_budget_check_as_it_is() -> None:
+    cheapest = min(shipped_methods().of("research"), key=lambda row: row.cost)
+    req = _req(RESEARCH, budget=cheapest.cost * 1.5)
+    decision = DataDrivenRouter().route(replace(req, candidates=_with_research_from("unmeasured", cheapest.provider)))
     assert decision.tools and decision.tools[0] == "search"
     assert "instead of research" in (decision.reason or "")
 

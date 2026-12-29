@@ -11,7 +11,7 @@ release whose method table has no search rows ranks search from the provider tab
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
 
@@ -20,10 +20,14 @@ from webrouter_data_driven.constants import (
     DATA_DRIVEN_MANIFEST_FILE,
     DATA_DRIVEN_MODE_TIERED,
     DATA_DRIVEN_TIERED,
+    MSG_DATA_DRIVEN_FIRST,
+    MSG_DATA_DRIVEN_FIRST_SHAPE,
+    MSG_DATA_DRIVEN_MEASURED_SHAPE,
     MSG_DATA_DRIVEN_METHOD_ROW,
     MSG_DATA_DRIVEN_METHOD_RUN,
     MSG_DATA_DRIVEN_METHOD_TABLE,
     MSG_DATA_DRIVEN_POINT_ID,
+    MSG_DATA_DRIVEN_ROWS_SHAPE,
     MSG_DATA_DRIVEN_UNREADABLE,
 )
 from webrouter_data_driven.errors import ReleaseError
@@ -70,6 +74,9 @@ class MethodTable:
 
     measured: str = ""
     rows: tuple[MethodRow, ...] = ()
+    first: Mapping[str, str] = field(default_factory=dict)
+    """The arm to try first for a method, by method, where a direct comparison showed one better than the order below
+    it gives; empty for a release that names none."""
 
     def of(self, method: str) -> list[MethodRow]:
         """The rows that measure ``method``."""
@@ -149,6 +156,29 @@ def checked_rows(rows: Iterable[Mapping[str, Any]]) -> tuple[MethodRow, ...]:
     return checked
 
 
+def checked_methods(data: Mapping[str, Any]) -> MethodTable:
+    """A method table's file as a :class:`MethodTable`: its label, its rows and the first choices it names.
+
+    Raises:
+        ReleaseError: naming what makes ``data`` unusable as a method table.
+    """
+    measured, listed, first = data.get("measured"), data.get("rows"), data.get("first", {})
+    if not isinstance(measured, str) or not measured:
+        why = MSG_DATA_DRIVEN_MEASURED_SHAPE.format(got=measured)
+        raise ReleaseError(MSG_DATA_DRIVEN_METHOD_TABLE.format(why=why))
+    if not isinstance(listed, list):
+        raise ReleaseError(MSG_DATA_DRIVEN_METHOD_TABLE.format(why=MSG_DATA_DRIVEN_ROWS_SHAPE.format(got=listed)))
+    rows = checked_rows(listed)
+    if not isinstance(first, Mapping):
+        raise ReleaseError(MSG_DATA_DRIVEN_METHOD_TABLE.format(why=MSG_DATA_DRIVEN_FIRST_SHAPE.format(got=first)))
+    arms = [(row.method, row.point.id) for row in rows]
+    for method, arm in first.items():
+        if (method, arm) not in arms:
+            why = MSG_DATA_DRIVEN_FIRST.format(method=method, arm=arm)
+            raise ReleaseError(MSG_DATA_DRIVEN_METHOD_TABLE.format(why=why))
+    return MethodTable(measured, rows, first)
+
+
 @lru_cache(maxsize=1)
 def shipped_methods() -> MethodTable:
     """The method table of the release this package ships, checked once; empty when the release names none."""
@@ -157,7 +187,7 @@ def shipped_methods() -> MethodTable:
         if named is None:
             return MethodTable()
         data = read_release(named["file"], sha256=named["sha256"], message=MSG_DATA_DRIVEN_METHOD_TABLE)
-        return MethodTable(str(data["measured"]), checked_rows(data["rows"]))
+        return checked_methods(data)
     except ReleaseError:  # already says what is wrong
         raise
     except (KeyError, TypeError, AttributeError, ValueError, OSError) as exc:

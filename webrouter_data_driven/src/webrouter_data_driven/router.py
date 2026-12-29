@@ -11,7 +11,8 @@ first. Two rules then refine the first method:
   search-or-research model then picks between the two as it does for any search.
 
 Under a cost budget, a research or browse call whose cheapest measured tier the call can run costs more than half
-the budget left runs search instead (extract, for a browse whose URL the call may read). Otherwise its tier is the
+the budget left runs search instead (extract, for a browse whose URL the call may read). A call whose only backends
+have no row keeps its method: web-router's own price list already held them to the budget. Otherwise its tier is the
 best measured quality that fits the budget left, which can be more than half of it.
 
 The method that runs then has its backends ranked from what a benchmark measured, the method table
@@ -19,7 +20,8 @@ The method that runs then has its backends ranked from what a benchmark measured
 ranks search from its provider table (:mod:`.providers`). :mod:`.lines` orders them: with no budget, the best
 quality for its cost (the cheapest tier as good as the best within the measures' confidence intervals); under a
 budget, the best quality that fits the budget left. ``optimize_for`` (or the older ``prefer``) walks the cost or
-speed line instead. Every other backend runs after, in ``auto``'s order. web-router builds it from the
+speed line instead. With neither a cost budget nor one of those lines, an arm the method table names as the method's
+first choice goes ahead of the rest. Every other backend runs after, in ``auto``'s order. web-router builds it from the
 ``webrouter.routers`` entry point when a call names ``router="data-driven"``, and speaks to it in the router wire
 format (:mod:`.wire`); it declares ``route_tools=[]``, so only web-router's ``plan()`` and ``run()`` ask it.
 
@@ -39,6 +41,7 @@ from webrouter_data_driven.constants import (
     DATA_DRIVEN_MODE_TIERED,
     DATA_DRIVEN_NEEDS_URL,
     DATA_DRIVEN_ORDER_BUDGET,
+    DATA_DRIVEN_ORDER_FIRST,
     DATA_DRIVEN_ORDERS,
     DATA_DRIVEN_REASON,
     DATA_DRIVEN_REASON_BACKENDS,
@@ -172,9 +175,12 @@ class DataDrivenRouter:
                 return plain
             reason = DATA_DRIVEN_REASON_BACKENDS.format(reason=reason, order=order, measured=self.providers.measured)
             return Decision(tools=tools, attempts=attempts, confidence=share, reason=reason, prefer=prefer)
-        rows = tier_rows(req, self.methods.of(runs), prefer) if runs in DATA_DRIVEN_TIERED else []
+        first = self.methods.first.get(runs) if runs else None
+        rows = tier_rows(req, self.methods.of(runs), prefer, first) if runs in DATA_DRIVEN_TIERED else []
         if not rows:
             return plain
+        if rows[0].point.id == first and order == DATA_DRIVEN_ORDERS[None]:  # the other orders ignore the named arm
+            order = DATA_DRIVEN_ORDER_FIRST.format(order=order)
         reason = DATA_DRIVEN_REASON_TIERS.format(reason=reason, tool=runs, order=order, measured=self.methods.measured)
         return self._tiered(req, tools, rows, share, reason, prefer)
 
@@ -199,7 +205,9 @@ class DataDrivenRouter:
         cheapest = min(
             (r.budget_cost for r in runnable(req, rows)), default=math.inf
         )  # none it can run: none fits either
-        if cap is not None and rows and cheapest > cap * DATA_DRIVEN_BIG_CALL_SHARE:
+        shown = {c.provider for c in req.candidates if c.tool == tools[0]}
+        unknown = bool(shown) and shown.isdisjoint(row.provider for row in rows)  # no row says what these cost
+        if cap is not None and rows and not unknown and cheapest > cap * DATA_DRIVEN_BIG_CALL_SHARE:
             cheaper: ToolName = "extract" if tools[0] == "browse" and req.urls else "search"
             was = tools[0]  # rejected: not left as a fallback, or a call with no usable `cheaper` would start it
             tools = _first(cheaper, [tool for tool in tools if tool != was])

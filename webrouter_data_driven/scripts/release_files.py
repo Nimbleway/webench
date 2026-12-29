@@ -7,7 +7,8 @@ as the router checks it at load: a file the router would refuse is never written
   the training code loads it from: :func:`scripts.import_release.golden_rows` replays it.
 - The method table is its own file (``METHODS=<file>``): ``measured``, the label routing reasons show, and
   ``rows``, every measured backend and tier. A browse row carries ``cost_p90``, the 90th percentile of its measured
-  cost per run, which a budget holds it to; no other row has one.
+  cost per run, which a budget holds it to; no other row has one. It may also carry ``first``, the arm to try first
+  for a method, by method.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from webrouter_data_driven.methods import METHOD_ENTRY, checked_rows
+from webrouter_data_driven.methods import METHOD_ENTRY, checked_methods
 from webrouter_data_driven.stage2 import STAGE2_ENTRY, checked_stage2
 
 STAGE2_FILE = "stage2.json"
@@ -57,7 +58,8 @@ def method_entry(content: bytes) -> dict[str, Any]:
 
     Raises:
         ValueError: for a file that is not a labelled list of rows.
-        ReleaseError: for a row the router would refuse, a browse row's ``cost_p90`` among them.
+        ReleaseError: for a row the router would refuse, a browse row's ``cost_p90`` among them, or a first choice
+            it would refuse.
     """
     try:
         data = json.loads(content)
@@ -67,7 +69,7 @@ def method_entry(content: bytes) -> dict[str, Any]:
         raise ValueError(MSG_METHODS_SHAPE.format(why="it has no `rows` list"))
     if not isinstance(data.get("measured"), str) or not data["measured"]:
         raise ValueError(MSG_METHODS_SHAPE.format(why="it has no `measured` label"))
-    checked_rows(data["rows"])
+    checked_methods(data)
     return {"file": METHOD_FILE, "sha256": sha256(content), "measured": data["measured"]}
 
 
