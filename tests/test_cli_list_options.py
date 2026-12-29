@@ -1,46 +1,21 @@
-"""`webench`: list options take space-separated and comma-separated values, looked up per command. ``dispatch`` is
-replaced by a recorder, so nothing runs. No network, no keys."""
+"""`webench`: list options take space-separated and comma-separated values, looked up per command. Only parses: nothing
+runs."""
 
-from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic_settings import get_subcommand
 
 from webench.cli import __main__ as cli
-from webench.cli import commands, env
+from webench.cli.settings import Webench
 
-ROOT = Path(__file__).resolve().parents[1]
 AGENT = ["agent", "--model", "m", "--arm", "nimble-mcp", "--suite", "s", "--harness", "codex"]
 BENCHMARK = ["release", "benchmark", "--out", "o", "--max-usd", "1"]
 
 
-class Recorder:
-    """Stands in for ``commands.dispatch``: keeps each parsed command and runs nothing."""
-
-    def __init__(self) -> None:
-        self.parsed: list[Any] = []
-
-    def dispatch(self, sub: Any, root: Path, run_env: Mapping[str, str]) -> int:
-        self.parsed.append(sub)
-        return 0
-
-    def parse(self, argv: list[str]) -> Any:
-        """The one command ``argv`` parses to. The parser exits on a value it can't place: that is a failure here."""
-        try:
-            code: object = cli.run(argv, root=ROOT)
-        except SystemExit as e:
-            code = f"parser exit {e.code}"
-        assert code == 0, f"webench {' '.join(argv)}"
-        return self.parsed.pop()
-
-
-@pytest.fixture
-def recorder(monkeypatch: pytest.MonkeyPatch) -> Recorder:
-    recorder = Recorder()
-    monkeypatch.setattr(commands, "dispatch", recorder.dispatch)
-    monkeypatch.setattr(env, "run_env", lambda root: {})  # never the developer's own key files
-    return recorder
+def parse(argv: list[str]) -> Any:
+    return get_subcommand(Webench(_cli_parse_args=cli.join_lists(argv)), is_required=True)
 
 
 @pytest.mark.parametrize(
@@ -62,20 +37,25 @@ def recorder(monkeypatch: pytest.MonkeyPatch) -> Recorder:
         ),
     ],
 )
-def test_list_options_read_spaces_like_commas(
-    recorder: Recorder, argv: list[str], option: str, expected: list[str]
-) -> None:
+def test_list_options_read_spaces_like_commas(argv: list[str], option: str, expected: list[str]) -> None:
     start = argv.index("--" + option.replace("_", "-")) + 1
     commas = [*argv[:start], ",".join(expected), *argv[start + len(expected) :]]
     for form in (argv, commas):
-        sub = recorder.parse(form)
+        sub = parse(form)
         command = sub.benchmark if argv[0] == "release" else sub
         assert getattr(command, option) == expected
 
 
-def test_run_ids_stays_one_csv_path_beside_the_tool(recorder: Recorder) -> None:
-    command = recorder.parse(["run", "--ids", "x.csv", "search", "--suite", "s", "--dry-run"])
+def test_run_ids_stays_one_csv_path_beside_the_tool() -> None:
+    command = parse(["run", "--ids", "x.csv", "search", "--suite", "s", "--dry-run"])
     assert command.tool == "search"
     assert command.ids == Path("x.csv")
     assert command.suite == "s"
     assert command.dry_run is True
+
+
+def test_check_run_takes_one_folder_per_flag(capsys: pytest.CaptureFixture[str]) -> None:
+    assert parse(["check", "--rules", "r", "--run", "a", "--run", "b"]).run == [Path("a"), Path("b")]
+    with pytest.raises(SystemExit):
+        parse(["check", "--rules", "r", "--run", "a", "b"])
+    assert "unrecognized arguments: b" in capsys.readouterr().err
