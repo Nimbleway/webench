@@ -22,10 +22,12 @@ from webrouter_data_driven.constants import (
     DATA_DRIVEN_TIERED,
     MSG_DATA_DRIVEN_FIRST,
     MSG_DATA_DRIVEN_FIRST_SHAPE,
+    MSG_DATA_DRIVEN_MEASURED_SHAPE,
     MSG_DATA_DRIVEN_METHOD_ROW,
     MSG_DATA_DRIVEN_METHOD_RUN,
     MSG_DATA_DRIVEN_METHOD_TABLE,
     MSG_DATA_DRIVEN_POINT_ID,
+    MSG_DATA_DRIVEN_ROWS_SHAPE,
     MSG_DATA_DRIVEN_UNREADABLE,
 )
 from webrouter_data_driven.errors import ReleaseError
@@ -160,7 +162,13 @@ def checked_methods(data: Mapping[str, Any]) -> MethodTable:
     Raises:
         ReleaseError: naming what makes ``data`` unusable as a method table.
     """
-    rows, first = checked_rows(data["rows"]), data.get("first", {})
+    measured, listed, first = data.get("measured"), data.get("rows"), data.get("first", {})
+    if not isinstance(measured, str) or not measured:
+        why = MSG_DATA_DRIVEN_MEASURED_SHAPE.format(got=measured)
+        raise ReleaseError(MSG_DATA_DRIVEN_METHOD_TABLE.format(why=why))
+    if not isinstance(listed, list):
+        raise ReleaseError(MSG_DATA_DRIVEN_METHOD_TABLE.format(why=MSG_DATA_DRIVEN_ROWS_SHAPE.format(got=listed)))
+    rows = checked_rows(listed)
     if not isinstance(first, Mapping):
         raise ReleaseError(MSG_DATA_DRIVEN_METHOD_TABLE.format(why=MSG_DATA_DRIVEN_FIRST_SHAPE.format(got=first)))
     arms = [(row.method, row.point.id) for row in rows]
@@ -168,7 +176,7 @@ def checked_methods(data: Mapping[str, Any]) -> MethodTable:
         if (method, arm) not in arms:
             why = MSG_DATA_DRIVEN_FIRST.format(method=method, arm=arm)
             raise ReleaseError(MSG_DATA_DRIVEN_METHOD_TABLE.format(why=why))
-    return MethodTable(str(data["measured"]), rows, first)
+    return MethodTable(measured, rows, first)
 
 
 @lru_cache(maxsize=1)
