@@ -8,8 +8,7 @@ import pytest
 from tests.test_cli import ROOT, FakeApi, ValidateApi, fake, validating  # noqa: F401  (fake and validating are fixtures)
 from webench.cli import __main__ as cli
 
-# What the CLI accepts at each level, keyed by the words typed before it.
-LEVELS = {
+SUBCOMMAND_NAMES = {
     "": [
         "datasets",
         "run",
@@ -40,9 +39,6 @@ def typed(capsys: pytest.CaptureFixture[str], command: str) -> Typed:
     code = cli.run(command.split(), root=ROOT)
     captured = capsys.readouterr()
     return Typed(code=code, out=captured.out, err=captured.err)
-
-
-# --- a missing required option ----------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -100,10 +96,9 @@ def test_an_unknown_stage_is_refused_in_one_line_naming_all_four(
     assert (result.code, validating.calls) == (2, [])
 
 
-# --- a missing subcommand ---------------------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(("level", "names"), LEVELS.items(), ids=[level or "webench" for level in LEVELS])
+@pytest.mark.parametrize(
+    ("level", "names"), SUBCOMMAND_NAMES.items(), ids=[level or "webench" for level in SUBCOMMAND_NAMES]
+)
 def test_no_subcommand_lists_the_names_the_cli_accepts(
     fake: FakeApi, capsys: pytest.CaptureFixture[str], level: str, names: list[str]
 ) -> None:
