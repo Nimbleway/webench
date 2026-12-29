@@ -52,6 +52,7 @@ uv run webench run research --run runs/v3/<folder> --retry-failed        # also 
 uv run webench judge --run runs/v3/<folder>                              # score what isn't scored yet
 uv run webench judge --run runs/v3/<folder> --repeat-sample 100 --seed 0 # judge 100 scored answers again
 uv run webench board --run runs/v3/<folder>                              # board.json and summary.md
+uv run webench marks --run runs/v3/<folder>                              # which marks each quality gap comes from
 uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also board-<label>.json, summary-<label>.md
 ```
 

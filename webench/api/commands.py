@@ -35,6 +35,7 @@ from webench.hashing import vendor_config_hash
 from webench.metrics import status_counts, total_cost_usd
 from webench.models import Prompt, Response, RunManifest, Split, Verdict
 from webench.report.board import Board, LabelBoard, board_of, load_run, write_board
+from webench.report.marks import mark_report, write_marks
 from webench.report.noise import render_noise, write_noise
 from webench.report.summary import render_summary, rewrite_summary, write_summary
 from webench.rules import Key, counted_verdicts, final_responses, select_prompts, unjudged
@@ -392,6 +393,14 @@ def _label_ids(
         current = datasets.load_prompts(datasets.load_suite(suite_ref, data_sets=data_sets), data_sets=data_sets)
         datasets.labelled_ids(manifest.suite, suite_labels, gained_labels, current)  # InvalidLabels on a typo
     return by_label, gained
+
+
+def marks(
+    run_dir: Path, scorer_version: str | None = None, *, split: Split = "test", reference: str | None = None
+) -> Path:
+    """Writes marks.json and marks.md over everything judged in the run, and returns the Markdown's path."""
+    folder = RunFolder(run_dir)
+    return write_marks(folder, mark_report(load_run(folder, scorer_version), split=split, reference=reference))
 
 
 def summary(run_dir: Path) -> BoardOutcome:

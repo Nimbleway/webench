@@ -26,6 +26,7 @@ from webench.cli.settings import (
     Datasets,
     Judge,
     JudgeCheck,
+    Marks,
     Pairwise,
     PlanDepth,
     PlanProviders,
@@ -285,6 +286,12 @@ class Commands:
             data_sets=self.api.data_sets_dir(self.root),
         )
         return self._board(out)
+
+    def marks(self, cmd: Marks) -> int:
+        path = self.api.marks(resolve(self.root, cmd.run), cmd.scorer_version, split=cmd.split, reference=cmd.reference)
+        print(f"wrote {path}")
+        print(path.read_text())
+        return 0
 
     def summary(self, cmd: Summary) -> int:
         return self._board(self.api.summary(resolve(self.root, cmd.run)))
@@ -942,6 +949,7 @@ def dispatch(sub: object, root: Path, run_env: dict[str, str], api: Any = None) 
         Run: commands.run,
         Judge: commands.judge,
         Board: commands.board,
+        Marks: commands.marks,
         Check: commands.check,
         Summary: commands.summary,
         Costs: commands.costs,
