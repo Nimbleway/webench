@@ -21,13 +21,7 @@ SPENDING = {
     ("release", "run"),
     ("release", "benchmark"),
 }
-SPENDING_GROUPS = {("judge-check",), ("release",)}
 STAGES = ("pilot", "half", "full", "replay")
-
-
-@pytest.fixture
-def wide(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("COLUMNS", "1000")  # argparse would otherwise also wrap inside names like judge-check
 
 
 def help_of(path: tuple[str, ...], capsys: pytest.CaptureFixture[str]) -> str:
@@ -131,26 +125,20 @@ def test_every_option_and_positional_of_every_command_has_a_help_text() -> None:
         assert "repeat" in helps[repeated].lower(), f"{' '.join(repeated)}: {helps[repeated]}"
 
 
-@pytest.mark.usefixtures("wide")
-def test_exactly_the_commands_that_take_a_spend_cap_say_they_spend_money(capsys: pytest.CaptureFixture[str]) -> None:
+def test_exactly_the_commands_that_take_a_spend_cap_say_they_spend_money(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("COLUMNS", "1000")  # argparse would otherwise also wrap inside names like judge-check
     models = dict(command_models(Webench))
     assert {path for path, model in models.items() if "max_usd" in model.model_fields} == SPENDING
-    assert models.keys() >= SPENDING_GROUPS
 
     texts = {path: command_text(path, capsys) for path in models}
     says_so = {path for path, text in texts.items() if "spends money" in text.lower()}
-    assert says_so == SPENDING | SPENDING_GROUPS
+    assert says_so == SPENDING | {path[:1] for path in SPENDING}
 
     rows = top_level_rows(capsys)
     assert rows.keys() == {path[0] for path in models}
-    assert {name for name, text in rows.items() if "spends money" in text.lower()} == {
-        "run",
-        "judge",
-        "judge-check",
-        "validate",
-        "agent",
-        "release",
-    }
+    assert {name for name, text in rows.items() if "spends money" in text.lower()} == {path[0] for path in SPENDING}
 
     for text in (texts[("validate",)], rows["validate"]):
         assert re.search(r"\breplay\b[^.]*\bfree\b|\bfree\b[^.]*\breplay\b", text), text
