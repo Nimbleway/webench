@@ -626,6 +626,8 @@ async def test_passes_on_a_reply_over_the_librarys_1_mb_limit_from_a_url_upstrea
             "webench.harness.proxy",
             "--upstream-url",
             f"http://127.0.0.1:{listening.getsockname()[1]}/mcp",
+            "--max-reply-bytes",
+            "8000000",
             "--price",
             "webrouter",
             "--log",
