@@ -17,6 +17,7 @@ from webench.cli.settings import (
     PlanProviders,
     PlantedErrors,
     QuestionsCheck,
+    QuestionsReady,
     QuestionsRecord,
     ReleaseRun,
     RouterE2E,
@@ -42,7 +43,7 @@ LIST_FLAGS = _list_flags(
     Run, Board, Judge, PlanProviders, RouterEval, RouterE2E, Validate, ReleaseRun, Pairwise, ClosedBook, PlantedErrors
 )
 # Apart, because ``--ids`` takes one value elsewhere, and ``webench run --ids x.csv search`` has its tool after it.
-QUESTIONS_LIST_FLAGS = _list_flags(QuestionsRecord, QuestionsCheck)
+QUESTIONS_LIST_FLAGS = _list_flags(QuestionsRecord, QuestionsCheck, QuestionsReady)
 
 
 def join_lists(argv: list[str]) -> list[str]:

@@ -14,7 +14,7 @@ from webench import api as real_api
 from webench.api.harness_run import HarnessRunPlan
 from webench.api.one_arm import AnsweredPlan
 from webench.cli.harness_report import print_harness_check
-from webench.cli.questions_report import print_check, print_use
+from webench.cli.questions_report import print_check, print_ready, print_use
 from webench.cli.settings import (
     AgentRun,
     Board,
@@ -34,6 +34,7 @@ from webench.cli.settings import (
     Questions,
     QuestionsCheck,
     QuestionSource,
+    QuestionsReady,
     QuestionsRecord,
     QuestionsUses,
     ReleaseBenchmark,
@@ -379,6 +380,17 @@ class Commands:
             )
             print_use(recorded)
             return 0
+        if isinstance(sub, QuestionsReady):
+            ready = self.api.questions_ready(
+                resolve(self.root, sub.register_file),
+                resolve(self.root, sub.questions),
+                resolve(self.root, sub.limits),
+                use_on=sub.use_on,
+                tests=_names(sub.tests) or (),
+                out=_local_out(self.root, str(sub.out)) if sub.out else None,
+            )
+            print_ready(ready)
+            return 0 if ready.passed else 1
         check = subcommand(cmd, QuestionsCheck)
         report = self.api.check_questions(
             resolve(self.root, check.register_file),

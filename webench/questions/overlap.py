@@ -139,6 +139,23 @@ class _Earlier:
         return None
 
 
+def repeated(questions: Sequence[RegisteredQuestion]) -> list[tuple[str, str]]:
+    """The ids of each two of ``questions`` that are the same one. How rare a word is comes from them alone."""
+    known = _Known(questions)
+    held = _Earlier(questions, known)
+    pairs = []
+    for place, question in enumerate(questions):
+        alike = held.likenesses(question, known.length(question))
+        pairs += [
+            (other.id, question.id)
+            for index, other in enumerate(questions[:place])
+            if other.id == question.id
+            or not set(other.wording_sha256).isdisjoint(question.wording_sha256)
+            or alike.get(index, 0) >= CLOSE
+        ]
+    return pairs
+
+
 def _verdict(use: QuestionUse, kind: MatchKind, tests: Collection[str]) -> Verdict:
     spoils = use.use == "closed" or (use.use == "built" and not set(use.subjects).isdisjoint(tests))
     if not spoils:

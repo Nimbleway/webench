@@ -18,27 +18,28 @@ class _Response(BaseModel):
     prompt_id: str
 
 
-def _question(line: str, where: str) -> Question:
+def _question[Q: Question](line: str, where: str, model: type[Q]) -> Q:
     try:
-        return Question.model_validate_json(line)
+        return model.model_validate_json(line)
     except ValidationError as error:
         raise InvalidPrompt(f"{where}: not a question ({invalid_fields(error)}); it needs an id and a query") from None
 
 
-def _in_file(path: Path) -> list[Question]:
+def questions_in_file[Q: Question](path: Path, model: type[Q]) -> list[Q]:
+    """Every row of a question file as ``model``. InvalidPrompt names the first that doesn't fit, by line and field."""
     # Split on "\n" only: a question may hold U+2028 or U+0085 unescaped, where ``str.splitlines`` also breaks.
     try:
         lines = enumerate(path.read_text(encoding="utf-8").split("\n"), 1)
     except UnicodeDecodeError as error:
         raise InvalidPrompt(f"{path}: not UTF-8 ({error.reason})") from error
-    return [_question(line, f"{path}, line {number}") for number, line in lines if line.strip()]
+    return [_question(line, f"{path}, line {number}", model) for number, line in lines if line.strip()]
 
 
 def _asked_in_run(folder: RunFolder) -> list[Question]:
     """The questions a run has a response to: its ``prompts.jsonl`` holds the whole suite, asked or not. CorruptRecord
     when the last response was cut short: which question it answers is lost."""
     asked = {response.prompt_id for response in read_jsonl(folder.responses, _Response, appended=False)}
-    questions = [question for question in _in_file(folder.prompts) if question.id in asked]
+    questions = [question for question in questions_in_file(folder.prompts, Question) if question.id in asked]
     if unknown := asked - {question.id for question in questions}:
         raise QuestionsNotFound(f"{folder.prompts} lacks {len(unknown)} of the questions its run answered")
     return questions
@@ -48,7 +49,7 @@ def _held_by(ref: str, data_sets: Path) -> list[Question]:
     """A dataset's files without ``tools`` in its manifest aren't question files, here as in every command."""
     path = Path(ref)
     if path.suffix == ".jsonl" and path.is_file():
-        return _in_file(path)
+        return questions_in_file(path, Question)
     if (folder := RunFolder(path)).prompts.is_file():
         return _asked_in_run(folder)
     prompts = load_prompts(load_suite(ref, data_sets), data_sets=data_sets)

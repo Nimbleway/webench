@@ -46,7 +46,13 @@ from webench.api.models import (
     VendorConfigPlan,
 )
 from webench.api.one_arm import OneArmPlan, ask_one_arm, judge_one_arm, judge_ready, plan_one_arm
-from webench.api.questions import QuestionSelection, check_questions, exit_code_for_questions, record_questions
+from webench.api.questions import (
+    QuestionSelection,
+    check_questions,
+    exit_code_for_questions,
+    questions_ready,
+    record_questions,
+)
 from webench.api.release_benchmark import BenchmarkRequest, benchmark, exit_code_for_benchmark, plan_benchmark
 from webench.api.release_models import ReleaseResult, ReleaseRunOutcome, ReleaseRunPlan, ReleaseRunRequest
 from webench.api.release_report import release_report
@@ -174,6 +180,7 @@ __all__ = [
     "read_ids",
     "read_register",
     "reconcile_costs",
+    "questions_ready",
     "record_questions",
     "redactor",
     "release_report",

@@ -7,12 +7,13 @@ from pathlib import Path
 from webench.api.models import ExitCode
 from webench.api.runtime import Runtime
 from webench.api.setup import read_ids
-from webench.errors import ReportOverwritesInput
+from webench.errors import NoQuestionsToCheck, ReportOverwritesInput
 from webench.hashing import file_sha256
 from webench.models import Record
 from webench.questions.overlap import OverlapReport, overlap_report
+from webench.questions.ready import FinishedQuestion, ReadyReport, load_ready_limits, ready_checks
 from webench.questions.register import QuestionUse, RegisteredQuestion, Use, read_register, registered
-from webench.questions.sources import read_questions
+from webench.questions.sources import questions_in_file, read_questions
 from webench.store import FileLock, append_jsonl, atomic_write
 
 
@@ -84,3 +85,33 @@ def check_questions(
 def exit_code_for_questions(report: OverlapReport) -> ExitCode:
     """1 when any question is invalid for this use; a weaker one is reported, not refused."""
     return 1 if "invalid" in report.worst().values() else 0
+
+
+def questions_ready(
+    register: Path, questions: Path, limits: Path, *, use_on: date, tests: Sequence[str] = (), out: Path | None = None
+) -> ReadyReport:
+    """The five checks over the finished set in ``questions``, compared with every use in ``register``; the report as
+    JSON in ``out`` when given."""
+    if out is not None:
+        _refuse_replacing(out, [register, questions, limits])
+    wanted = load_ready_limits(limits)
+    rows = questions_in_file(questions, FinishedQuestion) if questions.is_file() else []
+    if not rows:
+        raise NoQuestionsToCheck(f"no question in {questions}: --questions is the .jsonl file of the finished set")
+    uses = read_register(register)
+    overlap = overlap_report(
+        [registered(row) for row in rows], uses, tests=tests, register_sha256=file_sha256(register)
+    )
+    checks = ready_checks(rows, overlap, wanted, use_on)
+    report = ReadyReport(
+        questions_sha256=file_sha256(questions),
+        register_sha256=overlap.register_sha256,
+        limits_sha256=file_sha256(limits),
+        use_on=use_on,
+        questions=len(rows),
+        passed=all(check.passed for check in checks),
+        checks=checks,
+    )
+    if out is not None:
+        atomic_write(out, report.model_dump_json(indent=2).encode() + b"\n")
+    return report

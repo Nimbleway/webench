@@ -193,6 +193,61 @@ uv run webench questions uses --register <file>
 - **Keep the register outside this repo.** It holds ids and hashes, no wording and no address, but someone who guesses
   words can test them against it: treat a register of closed questions like the questions.
 
+### Is a question set ready?
+
+`webench questions ready` holds a finished set to five checks, and exits 1 when one fails. No key, no paid call. It
+shows ids only, so a closed set can be checked too.
+
+```sh
+uv run webench questions ready --questions <set.jsonl> --register <file> --limits <limits.toml> --use-on 2030-01-31 \
+  [--tests method_table.json] [--out <json>]
+```
+
+| Check | Fails when |
+|---|---|
+| `overlap` | two questions of the set are the same one, or one matches an earlier use in a way `[overlap] refuse` names. A question that is closed or built what `--tests` names always fails |
+| `agreement` | nobody but the writer checked it, the checker didn't accept it, or question or answer changed since |
+| `dates` | the answer was read too long ago, expires by the day of use, or is said to hold for ever though the question asks for something that moves ("latest", "price") |
+| `difficulty` | too few are hard, or too many were found by nobody, which often means a wrong answer |
+| `mix` | a share, a trait of the wording or the median length is too far from real use |
+
+Each row needs, beside `id` and `query`: `answer`, `written_by`, `checked_by`, `verdict` (`ok`, or why not),
+`checked_sha256`, `found_share` (0 to 1: how much of the answer an independent helper found), `read_on` and `expires`
+(a day, or `never`). A field left out fails its check. The checker writes `checked_sha256` for what they read:
+
+```python
+hashlib.sha256(json.dumps([row["query"], row["answer"]], ensure_ascii=False).encode()).hexdigest()
+```
+
+The limits, with made-up numbers. Take the shares from what your own users ask:
+
+```toml
+[overlap]
+refuse = ["id", "same wording", "close wording", "source page"]
+
+[dates]
+oldest_days = 30
+
+[difficulty]
+hard_below = 0.8     # hard: the helper found less than this share of the answer
+min_hard = 0.3       # of the questions
+max_unfound = 0.2
+
+[mix]
+points = 0.05        # how far a share may be from real use's; missing it by one question is always fine
+median_words = [8, 25]
+
+[mix.shares]         # any field of a row
+category = { travel = 0.5, shopping = 0.5 }
+
+[mix.traits.quotes]  # any pattern of the question
+pattern = '"'
+share = 0.1
+points = 0.1
+```
+
+Never drop a question for being easy or hard: that bends the set. Change the way they are made.
+
 ## Building the router
 
 `webench router build` writes a file of WebRouter's data-driven router into a candidate folder, with no keys. What it builds
@@ -721,7 +776,7 @@ answer reaches the file. Fields, rows left off and refusals: `docs/site-export.m
 |---|---|
 | `webench/` | `api/` (what the CLI calls), `vendors/`, `runner/`, `store/`, `scoring/`, `report/`, `cli/` |
 | `tests/` | Offline tests with fake vendors and a fake judge |
-| `webench/questions/` | The question register and the overlap check (`webench questions`) |
+| `webench/questions/` | The question register, the overlap check and the check of a finished set (`webench questions`) |
 | `webench/router/`, `release.toml` | Building the router's files (`webench router build`) and what a release builds from |
 | `vendor_configs.toml` | Vendor configs (one vendor at one tier, fixed params) and the answer writer |
 | `agent_configs.toml` | The agent models: budgets, token prices, arms, worker packages |

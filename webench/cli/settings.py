@@ -718,6 +718,13 @@ HARNESS_ONLY_FLAGS = frozenset(
 """The ``agent`` flags only ``--harness`` reads."""
 
 
+def _names_something(given: list[str] | None) -> list[str] | None:
+    """A flag given an empty shell variable must not count as left out: ``--tests ""`` would check less."""
+    if given is not None and not any(part.strip(" ,") for part in given):
+        raise ValueError("it names nothing")
+    return given
+
+
 class QuestionSource(BaseModel):
     """Which questions a command is about."""
 
@@ -729,13 +736,7 @@ class QuestionSource(BaseModel):
     split: str | None = Field(default=None, description="Only the questions of this split.")
     ids: list[Path] | None = Field(default=None, description="Only the question ids in these CSVs (an id column).")
 
-    @field_validator("questions", "subject", "tests", check_fields=False)
-    @classmethod
-    def names_something(cls, given: list[str] | None) -> list[str] | None:
-        """A flag given an empty shell variable must not count as left out: ``--tests ""`` would check less."""
-        if given is not None and not any(part.strip(" ,") for part in given):
-            raise ValueError("it names nothing")
-        return given
+    names_something = field_validator("questions", "subject", "tests", check_fields=False)(_names_something)
 
 
 class QuestionsRecord(QuestionSource):
@@ -775,6 +776,22 @@ class QuestionsCheck(QuestionSource):
     out: Path | None = Field(default=None, description="Also write every match to this JSON file.")
 
 
+class QuestionsReady(BaseModel):
+    """Whether a finished set may be used: no repeats, checked by a second pair of eyes, answers that still hold, hard
+    enough, and mixed like real use (AGENTS.md, 'Is a question set ready?'). Shows ids only. Exits 1 when it isn't."""
+
+    questions: Path = Field(description="The finished set, a .jsonl file.")
+    register_file: Path = Field(alias="register", description="The register, a JSONL file.")
+    limits: Path = Field(description="What the set has to meet, a TOML file.")
+    use_on: date = Field(description="The day the questions will be asked, YYYY-MM-DD.")
+    tests: list[str] | None = Field(
+        default=None, description="The subjects the set is about to test, as the register names them."
+    )
+    out: Path | None = Field(default=None, description="Also write the result to this JSON file.")
+
+    names_something = field_validator("tests")(_names_something)
+
+
 class QuestionsUses(BaseModel):
     """List a register's uses, one line each."""
 
@@ -786,6 +803,7 @@ class Questions(BaseModel):
 
     record: CliSubCommand[QuestionsRecord] = Field(description=QuestionsRecord.__doc__)
     check: CliSubCommand[QuestionsCheck] = Field(description=QuestionsCheck.__doc__)
+    ready: CliSubCommand[QuestionsReady] = Field(description=QuestionsReady.__doc__)
     uses: CliSubCommand[QuestionsUses] = Field(description=QuestionsUses.__doc__)
 
 
