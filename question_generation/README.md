@@ -62,18 +62,26 @@ comparable with the source's when it is given.
 
 ## From builds to a question set
 
-Three steps run after the builds, with no vendor or model answer involved:
+These steps run after the builds. No benchmarked vendor's answer is involved in any of them:
 
 1. **Research fit** (`fit`): Claude (`claude-sonnet-5-5`) and GPT (`gpt-6.1-sol`) each estimate how many distinct pages
    a complete answer needs. A Research question is kept only if both say 3 or more; a family that fails three times
    (three model calls, each without the client's own retries; a reply without a whole number of pages, 0 or more, is
    a failure) counts as 0 pages and its error is recorded. Writes `research_fit.jsonl` beside `kept.jsonl`; the
    summary line counts the estimates that failed.
-2. **Merge** (`merge`): every build's kept rows (Research rows only when fit) by tool, sorted by id, shuffled by one
+2. **Hard filter** (`hard`, optional): two assistants, `claude-sonnet-5-5` and `gpt-6.1-sol`, try each question with
+   their vendor's own web search. The other family marks each answer item by item against the source page. A question
+   stays only if both assistants leave more than a fifth of its answer unfound. An assistant that settles a question
+   alone does as well with any search provider behind it, so such a question can't separate providers. `--max-usd` is
+   required, a stopped run goes on with the same command, and `hard.jsonl` holds every verdict. The output folder has
+   its own `kept.jsonl`, so give it to `merge` in place of the build. **A set filtered this way compares providers with
+   each other. It can't compare one with an assistant's own search, because it was chosen where that search falls
+   short.**
+3. **Merge** (`merge`): every build's kept rows (Research rows only when fit) by tool, sorted by id, shuffled by one
    random stream seeded once, in the order search, research, extract, browse; the first `--per-tool` of each are taken.
    Each row gets `tool_built`, `build` (the build folder's name) and, if given, `split`. Writes `questions.jsonl` and
    `merge_report.json` to a new output folder.
-3. **Overlap check** (inside `merge`): the set must share nothing with any `--exclude` set, by id, by normalised text
+4. **Overlap check** (inside `merge`): the set must share nothing with any `--exclude` set, by id, by normalised text
    (case, spacing, punctuation and the "Asked as of" suffix ignored), by source page, or by Federal Register document
    number (older sets stored federalregister.gov URLs, newer ones govinfo.gov). Nor may two rows of the set repeat an
    id, a text or a document. Any overlap exits 1, lists each overlapping row once and writes nothing.

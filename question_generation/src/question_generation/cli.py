@@ -1,8 +1,9 @@
-"""question-generation: build fresh WebBench questions, filter Research ones by fit, and merge builds into a set.
+"""question-generation: build fresh WebBench questions, filter them by fit and difficulty, and merge builds into a set.
 
 question-generation --mode smoke --out runs/smoke [--v1-data path/to/vertical_dataset/data]
 question-generation --reselect runs/pilot runs/pilot_weather --out runs/pilot_merged
 question-generation fit --run runs/research
+question-generation hard --run runs/research --out runs/research_hard --max-usd 20
 question-generation merge --runs runs/search runs/research --per-tool 50 --seed 2025 --out sets/mix --exclude sets/old
 """
 
@@ -11,18 +12,20 @@ import asyncio
 import json
 import os
 import sys
+from collections import Counter
 from contextlib import ExitStack
 from pathlib import Path
 
 from dotenv import load_dotenv
 
-from question_generation import fit, locations, merge, overlap, recipes
+from question_generation import fit, hard, locations, merge, overlap, recipes
+from question_generation.assistants import Assistants
 from question_generation.llm import API_KEYS, LLM, Spend
 from question_generation.modes import CATEGORIES, MODES
+from question_generation.pages import fetch_pages, with_feed_text
 from question_generation.pipeline import Options, reselect, run
 from question_generation.records import Json
-
-SUBCOMMANDS = ("fit", "merge")
+from question_generation.selection import read_jsonl
 
 
 def positive(text: str) -> int:
@@ -64,6 +67,16 @@ def fit_parser() -> argparse.ArgumentParser:
     return ap
 
 
+def hard_parser() -> argparse.ArgumentParser:
+    """`hard`: keep a question only if two assistants' own web searches each leave part of its answer unfound."""
+    ap = argparse.ArgumentParser(prog="question-generation hard", description=hard_parser.__doc__)
+    ap.add_argument("--run", type=Path, required=True, help="build folder holding kept.jsonl and events.jsonl")
+    ap.add_argument("--out", type=Path, required=True, help="folder for the hard questions; the same one goes on")
+    ap.add_argument("--max-usd", type=float, required=True, help="start no question once this command spent this much")
+    ap.add_argument("--concurrency", type=positive, default=4, help="questions at once")
+    return ap
+
+
 def merge_parser() -> argparse.ArgumentParser:
     """`merge`: a seeded random N per tool from builds' kept (and fit) rows, checked against earlier sets."""
     ap = argparse.ArgumentParser(prog="question-generation merge", description=merge_parser.__doc__)
@@ -80,10 +93,13 @@ def merge_parser() -> argparse.ArgumentParser:
     return ap
 
 
+SUBCOMMANDS = {"fit": fit_parser, "hard": hard_parser, "merge": merge_parser}
+
+
 def command(argv: list[str]) -> argparse.Namespace:
-    """The parsed command line, with `command` set to build, fit or merge."""
+    """The parsed command line, with `command` set to build or the subcommand."""
     if argv and argv[0] in SUBCOMMANDS:
-        args = (fit_parser() if argv[0] == "fit" else merge_parser()).parse_args(argv[1:])
+        args = SUBCOMMANDS[argv[0]]().parse_args(argv[1:])
         args.command = argv[0]
         return args
     args = parser().parse_args(argv)
@@ -126,6 +142,32 @@ def run_fit(args: argparse.Namespace) -> None:
     failures = f"; {failed} estimates failed after {fit.ATTEMPTS} calls each and count as 0 pages" if failed else ""
     fits = f"{kept} of {len(rows)} Research questions need 3+ pages per both models"
     print(f"{path}: {fits}; ${spend.total():.2f}{failures}")
+
+
+def run_hard(args: argparse.Namespace) -> None:
+    """Try the run's questions and write the hard ones; exit 1 when some have no verdict yet."""
+    require_keys()
+    rows = hard.to_try(args.run)
+    spend = Spend()
+
+    async def go() -> list[hard.HardRow]:
+        got = await fetch_pages(sorted({r["source_url"] for r in rows}))
+        pages = with_feed_text(got.text, read_jsonl(args.run / "events.jsonl"))  # type: ignore[arg-type]
+        return await hard.filter_run(
+            Assistants(spend),
+            LLM(spend, args.concurrency),
+            args.run,
+            args.out,
+            pages,
+            concurrency=args.concurrency,
+            may_spend=lambda: spend.total() < args.max_usd,
+        )
+
+    verdicts = asyncio.run(go())
+    reasons = Counter("hard" if v["hard"] else v["reason"] for v in verdicts)
+    print(f"{args.out}: {reasons['hard']} of {len(rows)} questions are hard; {dict(reasons)}; ${spend.total():.2f}")
+    if left := len(rows) - len(verdicts) + reasons["error"]:
+        sys.exit(f"{left} questions have no verdict yet: run the same command again")
 
 
 def question_rows(stack: ExitStack, uri: str) -> list[Json]:
@@ -188,4 +230,4 @@ def main() -> None:
     """Parse the command line and run it."""
     load_dotenv(Path.cwd() / ".env")
     args = command(sys.argv[1:])
-    {"build": run_build, "fit": run_fit, "merge": run_merge}[args.command](args)
+    {"build": run_build, "fit": run_fit, "hard": run_hard, "merge": run_merge}[args.command](args)
