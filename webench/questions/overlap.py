@@ -36,6 +36,8 @@ class Match(Record):
     question_id: str
     earlier_id: str
     kind: MatchKind
+    also: tuple[MatchKind, ...] = ()
+    """The weaker ways it matches the same use."""
     verdict: Verdict
     likeness: float | None = None
 
@@ -122,21 +124,23 @@ class _Earlier:
                 shared[index] += self.weights[word]
         return {index: weight / (length * self.lengths[index]) for index, weight in shared.items()}
 
-    def find(self, question: RegisteredQuestion, length: float) -> _Found | None:
-        """The strongest match of ``question``, None when nothing is shared."""
+    def find(self, question: RegisteredQuestion, length: float) -> list[_Found]:
+        """Every way ``question`` matches, the strongest first."""
+        found = []
         if question.id in self.ids:
-            return _Found("id", question.id)
+            found.append(_Found("id", question.id))
         if same := next((sha for sha in question.wording_sha256 if sha in self.by_wording), None):
-            return _Found("same wording", self.by_wording[same])
+            found.append(_Found("same wording", self.by_wording[same]))
         alike = self.likenesses(question, length)
-        nearest = max(alike, key=alike.__getitem__, default=None)
-        if nearest is not None and alike[nearest] >= CLOSE:
-            return _Found("close wording", self.questions[nearest].id, alike[nearest])
+        nearest = max(alike, key=alike.__getitem__, default=-1)
+        likeness = alike.get(nearest, 0)
+        if likeness >= CLOSE:
+            found.append(_Found("close wording", self.questions[nearest].id, likeness))
         if page := next((page for page in question.page_sha256 if page in self.by_page), None):
-            return _Found("source page", self.by_page[page])
-        if nearest is not None and alike[nearest] >= SIMILAR:
-            return _Found("similar wording", self.questions[nearest].id, alike[nearest])
-        return None
+            found.append(_Found("source page", self.by_page[page]))
+        if likeness >= SIMILAR:
+            found.append(_Found("similar wording", self.questions[nearest].id, likeness))
+        return found
 
 
 def repeated(questions: Sequence[RegisteredQuestion]) -> list[tuple[str, str]]:
@@ -186,10 +190,11 @@ def overlap_report(
         matches = tuple(
             Match(
                 question_id=question.id,
-                earlier_id=found.earlier_id,
-                kind=found.kind,
-                verdict=_verdict(use, found.kind, tests),
-                likeness=None if found.likeness is None else round(found.likeness, 3),
+                earlier_id=found[0].earlier_id,
+                kind=found[0].kind,
+                also=tuple(weaker.kind for weaker in found[1:]),
+                verdict=_verdict(use, found[0].kind, tests),
+                likeness=None if found[0].likeness is None else round(found[0].likeness, 3),
             )
             for question in questions
             if (found := earlier.find(question, known.length(question)))

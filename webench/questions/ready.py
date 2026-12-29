@@ -19,7 +19,7 @@ from pydantic import AliasChoices, ConfigDict, Field, JsonValue, field_validator
 from webench.errors import InvalidReadyLimits
 from webench.hashing import sha256_hex
 from webench.models import Record
-from webench.questions.overlap import MatchKind, OverlapReport, repeated
+from webench.questions.overlap import Match, MatchKind, OverlapReport, repeated
 from webench.questions.register import Question, registered
 from webench.toml_files import load_toml_model
 
@@ -149,12 +149,19 @@ def _check(name: CheckName, summary: str, problems: Sequence[str]) -> ReadyCheck
     return ReadyCheck(name=name, passed=not problems, summary=summary, problems=tuple(problems))
 
 
+def _refused_kind(match: Match, limits: OverlapLimits) -> MatchKind | None:
+    """The strongest way of matching that refuses the question, if any does."""
+    if match.verdict == "invalid":
+        return match.kind
+    return next((kind for kind in (match.kind, *match.also) if kind in limits.refuse), None)
+
+
 def _overlap(rows: Sequence[FinishedQuestion], report: OverlapReport, limits: OverlapLimits) -> ReadyCheck:
     problems = {
-        f"{match.question_id}: {match.kind} ({use.use} {', '.join(use.subjects)})"
+        f"{match.question_id}: {kind} ({use.use} {', '.join(use.subjects)})"
         for use in report.overlaps
         for match in use.matches
-        if match.verdict == "invalid" or match.kind in limits.refuse
+        if (kind := _refused_kind(match, limits))
     }
     twins = repeated([registered(row) for row in rows])
     problems |= {f"{one} and {other}: the same question twice" for one, other in twins}
@@ -222,9 +229,12 @@ def _difficulty(rows: Sequence[FinishedQuestion], limits: DifficultyLimits) -> R
 
 
 def _mix(rows: Sequence[FinishedQuestion], limits: MixLimits) -> ReadyCheck:
+    problems = []
     counted = []  # what, how many questions, real use's share, how far it may be
     for field, wanted in limits.shares.items():
-        counts = Counter(str(getattr(row, field, None)) for row in rows)
+        counts = Counter(str(value) for row in rows if (value := getattr(row, field, None)) is not None)
+        if missing := len(rows) - counts.total():
+            problems.append(f"{missing} questions without a {field}")
         counted += [
             (f"{field} {value}", counts[value], wanted.get(value, 0), limits.points)
             for value in sorted({*wanted, *counts})
@@ -232,7 +242,7 @@ def _mix(rows: Sequence[FinishedQuestion], limits: MixLimits) -> ReadyCheck:
     for name, trait in limits.traits.items():
         having = sum(re.search(trait.pattern, row.query) is not None for row in rows)
         counted.append((name, having, trait.share, trait.points))
-    problems = [
+    problems += [
         f"{what}: {count / len(rows):.0%}, real use {share:.0%}"
         for what, count, share, points in counted
         if abs(count - share * len(rows)) > max(1, points * len(rows)) + 1e-9

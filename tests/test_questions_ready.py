@@ -196,6 +196,7 @@ def long_winded(rows: list[Row]) -> None:
         pytest.param(every(found_share=0.0), "difficulty", id="found by nobody"),
         pytest.param(change(5, found_share=None), "difficulty", id="not tried"),
         pytest.param(every(kind="list"), "mix", id="one kind"),
+        pytest.param(change(2, category=None), "mix", id="no category"),
         pytest.param(every(category="weather"), "mix", id="a category real use lacks"),
         pytest.param(quoting, "mix", id="quotes"),
         pytest.param(weather_twice, "mix", id="two of a category real use lacks"),
@@ -220,6 +221,16 @@ def test_each_fault_fails_its_own_check_only(desk: Desk, plant: Fault, check: st
 def test_a_set_that_repeats_an_earlier_use_is_not_ready(desk: Desk, earlier: Row, refused: bool) -> None:
     desk.record(earlier, use="read")
     assert desk.failed(good_set()) == ({"overlap"} if refused else set())
+
+
+def test_a_shared_page_never_hides_a_wording_the_limits_refuse(desk: Desk) -> None:
+    (desk.folder / "limits.toml").write_text(re.sub(r"refuse = .*", 'refuse = ["similar wording"]', LIMITS))
+    similar = "Which bridges were built around Oldenport after 1950?"
+    desk.record({"id": "x", "query": similar}, use="read")
+    assert desk.failed(good_set()) == {"overlap"}
+    desk.register.unlink()
+    desk.record({"id": "x", "query": similar, "source_url": "https://example.org/bridges"}, use="read")
+    assert desk.failed(good_set()) == {"overlap"}
 
 
 def test_a_match_the_limits_allow_still_refuses_a_closed_question(desk: Desk) -> None:
@@ -315,7 +326,8 @@ def test_a_question_as_the_generator_writes_it_passes_the_checks_of_its_making(d
     """The file is what `question-generation` writes, byte for byte (its own test holds it to that). ``found_share``
     is added by its `hard` step."""
     written = json.loads((ROOT / "tests/data/generated_question.jsonl").read_text())
-    assert desk.failed([written | {"found_share": 0.5}], use_on=written["reference_date"]) == set()
+    row = written | {"found_share": 0.5, "kind": "fact"}
+    assert desk.failed([row], use_on=written["reference_date"]) == set()
 
 
 def test_a_question_asked_as_of_a_day_needs_no_expiry_but_still_ages(desk: Desk) -> None:

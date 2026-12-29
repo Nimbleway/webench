@@ -206,7 +206,7 @@ uv run webench questions ready --questions <set.jsonl> --register <file> --limit
 
 | Check | Fails when |
 |---|---|
-| `overlap` | two questions of the set are the same one, or one matches an earlier use in a way `[overlap] refuse` names. A question that is closed or built what `--tests` names always fails |
+| `overlap` | two questions of the set are the same one, or one matches an earlier use in a way `[overlap] refuse` names, whatever else they share. A question that is closed or built what `--tests` names always fails |
 | `agreement` | nobody but the writer checked it, the checker didn't accept it, or question or answer changed since |
 | `dates` | the answer was read too long ago, expires by the day of use, or is said to hold for ever though the question asks for something that moves ("latest", "price") |
 | `difficulty` | too few are hard, or too many were found by nobody, which often means a wrong answer |
