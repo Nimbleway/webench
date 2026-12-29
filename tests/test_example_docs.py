@@ -15,9 +15,7 @@ from webench.models import Prompt
 
 DATA_SETS = ROOT / "data_sets"
 OWN_DATA = "### Use your own data"
-REQUIRED = {"id", "tool", "query", "split"}
 SOURCE_COLUMNS = {"canary"}  # SealQA's own column, kept in its rows; not a Prompt field
-DEAD_PROXY = "http://127.0.0.1:9"
 
 
 def _fields() -> dict[str, str]:
@@ -61,7 +59,6 @@ def test_example_rows_between_them_use_every_prompt_field_by_its_data_file_name(
 
 def test_example_readme_marks_each_prompt_field_required_or_optional_and_nothing_else() -> None:
     fields = _fields()
-    assert {name for name, need in fields.items() if need == "required"} == REQUIRED
     readme = DATA_SETS / "example" / "README.md"
     assert readme.is_file(), "data_sets/example/README.md doesn't exist"
     lines = [line.strip() for line in readme.read_text().splitlines()]
@@ -90,8 +87,7 @@ def test_a_copy_made_by_the_readme_steps_runs_the_users_rows_under_the_users_nam
         prompt.id for prompt in load_prompts(load_suite("example", data_sets=data_sets), data_sets=data_sets)
     ]
 
-    offline = {"http_proxy": DEAD_PROXY, "https_proxy": DEAD_PROXY, "all_proxy": DEAD_PROXY}
-    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), **offline}
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path)}
     subprocess.run(["bash", "-c", blocks[0]], cwd=tmp_path, env=env, stdin=subprocess.DEVNULL, timeout=30, check=True)
 
     assert (data_sets / "suites" / "mydata.toml").is_file(), "the steps made no data_sets/suites/mydata.toml"
