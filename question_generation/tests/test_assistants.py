@@ -91,6 +91,13 @@ def test_cached_tokens_are_billed_too() -> None:
     assert spend.total() == pytest.approx(2.00 * (1 + 1.25 + 0.1))
 
 
+def test_cached_tokens_count_in_full_towards_a_long_prompt() -> None:
+    spend, reply = Spend(), claude("end_turn", "4 kg")
+    reply.usage.input_tokens, reply.usage.cache_read_input_tokens = 10_000, 200_000
+    ask(FakeClient(reply), "anthropic", "claude-haiku-5-5", spend)
+    assert spend.total() == pytest.approx(30_000 * 0.50 / 1e6)
+
+
 @pytest.mark.parametrize("replies", [[claude("max_tokens", "half")], [claude("pause_turn")] * assistants.TURN_CALLS])
 def test_an_unfinished_answer_is_no_answer_but_is_billed(replies: list[Reply]) -> None:
     spend = Spend()

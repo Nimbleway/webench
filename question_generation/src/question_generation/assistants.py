@@ -50,10 +50,23 @@ class UnfinishedAnswer(RuntimeError):
     """The assistant ended without a complete answer: still searching, or cut at its token limit."""
 
 
-def billed_input(usage: anthropic.types.Usage) -> float:
-    """The call's input tokens, cached ones counted at what they cost next to a plain one."""
+@dataclass(frozen=True)
+class Tokens:
+    """One call's tokens. `billed` counts a cached one at its share of the price, `prompt` counts it in full."""
+
+    billed: float
+    prompt: int
+    out: int
+
+
+def claude_tokens(usage: anthropic.types.Usage) -> Tokens:
+    """What a Claude call used, with the input its search loop cached."""
     written, read = usage.cache_creation_input_tokens or 0, usage.cache_read_input_tokens or 0
-    return usage.input_tokens + CACHE_WRITE_PRICE * written + CACHE_READ_PRICE * read
+    return Tokens(
+        billed=usage.input_tokens + CACHE_WRITE_PRICE * written + CACHE_READ_PRICE * read,
+        prompt=usage.input_tokens + written + read,
+        out=usage.output_tokens,
+    )
 
 
 def refusals(content: list[Any]) -> list[Any]:
@@ -97,9 +110,9 @@ class Assistants:
                 await asyncio.sleep(2**attempt * BACKOFF_S)
         return await self.calls[family](model, prompt)
 
-    def _count(self, model: str, tokens_in: float, tokens_out: int, searches: int) -> None:
+    def _count(self, model: str, tokens: Tokens, searches: int) -> None:
         stage = f"search by {model}"
-        self.spend.add(model, tokens_in, tokens_out, stage)
+        self.spend.add(model, tokens.billed, tokens.out, stage, tokens.prompt)
         self.spend.usd[stage] += searches * SEARCH_FEE_USD
 
     async def _claude(self, model: str, prompt: str) -> Answer:
@@ -115,7 +128,7 @@ class Assistants:
                 container=container,
             )
             searches = r.usage.server_tool_use.web_search_requests if r.usage.server_tool_use else 0
-            self._count(model, billed_input(r.usage), r.usage.output_tokens, searches)
+            self._count(model, claude_tokens(r.usage), searches)
             total += searches
             if r.stop_reason == "end_turn":
                 return Answer("".join(b.text for b in r.content if b.type == "text"), total)
@@ -133,7 +146,8 @@ class Assistants:
         assert r.usage is not None  # the Responses API always reports usage on a completed call
         # Opening a page and finding text in one are the same item type as a search, but aren't billed.
         searches = sum(i.type == "web_search_call" and i.action.type == "search" for i in r.output)
-        self._count(model, r.usage.input_tokens, r.usage.output_tokens, searches)
+        used = r.usage.input_tokens  # cached ones too, at the full price: never too low
+        self._count(model, Tokens(billed=used, prompt=used, out=r.usage.output_tokens), searches)
         if r.status != "completed":
             raise UnfinishedAnswer(f"{model} ended {r.status}")
         return Answer(r.output_text, searches)
