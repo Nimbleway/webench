@@ -46,8 +46,9 @@ answers:
 {"measured": "...", "rows": ["..."], "first": {"search": "you.search@base"}}
 ```
 
-- **When it goes first:** the call has no cost budget, and it asks for `quality`, for `balanced` or for nothing. The
-  other arms follow in the order they have without it.
+- **When it goes first:** the call has no cost budget, and it asks for `quality`, for `balanced` or for nothing. For
+  search and browse the other arms follow in the order they have without it. For research and extract the named arm also
+  sets the effort, so only the backends measured at that effort follow.
 - **When it changes nothing:** the call asks for `cost` or `speed`, or has a cost budget. The same when the arm can't
   run in that call: webrouter didn't offer it, or its measured time is above the call's time limit.
 - **Who gets it:** every call webrouter orders with this router. webrouter itself doesn't read `first`.
