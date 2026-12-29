@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- An evidence provider that says it could not open a page raises `PageNotOpened` with its reason, instead of returning the page as one without text. `web-evals-v1.0` tells its fact-checker the same as before.
 - A fatal provider error ends an answer's scoring at once instead of after its slower dimensions.
 - A model reply with a raw control character inside a string is read instead of failing the answer.
 - Initial version.
