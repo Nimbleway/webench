@@ -84,8 +84,8 @@ any model call.
 
 ```sh
 uv run question-generation feeds --list
-uv run question-generation feeds --recipe-file recipes/research_linked_lists.toml --out runs/feeds-today
-uv run question-generation --recipe-file recipes/research_linked_lists.toml --events runs/feeds-today --out runs/lists
+uv run question-generation feeds --recipe-file recipes/example.toml --out runs/feeds-today
+uv run question-generation --recipe-file recipes/example.toml --events runs/feeds-today --out runs/example
 ```
 
 `feeds` reads the feeds and writes `events.jsonl` and `feed_stats.json`, with no key and no model call. `--events`
