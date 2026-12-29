@@ -117,9 +117,12 @@ async def candidates_and_pages(
     """Plan the candidates and fetch the pages they need (step 2)."""
     cands = plan(events, tgt, opts.mode, rng, dt.date.today().isoformat())
     urls = sorted({c["event"]["url"] for c in cands if "page_text" not in c["event"]})
-    pages = with_feed_text(await fetch_pages(urls), events)
+    got = await fetch_pages(urls)
+    pages = with_feed_text(got.text, events)
     fetched = sum(1 for u in urls if len(pages.get(u, "")) >= MIN_PAGE_CHARS)
     print(f"[2] {len(cands)} candidates; fetched {fetched}/{len(urls)} pages", flush=True)
+    if got.refused:
+        print(f"[2] left out {len(got.refused)} pages because of their sites' robots.txt", flush=True)
     return cands, pages
 
 

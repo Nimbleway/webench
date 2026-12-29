@@ -14,6 +14,10 @@ No gold answers are stored. No benchmarked vendor's search is called. No human r
 2. **Fetch the page** (`pages`): the event's page as plain text (trafilatura), cut to 6,000 characters. A feed record
    that is its own page (an NWS alert, a city licence row) is used as is; a long feed summary stands in for a page
    that won't fetch.
+   A page is read only when its site's `robots.txt` allows it, at every address it sends us on to. A site whose
+   `robots.txt` can't be read is left alone; one that has none is open. A pause it asks for between pages is kept in
+   full: once the pauses for one site would pass 10 minutes, its other pages are left out. The run prints how many
+   pages that cost. Feeds are made for programs and aren't checked.
 3. **Write** (`writing`): one question per candidate. The writer alternates between two model families:
    `claude-sonnet-5-5` and `gpt-6.1-sol`. Each candidate has a target tool, category, freshness, difficulty, and,
    depending on the mode, a public-benchmark style (with up to three V1 exemplars) and an effort recipe.
