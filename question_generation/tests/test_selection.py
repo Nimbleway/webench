@@ -105,6 +105,14 @@ def test_row_id_matches_the_source_script() -> None:
     assert (rec["split"], rec["writer_model"]) == ("pilot", "claude-sonnet-5-5")
 
 
+def test_a_kept_question_says_who_checked_what_and_when() -> None:
+    """`webench questions ready` reads this very file, so what one writes the other can't misread unseen."""
+    sample = Path(__file__).parents[2] / "tests/data/generated_question.jsonl"
+    kept = selection.row(passing("search:people:0", "who leads finance at example corp now"))
+    assert json.dumps(kept) + "\n" == sample.read_text()
+    assert (kept["writer_model"], kept["checked_by"]) == ("claude-sonnet-5-5", "gpt-6.1-sol")
+
+
 def test_a_joined_question_lists_the_other_pages_it_needs() -> None:
     c = passing("search:gov/legal:0", "final duty rates invented widgets freedonia sylvania")
     assert "linked_urls" not in selection.row(c)

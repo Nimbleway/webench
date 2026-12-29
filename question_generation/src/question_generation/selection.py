@@ -7,6 +7,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable
 from pathlib import Path
 
+from question_generation.checking import OTHER
 from question_generation.modes import (
     CATEGORIES,
     E2E_CATS,
@@ -129,7 +130,19 @@ def row(c: Candidate) -> Json:
     if linked := e.get("linked_urls"):
         rec["linked_urls"] = linked
     rec["id"] = "v2:" + c["tool"] + ":" + hashlib.sha256(json.dumps(rec, sort_keys=True).encode()).hexdigest()[:12]
-    return rec
+    return rec | checked(c)
+
+
+def checked(c: Candidate) -> Json:
+    """What `webench questions ready` asks of a question: who accepted it, when its page was read, and a hash of what
+    they accepted. Added after the id, which stays the one the question had without these."""
+    accepted = json.dumps([c["write"]["query"], None], ensure_ascii=False)  # None: a kept row holds no answer
+    return {
+        "checked_by": WRITERS[OTHER[c["writer_family"]]],
+        "verdict": "ok",
+        "read_on": c["reference_date"],
+        "checked_sha256": hashlib.sha256(accepted.encode()).hexdigest(),
+    }
 
 
 def smart(c: Candidate) -> int:

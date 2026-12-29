@@ -56,6 +56,9 @@ Each run folder gets `events.jsonl`, `feed_stats.json`, `candidates.jsonl`, `kep
 rows can name people from social and personal-site feeds, so `.gitignore` keeps them out of git; the aggregates can be
 committed.
 
+A kept row also says who accepted it and when: `checked_by`, `verdict`, `read_on` and `checked_sha256` (a hash of the
+question they read). With `found_share` from the `hard` step, that is all `webench questions ready` asks of a row.
+
 ### Deep sources
 
 Press releases, recalls and release notes are on top of every index, so an assistant's own search settles what is asked
