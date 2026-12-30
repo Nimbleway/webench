@@ -83,6 +83,17 @@ uv run question-generation merge --runs runs/search runs/research --per-tool 50 
   --out sets/mix --exclude sets/earlier_set_a sets/earlier_set_b
 ```
 
+**Reading a set** (`review`). Claude and GPT each read every question against the written reasons in
+`src/question_generation/review_rules.toml` (`--rules` takes another file) and name one or keep it; `readers_to_drop`
+says how many of the two have to name one. Neither is told how any provider did. `--out` gets `questions.jsonl` (what
+is kept), `readings.jsonl` (every reading, with its sentence) and `review_report.json` (left out by reason, how often
+the readers agree). The same command again asks only what is unread, and refuses a folder read by other rules.
+`--labels <file>` compares the result with a person's decisions, so new reasons can be tried before they are used.
+
+```sh
+uv run question-generation review --questions sets/mix --out sets/mix_reviewed
+```
+
 `--runs`, `--exclude` and `fit --run` take a local path or an `s3://<bucket>/<prefix>` folder (`uv sync --extra s3`,
 AWS credentials from the standard chain). An `--exclude` folder is searched for `*kept*` and `*questions*` JSON (Lines)
 files. `fit --run s3://...` needs a local `--out`. A prefix with a key that would be written outside the download
@@ -99,11 +110,11 @@ From the environment, or a `.env` file in the folder you run from:
 
 | Key | For |
 | --- | --- |
-| `ANTHROPIC_API_KEY` | the Claude writer and checker |
-| `OPENAI_API_KEY` | the GPT writer and checker, and the no-web answer |
+| `ANTHROPIC_API_KEY` | the Claude writer, checker and reader |
+| `OPENAI_API_KEY` | the GPT writer, checker and reader, and the no-web answer |
 | `SEC_USER_AGENT` (optional) | the three SEC EDGAR feeds, which ask automated clients to declare a contact (`"Company Name contact@example.com"`); without it they are skipped |
 
-A build or `fit` stops with an error naming any missing model key. `--reselect` and `merge` need no keys.
+A build, `fit` or `review` stops with an error naming any missing model key. `--reselect` and `merge` need no keys.
 
 ## Cost
 

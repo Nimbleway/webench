@@ -3,6 +3,7 @@
 question-generation --mode smoke --out runs/smoke [--v1-data path/to/vertical_dataset/data]
 question-generation --reselect runs/pilot runs/pilot_weather --out runs/pilot_merged
 question-generation fit --run runs/research
+question-generation review --questions sets/mix --out sets/mix_reviewed
 question-generation merge --runs runs/search runs/research --per-tool 50 --seed 2025 --out sets/mix --exclude sets/old
 """
 
@@ -12,17 +13,19 @@ import json
 import os
 import sys
 from contextlib import ExitStack
+from datetime import date
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 from question_generation import fit, locations, merge, overlap, recipes
+from question_generation import review as reviewing
 from question_generation.llm import API_KEYS, LLM, Spend
 from question_generation.modes import CATEGORIES, MODES
 from question_generation.pipeline import Options, reselect, run
 from question_generation.records import Json
 
-SUBCOMMANDS = ("fit", "merge")
+SUBCOMMANDS = ("fit", "merge", "review")
 
 
 def positive(text: str) -> int:
@@ -80,10 +83,26 @@ def merge_parser() -> argparse.ArgumentParser:
     return ap
 
 
+def review_parser() -> argparse.ArgumentParser:
+    """`review`: both families read every question against written reasons for leaving one out."""
+    ap = argparse.ArgumentParser(prog="question-generation review", description=review_parser.__doc__)
+    ap.add_argument("--questions", type=Path, required=True, help="a set: its folder, or a JSON Lines file")
+    ap.add_argument(
+        "--out", type=Path, required=True, help="folder for the kept questions, the readings and the report"
+    )
+    ap.add_argument("--rules", type=Path, default=None, help="reasons file (default: the packaged review_rules.toml)")
+    ap.add_argument(
+        "--labels", type=Path, default=None, help="JSON {question id: true if a person left it out}, to compare with"
+    )
+    ap.add_argument("--concurrency", type=positive, default=12, help="model calls at once")
+    return ap
+
+
 def command(argv: list[str]) -> argparse.Namespace:
-    """The parsed command line, with `command` set to build, fit or merge."""
+    """The parsed command line, with `command` set to build, fit, merge or review."""
     if argv and argv[0] in SUBCOMMANDS:
-        args = (fit_parser() if argv[0] == "fit" else merge_parser()).parse_args(argv[1:])
+        parsers = {"fit": fit_parser, "merge": merge_parser, "review": review_parser}
+        args = parsers[argv[0]]().parse_args(argv[1:])
         args.command = argv[0]
         return args
     args = parser().parse_args(argv)
@@ -160,6 +179,28 @@ def run_merge(args: argparse.Namespace) -> None:
     print(f"{args.out / merge.QUESTIONS_FILE}: {len(rows)} questions; checked against {len(earlier)} earlier rows")
 
 
+def run_review(args: argparse.Namespace) -> None:
+    """Read the set and print what was left out; exit 1 while a question is unread."""
+    require_keys()
+    spend = Spend()
+    try:
+        rules = reviewing.load_rules(args.rules)
+        labels = json.loads(args.labels.read_text()) if args.labels else None
+        today = date.today().isoformat()
+        report = asyncio.run(
+            reviewing.review(LLM(spend, args.concurrency), args.questions, args.out, rules, today=today)
+        )
+    except (reviewing.ReviewError, overlap.NoQuestionRows, OSError) as ex:
+        sys.exit(str(ex))
+    print(f"{args.out / reviewing.KEPT_FILE}: kept {report['kept']} of {report['questions']}; ${spend.total():.2f}")
+    print(f"left out, by reason: {report['reasons']}; the readers agree on {report['readers_agree']}")
+    if labels is not None:
+        left_by_hand = {question for question, left_out in labels.items() if left_out}
+        print(json.dumps(reviewing.against_labels(report, left_by_hand, set(labels)), indent=1))
+    if report["unread"]:
+        sys.exit(f"{len(report['unread'])} questions unread ({report['failed']}): run the same command again")
+
+
 def run_build(args: argparse.Namespace) -> None:
     """A build or a re-selection."""
     if not args.v1_data:
@@ -188,4 +229,4 @@ def main() -> None:
     """Parse the command line and run it."""
     load_dotenv(Path.cwd() / ".env")
     args = command(sys.argv[1:])
-    {"build": run_build, "fit": run_fit, "merge": run_merge}[args.command](args)
+    {"build": run_build, "fit": run_fit, "merge": run_merge, "review": run_review}[args.command](args)
