@@ -139,16 +139,32 @@ def test_the_run_the_copies_come_from_is_left_byte_for_byte_as_it_was(tmp_path: 
     assert tree(w.run_folder.root) == run
 
 
-def test_an_answer_used_for_the_copies_cannot_change_after_the_first_run_but_another_can(tmp_path: Path) -> None:
+def test_a_planted_calibration_resumes_on_its_saved_answers_when_its_run_has_changed(tmp_path: Path) -> None:
+    w = PlantedWorld(tmp_path, good=21)
+    assert w.run(max_usd=5).not_done > 0
+    judged = {answer for judge in w.judges.values() for answer in judge.scored}
+    w.reword("good-7", "crates", "barrels")
+    w.run_folder.verdicts(f"{A}@1.0.0").unlink()
+    assert w.plan().judge_calls > 0
+    out = w.run()
+    assert (out.done, out.not_done) == (21 * 2 * 2, 0)
+    asked = {answer for judge in w.judges.values() for answer in judge.scored}
+    assert judged < asked and not any("barrels" in answer for answer in asked)
+
+
+@pytest.mark.parametrize("change", ["planted settings", "saved answers"])
+def test_a_planted_calibration_refuses_other_settings_or_edited_saved_answers(tmp_path: Path, change: str) -> None:
     w = PlantedWorld(tmp_path, good=21)
     assert w.run(max_usd=5).not_done > 0
     w.forget_calls()
-    w.reword("near-1", "crates", "barrels")
-    assert w.plan().judge_calls > 0
-    w.reword("good-7", "crates", "barrels")
+    if change == "planted settings":
+        w.config["planted"]["size"] = 20
+    else:
+        answers = w.folder / "answers.jsonl"
+        answers.write_text(answers.read_text().replace("crates", "barrels"))
     before = tree(w.folder)
     for start in (w.plan, w.run):
-        with pytest.raises(CalibrationChanged, match="(?i)cases|answers"):
+        with pytest.raises(CalibrationChanged, match="planted" if change == "planted settings" else "answers"):
             start()
     assert w.calls() == [] and tree(w.folder) == before
 

@@ -127,7 +127,7 @@ def _by_question(
     reference: Mapping[str, Verdict],
     candidate: Mapping[str, Verdict],
     stand_in: Callable[[float], float] | None,
-) -> list[_Question]:
+) -> dict[str, _Question]:
     """``stand_in`` gives a value the candidate lacks from the reference's; None leaves that answer out."""
     shared: dict[str, list[_Question]] = defaultdict(list)
     for reading in readings:
@@ -136,17 +136,34 @@ def _by_question(
             theirs = stand_in(ours)
         if ours is not None and theirs is not None:
             shared[reading.question].append(_Question(reference=ours, candidate=theirs))
-    return [
-        _Question(
+    return {
+        question: _Question(
             reference=statistics.fmean(value.reference for value in values),
             candidate=statistics.fmean(value.candidate for value in values),
         )
-        for values in shared.values()
-    ]
+        for question, values in shared.items()
+    }
 
 
 def _mean_gap(plus: Sequence[float], minus: Sequence[float]) -> float:
     return statistics.fmean(plus) - (statistics.fmean(minus) if minus else 0.0)
+
+
+class _Gain(Record):
+    """What the candidate gains on one question, among the readings and among ``minus``: None where it has none."""
+
+    plus: float | None
+    minus: float | None
+
+
+def _gains(plus: Mapping[str, _Question], minus: Mapping[str, _Question]) -> list[_Gain]:
+    return [
+        _Gain(
+            plus=plus[question].difference if question in plus else None,
+            minus=minus[question].difference if question in minus else None,
+        )
+        for question in dict.fromkeys((*plus, *minus))
+    ]
 
 
 def _lowest(reference: float) -> float:
@@ -174,15 +191,15 @@ def compare(
     questions = min(len(plus), len(minus)) if line.minus else len(plus)
     if not questions:
         return LineResult(questions=0, verdict="too few questions")
-    ours = _mean_gap([question.reference for question in plus], [question.reference for question in minus])
-    theirs = _mean_gap([question.candidate for question in plus], [question.candidate for question in minus])
-    low, high = bootstrap_range(
-        [question.difference for question in plus],
-        [question.difference for question in minus],
-        tail=tail,
-        seed=seed,
-        resamples=RESAMPLES,
-    )
+    ours = _mean_gap([each.reference for each in plus.values()], [each.reference for each in minus.values()])
+    theirs = _mean_gap([each.candidate for each in plus.values()], [each.candidate for each in minus.values()])
+
+    def mean_gain(drawn: Sequence[_Gain]) -> float | None:
+        ups = [gain.plus for gain in drawn if gain.plus is not None]
+        downs = [gain.minus for gain in drawn if gain.minus is not None]
+        return _mean_gap(ups, downs) if ups and (downs or not line.minus) else None
+
+    low, high = bootstrap_range(_gains(plus, minus), mean_gain, tail=tail, seed=seed, resamples=RESAMPLES)
     return LineResult(
         questions=questions,
         reference=ours,

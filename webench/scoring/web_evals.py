@@ -11,7 +11,7 @@ from typing import Any
 
 from webench.errors import InvalidCalibration, InvalidEvidencePolicy, NoNeutralEvidenceVendor, ScorerNotConfigured
 from webench.models import Verdict, asked
-from webench.scoring.judge_shapes import Citation, EvidenceLike, JudgeInput, JudgeLike, JudgeTokenPrice
+from webench.scoring.judge_shapes import Citation, EvidenceLike, JudgeInput, JudgeLike, JudgeTokenPrice, WebCallsPrice
 from webench.scoring.policy import DEFAULT_POLICY, EvidencePolicy
 from webench.scoring.protocol import EvidenceRecord, ScoreItem
 from webench.scoring.verdicts import judgement_to_verdict, tokens_in, total_cost, usage_costs
@@ -46,6 +46,7 @@ class WebEvalsScorer:
         load_evidence: Callable[[dict[str, Any]], EvidenceLike],
         not_configured: type[BaseException] | tuple[type[BaseException], ...],
         price: JudgeTokenPrice,
+        web_price: WebCallsPrice,
         policy: EvidencePolicy = DEFAULT_POLICY,
         dimensions: tuple[str, ...] | None = None,
         version_values: Mapping[str, Any] | None = None,
@@ -63,6 +64,7 @@ class WebEvalsScorer:
         self.load_evidence = load_evidence
         self.not_configured = not_configured
         self.price = price
+        self.web_price = web_price
         self.policy = policy
         self.dimensions = dimensions
         self.version_values = version_values
@@ -109,7 +111,7 @@ class WebEvalsScorer:
     def gather_evidence(self, item: ScoreItem, evidence_vendor: str) -> EvidenceRecord:
         with self._ours_when_not_configured():
             gathered = self.judge.gather_evidence(to_judge_input(item), tools=self.tools_for(evidence_vendor))
-        costs = usage_costs(gathered.usage, self.price)
+        costs = (*usage_costs(gathered.usage, self.price), self.web_price(gathered.tool_calls, evidence_vendor))
         return EvidenceRecord(
             scorer_version=self.scorer_version,
             evidence_key=gathered.key,
@@ -126,9 +128,16 @@ class WebEvalsScorer:
 
     def score(self, item: ScoreItem, evidence: EvidenceRecord, *, reused: bool = False) -> Verdict:
         with self._ours_when_not_configured():
-            judgement = self.judge.score(to_judge_input(item), self.load_evidence(evidence.web_evals))
+            gathered = self.load_evidence(evidence.web_evals)
+            judgement = self.judge.score(to_judge_input(item), gathered)
         return judgement_to_verdict(
-            item, evidence, judgement=judgement, scorer_version=self.scorer_version, reused=reused, price=self.price
+            item,
+            evidence,
+            judgement=judgement,
+            scorer_version=self.scorer_version,
+            reused=reused,
+            price=self.price,
+            web_calls_usd=0.0 if reused else self.web_price(gathered.tool_calls, evidence.evidence_vendor),
         )
 
     def check(self) -> None:
@@ -190,6 +199,7 @@ def web_evals_scorer(
         load_evidence=load,
         not_configured=(web_evals.JudgeNotConfigured, web_evals.EvidenceAuthError),
         price=web_evals.token_cost_usd,
+        web_price=web_evals.web_calls_cost_usd,
         policy=policy,
         dimensions=dimensions,
         version_values=version_values,

@@ -11,7 +11,15 @@ from pydantic import BaseModel
 
 from tests.fixtures import config_hash
 from webench.models import Prompt, Response
-from webench.scoring.judge_shapes import Dimension, EvidenceLike, JudgeInput, Judgement, JudgeTokenPrice, Usage
+from webench.scoring.judge_shapes import (
+    Dimension,
+    EvidenceLike,
+    JudgeInput,
+    Judgement,
+    JudgeTokenPrice,
+    Usage,
+    WebCallsPrice,
+)
 from webench.scoring.web_evals import WebEvalsScorer
 from webench.store import RunFolder
 
@@ -30,6 +38,12 @@ class FakeEvidence(BaseModel):
     error: str | None = None
     evidence_provider: str | None = None
     usage: list[Usage] = []
+    unreported_tool_calls: list[str] = []
+
+    @property
+    def tool_calls(self) -> list[str]:
+        """The report's web calls, or those of a fact-check that failed."""
+        return self.unreported_tool_calls if self.report is None else list(self.report.get("tool_calls", []))
 
 
 def dims(*scores: float, errors: int = 0) -> dict[str, Dimension]:
@@ -55,6 +69,7 @@ class FakeJudge:
         self.raises: dict[str, str] = {}  # answer text → error raised by score()
         self.fatal: dict[str, str] = {}  # answer text → JudgeNotConfigured raised by score(), as for provider_fatal
         self.gather_fails: set[str] = set()  # answer texts whose evidence comes back without a report
+        self.web_calls: dict[str, list[str]] = {}  # answer text → the web calls each fact-check of it makes
         self.sleeps: dict[str, float] = {}  # answer text → seconds score() sleeps
         self.verifier_usage = [
             Usage(role="verifier", model="valar:verifier", calls=1, input_tokens=100, output_tokens=10)
@@ -93,12 +108,14 @@ class FakeJudge:
         with self._lock:
             self.gathered.append((item.answer, str(tools)))
         failed = item.answer in self.gather_fails
+        calls = self.web_calls.get(item.answer, [])
         return FakeEvidence(
             key=self.evidence_key(item),
-            report=None if failed else {"facts": ["checked"]},
+            report=None if failed else {"facts": ["checked"], "tool_calls": calls},
             error="search failed" if failed else None,
             evidence_provider=str(tools),
             usage=self.verifier_usage,
+            unreported_tool_calls=calls if failed else [],
         )
 
     def score(self, item: JudgeInput, evidence: EvidenceLike) -> Judgement:
@@ -120,9 +137,13 @@ class FakeJudge:
 
 
 def scorer(
-    judge: FakeJudge, release: str = "1.0.0", price: JudgeTokenPrice = lambda model, *tokens: None, **options: Any
+    judge: FakeJudge,
+    release: str = "1.0.0",
+    price: JudgeTokenPrice = lambda model, *tokens: None,
+    web_price: WebCallsPrice = lambda calls, vendor: None if calls else 0.0,
+    **options: Any,
 ) -> WebEvalsScorer:
-    """Unpriced unless ``price`` is given: every verdict's cost is unknown."""
+    """Unpriced unless ``price`` is given: every verdict's cost is unknown. So are web calls without ``web_price``."""
     return WebEvalsScorer(
         judge,
         **options,
@@ -131,6 +152,7 @@ def scorer(
         load_evidence=FakeEvidence.model_validate,
         not_configured=FakeJudgeNotConfigured,
         price=price,
+        web_price=web_price,
     )
 
 

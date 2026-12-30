@@ -12,7 +12,7 @@ from webench import rules
 from webench.errors import CalibrationChanged, InvalidCalibration, InvalidRunName, NoNeutralEvidenceVendor
 from webench.models import Record, Response, Verdict
 from webench.ports import Clock
-from webench.scoring.checks.calibrate import CHECK, CalibrationConfig, Rule
+from webench.scoring.checks.calibrate import CHECK, CalibrationConfig, Planting, Rule
 from webench.scoring.checks.calibrate_answers import (
     DIMENSIONS,
     Answer,
@@ -38,11 +38,13 @@ class JudgeVersion(Record):
 
 
 class CalibrationPlan(Record):
-    """``plan.json``. ``versions`` holds the reference first, then the candidates as listed."""
+    """``plan.json``. ``versions`` holds the reference first, then the candidates as listed; ``planted`` is None for a
+    cases file."""
 
     schema_version: Literal[1] = 1
     rule: Rule
     seed: int
+    planted: Planting | None = None
     versions: tuple[JudgeVersion, ...]
     cases_sha256: str
     created_at: datetime
@@ -120,7 +122,7 @@ class Calibration:
                     "answers they are for: put it back, or give the config another name to start a new calibration"
                 )
             return
-        changed = [name for name in ("rule", "seed") if getattr(saved, name) != getattr(self.plan, name)]
+        changed = [name for name in ("rule", "seed", "planted") if getattr(saved, name) != getattr(self.plan, name)]
         if saved.versions != self.plan.versions:
             changed.append(f"judge versions ({', '.join(_changed_versions(saved.versions, self.plan.versions))})")
         if saved.cases_sha256 != self.plan.cases_sha256:
@@ -134,6 +136,11 @@ class Calibration:
 
 def plan_path(folder: RunFolder) -> Path:
     return folder.root / "plan.json"
+
+
+def answers_path(folder: RunFolder) -> Path:
+    """The planted copies, saved with the plan: the run they came from may be judged again or change since."""
+    return folder.root / "answers.jsonl"
 
 
 def choice_path(folder: RunFolder) -> Path:
@@ -173,15 +180,20 @@ def planned_calibration(
     scorers = {name: judge(name) for name in config.versions}
     _check_evidence_vendors(config, scorers)
     folder = RunFolder(runs / f"{CHECK}-{config.name}")
-    answers = _answers(config, root, scorers[config.reference].scorer_version)
+    saved = read_json_record(plan_path(folder), CalibrationPlan)
+    resumes_planted = saved is not None and config.planted is not None and saved.planted == config.planted
+    if resumes_planted and answers_path(folder).is_file():
+        answers = read_jsonl(answers_path(folder), Answer)
+    else:
+        answers = _answers(config, root, scorers[config.reference].scorer_version)
     lines = lines_of([answer.case for answer in answers])
     _check_rule(config.rule, lines, config_path)
     _check_dimensions(scorers, {answer.case.dimension for answer in answers})
     _check_same_quality(scorers)
-    saved = read_json_record(plan_path(folder), CalibrationPlan)
     plan = CalibrationPlan(
         rule=config.rule,
         seed=config.seed,
+        planted=config.planted,
         versions=tuple(
             JudgeVersion(name=name, scorer_version=scorer.scorer_version, version_sha256=scorer.version_sha256)
             for name, scorer in scorers.items()
@@ -261,11 +273,11 @@ def _check_rule(rule: Rule, lines: Mapping[str, Line], config_path: Path) -> Non
                 f"{config_path}: the rule names {name}, but these answers only have the lines: "
                 f"{', '.join(lines) or 'none'}"
             )
-    if (questions := lines[rule.target].questions) < MIN_QUESTIONS:
-        raise InvalidCalibration(
-            f"{config_path}: the target, {rule.target}, has {questions} questions and needs at least {MIN_QUESTIONS}: "
-            "with fewer it can never be shown better"
-        )
+        if (questions := lines[name].questions) < MIN_QUESTIONS:
+            raise InvalidCalibration(
+                f"{config_path}: the rule's {name} has {questions} questions and needs at least {MIN_QUESTIONS}: with "
+                "fewer it can never be shown better, or to lose less than its max_loss"
+            )
 
 
 def _check_keys(calibration: Calibration) -> None:
