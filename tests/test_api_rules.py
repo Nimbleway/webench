@@ -118,6 +118,13 @@ def test_export_sets_braves_key_under_the_name_webrouter_reads(monkeypatch: pyte
     assert os.environ["BRAVE_SEARCH_API_KEY"] == "its-own-value"
 
 
+def test_export_switches_webrouters_answer_cache_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A repeated query answered from WebRouter's cache has no raw body for the judge and no price for a run."""
+    monkeypatch.setenv("WEB_ROUTER_CACHE", "memory")
+    _export({"WEB_ROUTER_CACHE": "memory"})
+    assert "WEB_ROUTER_CACHE" not in os.environ
+
+
 def test_read_ids_keeps_this_tools_rows(tmp_path: Path) -> None:
     path = tmp_path / "ids.csv"
     path.write_text("id,tool\nq1,search\nq2,research\nq3,\n")

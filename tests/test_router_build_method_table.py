@@ -1,4 +1,5 @@
 import json
+import runpy
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -16,8 +17,9 @@ from webench import api
 from webench.cli.__main__ import run
 from webench.config import load_vendor_configs
 from webench.hashing import file_sha256
+from webench.release import read_release
 from webench.router.method_table import METHOD_TABLE_FILE
-from webench.router.modes import DEFAULT_DROPS_DEPTH, mode_body, tier_of
+from webench.router.modes import DEFAULT_DROPS_DEPTH, NO_BACKEND_YET, mode_body, tier_of
 
 
 @pytest.fixture
@@ -194,6 +196,24 @@ def test_perplexity_modes_send_the_measured_page_limit(arm: str, shipped: str | 
     assert "max_tokens_per_page" not in mode_body(backend, shipped)
     assert tier_of(config).mode == correct
     assert mode_body(backend, correct) == want
+
+
+def test_the_packages_copy_of_the_mode_search_names_the_same_modes() -> None:
+    """webrouter_data_driven/scripts/modes.py isn't installed, so webench has its own copy of the search."""
+    package = runpy.run_path(str(ROOT / "webrouter_data_driven" / "scripts" / "modes.py"))
+    shipped = read_release(ROOT / "release.toml").method_table
+    assert shipped is not None
+    configs = load_vendor_configs(ROOT / "vendor_configs.toml")
+    compared = [
+        config
+        for config in map(configs.by_name, shipped.arms)
+        if config.tool == "search" and config.name not in NO_BACKEND_YET
+    ]
+    assert len(compared) > 10
+    for config in compared:
+        provider: Any = get_provider_class(config.vendor)(api_key="unused")
+        found = package["measured_mode"](provider, config.params.get("effort"), config.params.get("search_depth"))
+        assert found == (True, tier_of(config).mode), config.name
 
 
 BRAVE = "brave.search@base"

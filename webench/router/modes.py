@@ -8,6 +8,9 @@ The benchmark parameters determine the row's mode or effort:
   each bare tier, since a mode with a depth would ask for one the measured call didn't.
 - **research**: the config's ``effort``; no research backend has a vendor mode.
 
+``webrouter_data_driven/scripts/modes.py`` does the same search for the package's own importer; a test holds the two to
+the same answers.
+
 Three retained direct-search rows have no backend in the pinned WebRouter. See release.toml. One row ships at a
 default that drops the depth it was measured at (``DEFAULT_DROPS_DEPTH``).
 """
@@ -71,40 +74,44 @@ def _measured_body(provider: Any, depth: str, effort: str | None) -> Any:
 
 
 def mode_body(provider: Any, mode: str | None) -> Any:
-    """What ``provider`` sends at ``mode``, its default for none; None when it builds no payload, or refuses the mode
-    as a call would: the pin itself, or a field the pin sets that it does not accept."""
-    build = getattr(provider, "_build_payload", None)
-    if build is None:
-        return None
+    """What ``provider`` sends at ``mode``, its default for none; None when it refuses the mode as a call would: the
+    pin itself, or a field the pin sets that it does not accept."""
     try:
         request = SearchRequest(**MEASURED)
         moded = pinned_request(provider, request, mode) if mode else request
         provider.validate(moded)
-        return build(moded)
+        return provider._build_payload(moded)
     except WebRouterError:
         return None
 
 
-def _first_sending(provider: Any, want: Any, modes: Iterable[str | None]) -> tuple[bool, str | None]:
-    """Whether one of ``modes`` sends the body ``want``, and the first that does, spelled as a router is shown it."""
+class SendingMode(Record):
+    """A mode that sends the measured request, spelled as a router is shown it; ``None`` is the backend's default."""
+
+    mode: str | None
+
+
+def _first_sending(provider: Any, want: Any, modes: Iterable[str | None]) -> SendingMode | None:
+    """The first of ``modes`` that sends the body ``want``; None when none does."""
     for mode in modes:
         if mode_body(provider, mode) == want:
-            return True, mode if mode is None else str(pinned_request(provider, SearchRequest(**MEASURED), mode).mode)
-    return False, None
+            shown = mode and str(pinned_request(provider, SearchRequest(**MEASURED), mode).mode)
+            return SendingMode(mode=shown)
+    return None
 
 
-def _measured_mode(provider: Any, effort: str | None, depth: str) -> tuple[bool, str | None]:
-    """Whether a mode of ``provider`` sends what the call measured at ``effort`` and ``depth`` sent, and which. The
-    default comes first, so a mode that sends its body is never named beside it; the effort last, so a declared tier
-    names the same request where there is one."""
+def _measured_mode(provider: Any, effort: str | None, depth: str) -> SendingMode | None:
+    """The mode of ``provider`` that sends what the call measured at ``effort`` and ``depth`` sent; None when none
+    does. The default comes first, so a mode that sends its body is never named beside it; the effort last, so a
+    declared tier names the same request where there is one."""
     want = _measured_body(provider, depth, effort)
     if want is None:
-        return False, None
+        return None
     tiers = getattr(provider, "tiers", ())
     return _first_sending(provider, want, (None, depth, *(f"{tier}+{depth}" for tier in tiers), *tiers, effort))
 
 
-def _depthless_mode(provider: Any, effort: str | None) -> tuple[bool, str | None]:
+def _depthless_mode(provider: Any, effort: str | None) -> SendingMode | None:
     """``_measured_mode`` for a call that sent no ``search_depth``: the default first, then each bare tier."""
     want = provider._build_payload(SearchRequest(**MEASURED, effort=effort))
     return _first_sending(provider, want, (None, *getattr(provider, "tiers", ())))
@@ -129,18 +136,18 @@ def _search_mode(config: VendorConfig) -> str | None:
     depth, effort = params.get("search_depth"), params.get("effort")
     try:
         provider = _unkeyed(config.vendor)
-        found, mode = _measured_mode(provider, effort, depth) if depth else _depthless_mode(provider, effort)
+        sending = _measured_mode(provider, effort, depth) if depth else _depthless_mode(provider, effort)
     except (WebRouterError, TypeError) as error:
         raise ModeNotSendable({config.name: f"WebRouter refused its params ({type(error).__name__})"}) from error
-    if not found:
+    if sending is None:
         raise ModeNotSendable({config.name: "no mode of the backend sends the request it was measured with"})
     # Exa deep and its default both fetch full text and preserve it in the returned results.
     equivalent_default = (config.vendor, depth, effort) == ("exa", "deep", None)
     shipped_lite = config.name in DEFAULT_DROPS_DEPTH and depth == "lite" and effort is None
-    if depth and mode is None and not (equivalent_default or shipped_lite):
+    if depth and sending.mode is None and not (equivalent_default or shipped_lite):
         why = f"measured at search_depth {depth!r}, but its request is the backend's default, which runs with no depth"
         raise ModeNotSendable({config.name: why})
-    return mode
+    return sending.mode
 
 
 def _search_tier(config: VendorConfig) -> Tier:

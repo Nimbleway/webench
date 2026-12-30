@@ -83,10 +83,10 @@ class TrainingRowsRelease(Record):
 
 
 class ToolTableRelease(TrainingRowsRelease):
-    """How the tool table is trained: counts of the training rows by web_router's feature values."""
+    """How the tool table is trained: counts of the training rows by webrouter-data-driven's feature values."""
 
     features: tuple[str, ...] = Field(min_length=1)
-    """web_router's feature names, most important first: a rare key backs off by dropping the last one."""
+    """webrouter-data-driven's feature names, most important first: a rare key backs off by dropping the last one."""
     min_count: int = Field(ge=1)
     sources: dict[str, SourceInfo]
 
@@ -95,7 +95,7 @@ class ToolTableRelease(TrainingRowsRelease):
     def _features_web_router_has(cls, features: tuple[str, ...]) -> tuple[str, ...]:
         _each_once(features)
         if unknown := [name for name in features if name not in FEATURES]:
-            raise ValueError(f"web_router has no feature {unknown}; it has {sorted(FEATURES)}")
+            raise ValueError(f"webrouter-data-driven has no feature {unknown}; it has {sorted(FEATURES)}")
         return features
 
 
@@ -113,7 +113,7 @@ class Stage2Release(TrainingRowsRelease):
     test_question_runs: tuple[str, ...] = ()
     """Held-out question runs: read only to drop the training rows that repeat one of their questions."""
     features: tuple[str, ...] = Field(min_length=1)
-    """web_router's stage-2 feature names, one-hot encoded in this order."""
+    """webrouter-data-driven's stage-2 feature names, one-hot encoded in this order."""
     research_label: str
     """The label that means "needs research"; every other label means "no"."""
     question_weight: float = Field(gt=0, allow_inf_nan=False)
@@ -137,7 +137,8 @@ class Stage2Release(TrainingRowsRelease):
     def _stage2_features_web_router_has(cls, features: tuple[str, ...]) -> tuple[str, ...]:
         _each_once(features)
         if unknown := [name for name in features if name not in STAGE2_FEATURES]:
-            raise ValueError(f"web_router has no stage-2 feature {unknown}; it has {sorted(STAGE2_FEATURES)}")
+            known = sorted(STAGE2_FEATURES)
+            raise ValueError(f"webrouter-data-driven has no stage-2 feature {unknown}; it has {known}")
         return features
 
     @model_validator(mode="after")

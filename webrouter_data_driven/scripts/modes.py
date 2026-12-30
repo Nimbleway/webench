@@ -3,7 +3,8 @@
 A measured search ran as ``search(query, max_results=10, search_depth=<depth>, effort=<effort>)``, or with no
 ``search_depth`` for a backend measured without one. A backend's mode is the candidate a router is shown, so a
 measured row ships under the mode whose request body matches that call's: :func:`measured_mode` finds it. The release
-importer and a method-table builder both name modes with it.
+importer names modes with it. webench's method-table builder has its own copy (``webench/router/modes.py``); a test of
+webench holds the two to the same answers.
 """
 
 from __future__ import annotations

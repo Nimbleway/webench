@@ -50,12 +50,17 @@ _WEBROUTER_NAMES: Mapping[str, str] = MappingProxyType({"BRAVE_API_KEY": "BRAVE_
 """A key name ``vendors.keys`` accepts that WebRouter doesn't read → the name WebRouter reads that key from."""
 
 
+_WEBROUTER_CACHE_SETTING = "WEB_ROUTER_CACHE"
+
+
 def _export(env: Env) -> None:
     """WebRouter, litellm, web-evals and the Valar gateway read keys from the process environment: make it ``env``,
     the environment the key checks read, so a run calls with the keys it checked (not a stale shell value). A key
-    under a name WebRouter doesn't read is also set under the one it does, unless ``env`` has that one too."""
+    under a name WebRouter doesn't read is also set under the one it does, unless ``env`` has that one too.
+    WebRouter's own answer cache is switched off: a cached reply has no raw body for the judge to read and no price."""
     os.environ.update(env)
     os.environ.update({read: env[name] for name, read in _WEBROUTER_NAMES.items() if name in env and read not in env})
+    os.environ.pop(_WEBROUTER_CACHE_SETTING, None)
 
 
 def _search_timeouts(configs: config.VendorConfigs) -> dict[str, dict[str, Any]]:
