@@ -14,7 +14,7 @@ from typing import Any, cast
 from webench import config, llm
 from webench.answer_writer import AnswerWriter
 from webench.api.key_probe import Search, Searcher
-from webench.api.models import Env
+from webench.api.models import WEBROUTER_CACHE_SETTING, Env
 from webench.models import Vertical
 from webench.ports import Clock, Sleeper
 from webench.scoring.checks.models import ModelClient, production_models
@@ -50,9 +50,6 @@ _WEBROUTER_NAMES: Mapping[str, str] = MappingProxyType({"BRAVE_API_KEY": "BRAVE_
 """A key name ``vendors.keys`` accepts that WebRouter doesn't read → the name WebRouter reads that key from."""
 
 
-_WEBROUTER_CACHE_SETTING = "WEB_ROUTER_CACHE"
-
-
 def _export(env: Env) -> None:
     """WebRouter, litellm, web-evals and the Valar gateway read keys from the process environment: make it ``env``,
     the environment the key checks read, so a run calls with the keys it checked (not a stale shell value). A key
@@ -60,7 +57,7 @@ def _export(env: Env) -> None:
     WebRouter's own answer cache is switched off: a cached reply has no raw body for the judge to read and no price."""
     os.environ.update(env)
     os.environ.update({read: env[name] for name, read in _WEBROUTER_NAMES.items() if name in env and read not in env})
-    os.environ.pop(_WEBROUTER_CACHE_SETTING, None)
+    os.environ.pop(WEBROUTER_CACHE_SETTING, None)
 
 
 def _search_timeouts(configs: config.VendorConfigs) -> dict[str, dict[str, Any]]:
