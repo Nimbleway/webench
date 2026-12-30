@@ -18,7 +18,14 @@ from webench.api.router_build_providers import BuildMethodTableRequest, board_in
 from webench.errors import ReleaseInputsChanged, UnreadableCandidate
 from webench.hashing import canonical_json, file_sha256
 from webench.release import BENCHMARK_SETS, read_release
-from webench.router.candidate import CANDIDATE_FILE, Artifact, Candidate, read_candidate, write_candidate
+from webench.router.candidate import (
+    CANDIDATE_FILE,
+    Artifact,
+    Candidate,
+    candidate_lock,
+    read_candidate,
+    write_candidate,
+)
 from webench.router.eval import ROUTER_EVAL_FILE, RouterEval, RouterEvalRequest, evaluate_router
 from webench.router.method_table import METHOD_TABLE_FILE
 from webench.router.stage2 import STAGE2_FILE
@@ -153,14 +160,15 @@ def _build(root: Path, spec: CandidateSpec, target: ReleaseTarget, trained_at: d
         trained_at=trained_at,
     )
     if target == "stage2" and spec.depth_model is not None:
-        write_candidate(
-            folder=spec.folder,
-            previous=read_candidate(spec.folder),
-            name=target,
-            artifact=spec.depth_model.artifact,
-            sha256=spec.depth_model.sha256,
-            data=spec.depth_model.data,
-        )
+        with candidate_lock(spec.folder):
+            write_candidate(
+                folder=spec.folder,
+                previous=read_candidate(spec.folder),
+                name=target,
+                artifact=spec.depth_model.artifact,
+                sha256=spec.depth_model.sha256,
+                data=spec.depth_model.data,
+            )
     elif target == "stage2":
         build_stage2(root, request, store)
     else:

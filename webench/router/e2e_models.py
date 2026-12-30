@@ -6,7 +6,7 @@ from typing import Literal
 from webench.models import Record
 from webench.stats import PairedDiff
 
-ROUTER_E2E_SCHEMA = 1
+ROUTER_E2E_SCHEMA = 2  # 1: browse not held back, and compared with one random split
 Side = Literal["search", "research"]
 
 

@@ -29,9 +29,11 @@ from webench.errors import (
     ReleaseTargetMissing,
     UnreadableRelease,
     UnreadableTrainingRow,
+    UploadOntoItself,
 )
 from webench.hashing import file_sha256
 from webench.release import DepthCheckRelease, RouterE2ERelease, parse_release
+from webench.router.candidate import Candidate, write_candidate
 from webench.router.e2e_models import Side
 from webench.router.eval import pick_tool
 from webench.validation.candidate_build import Baseline
@@ -249,6 +251,17 @@ def test_a_model_rebuilt_during_the_comparison_gets_no_verdict_and_no_upload(roo
     assert store.written == store.deleted == []
 
 
+def is_locked(folder: Path) -> bool:
+    directory = os.open(folder, os.O_RDONLY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(directory)
+    return False
+
+
 class LockedFolderStore(MemoryStore):
     """A store that records whether ``folder`` was locked at each put."""
 
@@ -258,14 +271,7 @@ class LockedFolderStore(MemoryStore):
         self.locked: list[bool] = []
 
     def put(self, bucket: str, key: str, data: bytes) -> None:
-        directory = os.open(self.folder, os.O_RDONLY)
-        try:
-            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            self.locked.append(False)
-        except BlockingIOError:
-            self.locked.append(True)
-        finally:
-            os.close(directory)
+        self.locked.append(is_locked(self.folder))
         super().put(bucket, key, data)
 
 
@@ -305,6 +311,23 @@ def test_the_installed_webrouter_can_be_named_when_a_newer_one_is_out(root: Path
     assert compared(root, FullBaseline(latest="9.9.9"), baseline=INSTALLED).baseline == INSTALLED
 
 
+def test_a_newer_release_than_the_installed_one_says_how_to_compare_with_the_installed_one(root: Path) -> None:
+    with pytest.raises(OtherWebRouterInstalled, match=f"--baseline {INSTALLED}"):
+        compared(root, FullBaseline(latest="9.9.9"))
+
+
+def test_a_model_compared_in_its_own_results_folder_is_refused_before_any_download(root: Path) -> None:
+    models = root / "models"
+    model = (root / "depth" / STAGE2).read_bytes()
+    stored = models / compared(root, shipping(model), results=str(models)).sha256
+    verdict = (stored / "depth_check.json").read_bytes()
+    baselines = shipping(model)
+    with pytest.raises(UploadOntoItself):
+        compared(root, baselines, candidate=stored, results=str(models), datasets_manifest_sha256=None)
+    assert baselines.fetched == []
+    assert (stored / "depth_check.json").read_bytes() == verdict
+
+
 def test_a_model_trained_with_another_webrouter_is_refused(root: Path) -> None:
     index = root / "depth" / "candidate.json"
     record = json.loads(index.read_bytes())
@@ -339,6 +362,18 @@ def test_a_given_model_goes_into_the_candidate_byte_for_byte_with_its_own_date(r
     assert (root / "out" / "candidate" / STAGE2).read_bytes() == (root / "depth" / STAGE2).read_bytes()
     assert record["artifacts"]["stage2"] == given["artifacts"]["stage2"]
     assert written(root, "release_run.json")["inputs"]["depth_model"] == file_sha256(root / "depth" / STAGE2)
+
+
+def test_a_given_model_is_written_under_the_candidate_folders_lock(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    locked: list[bool] = []
+
+    def write(**fields: Any) -> Candidate:
+        locked.append(is_locked(fields["folder"]))
+        return write_candidate(**fields)
+
+    monkeypatch.setattr("webench.api.release_build.write_candidate", write)
+    attempt(root, StoredOutside(baseline=FullBaseline()), depth_model=root / "depth")
+    assert locked == [True]
 
 
 def written_model(root: Path) -> dict[str, Any]:

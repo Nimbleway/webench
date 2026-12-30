@@ -725,10 +725,10 @@ class OtherWebRouterInstalled(WebenchError):
     """``router compare-depth`` was given a release or a depth model of another WebRouter than the installed one, whose
     code does the routing: its picks may not be the ones that WebRouter makes."""
 
-    def __init__(self, what: str, version: str, installed: str) -> None:
+    def __init__(self, what: str, version: str, installed: str, *, or_else: str = "") -> None:
         super().__init__(
             f"{what} is webrouter {version}'s, but the installed {installed} would route it and may pick other tools; "
-            f"run this where webrouter {version} is installed"
+            f"run this where webrouter {version} is installed{or_else}"
         )
 
 

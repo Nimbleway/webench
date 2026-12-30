@@ -258,13 +258,18 @@ def _refuse_another_webrouter(folder: Path, model: DepthModel, baseline: str) ->
     if (trained_with := model.artifact.web_router_version) != installed:
         raise OtherWebRouterInstalled(f"the model in {folder}", trained_with, installed)
     if baseline != installed:
-        raise OtherWebRouterInstalled("the released one", baseline, installed)
+        instead = f", or compare with the installed one: --baseline {installed}"
+        raise OtherWebRouterInstalled("the released one", baseline, installed, or_else=instead)
+
+
+def _results_folder(results: str, model: DepthModel) -> str:
+    return f"{results.rstrip('/')}/{model.sha256}"
 
 
 def _save(request: CompareDepthRequest, model: DepthModel, check: DepthCheck, store: ObjectStore | None) -> str | None:
     """Write depth_check.json beside the model and upload both; where to, if anywhere. CandidateFileChanged when a
     build has replaced the model since it was read: the verdict isn't about that one."""
-    uploaded = None if request.results is None else f"{request.results.rstrip('/')}/{check.sha256}"
+    uploaded = None if request.results is None else _results_folder(request.results, model)
     with candidate_lock(request.candidate):
         if read_depth_model(request.candidate) != model:
             raise CandidateFileChanged(str(request.candidate / STAGE2_FILE), "the compared model")
@@ -284,10 +289,10 @@ def compare_depth(
     if release.depth_check is None or release.router_eval is None or release.tool_table is None:
         missing = next(name for name in ("depth_check", "router_eval", "tool_table") if getattr(release, name) is None)
         raise ReleaseTargetMissing(str(request.release), missing)
-    if request.results is not None:
-        check_results_destination(request.candidate, request.results)
     rule, scoring = release.depth_check, release.router_eval
     model = read_depth_model(request.candidate)
+    if request.results is not None:
+        check_results_destination(request.candidate, _results_folder(request.results, model))
     baselines = baselines or PyPI()
     version = request.baseline or baselines.latest()
     _refuse_another_webrouter(request.candidate, model, version)

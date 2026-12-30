@@ -137,7 +137,7 @@ v2_test = ["v2/scale_r21/kept.jsonl", "v2/scale_r22/kept.jsonl", "v2/scale_s21/k
 # When a new depth model may replace the released one (`webench router compare-depth`): both route the questions of
 # `pairs`, each takes the judged answer of the tool it picks, and three paired 95% intervals must all hold. Quality must
 # rule out a drop of max_quality_drop (0.02 is 2 points of 100), cost and time a rise of that share of the released
-# model's mean: quality alone would reward sending everything to research. Set before a model is scored, not after.
+# model's mean: quality alone would reward sending everything to research. Chosen after one model had been scored, and fixed since.
 # Only for a retrained model meant to route like the released one: a deliberate change in routing needs a test with real
 # assistants, which can search again. `set` is where label accuracy is reported; it decides nothing.
 [depth_check]
