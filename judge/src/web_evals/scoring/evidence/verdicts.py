@@ -24,7 +24,7 @@ _PATH = r"(?:[a-z0-9_.%!$&+=:@/?#-]|~(?!~))*"
 # without a scheme never starts inside another one: that would name another site, and take quadratic time.
 _LINK = re.compile(
     rf"""
-    (?: (?<![a-z0-9]) (?<![a-z0-9][._-]) (?<!--) (?:[0-9]+\.)*  # a list number is no part of the host
+    (?: (?<![a-z0-9@]) (?<![a-z0-9][._-]) (?<!--) (?:[0-9]+\.)*  # a list number is no part of the host
       | (?=https?://|{_FOREIGN}) )
     ( (?: https?:// (?:[a-z0-9_.%:+-]+@)? (?: {_HOST} | \w[\w.-]* )
         | (?![0-9]{{1,2}}\.|[0-9]+\.[0-9])  # "1.Gold" is a list number and a word, "163.com" a host
@@ -34,8 +34,6 @@ _LINK = re.compile(
     """,
     re.IGNORECASE | re.VERBOSE,
 )
-
-
 def _trimmed(url: str) -> str:
     """``url`` without trailing punctuation or a ``)`` it doesn't open (``(see https://a.example/x).``)."""
     while True:
@@ -107,8 +105,49 @@ def _links_in(value: Any) -> list[str]:
         value = list(value.items())
     if isinstance(value, list | tuple):
         return [link for part in value for link in _links_in(part)]
-    text = re.sub(r"\\+/?", "/", re.sub(r"(?<!\\)\\+n", "\n", str(value)))
-    return [match[1].rstrip(string.punctuation) for match in _LINK.finditer(text)]
+    text = _unescaped(str(value))
+    if "." not in text and "://" not in text:
+        return []
+    return [link for match in _LINK.finditer(text) if (link := _read_link(match[1]))]
+
+
+def _unescaped(text: str) -> str:
+    """Read JSON-ish backslash spellings in verifier prose without regex backtracking on long runs."""
+    if "\\" not in text:
+        return text
+    pieces: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        if text[i] != "\\":
+            pieces.append(text[i])
+            i += 1
+            continue
+        j = i
+        while j < n and text[j] == "\\":
+            j += 1
+        if text[j : j + 5].casefold() == "u002f":
+            pieces.append("/")
+            i = j + 5
+        elif j < n and text[j] == "/":
+            pieces.append("/")
+            i = j + 1
+        elif j < n and text[j] in "nrt":
+            pieces.append("\n")
+            i = j + 1
+        else:
+            pieces.append(" ")
+            i = j
+    return "".join(pieces)
+
+
+def _read_link(text: str) -> str | None:
+    """A link candidate from prose, or ``None`` for file names and status text that only look like bare hosts."""
+    link = text.rstrip(string.punctuation)
+    if re.match(r"https?://|www\.", link, re.IGNORECASE) or any(mark in link for mark in "/?#"):
+        return link
+    if is_blocked(link):
+        return link
+    return None
 
 
 def _rests_on_blocked(item: Any) -> bool:
@@ -116,7 +155,10 @@ def _rests_on_blocked(item: Any) -> bool:
     any, else every link it names."""
     found = item.model_dump() if isinstance(item, ReportHallucination) else item
     evidence = found.get("evidence_url") if isinstance(found, dict) else None
-    return any(is_blocked(link) for link in _links_in(evidence) or _links_in(found))
+    links = _links_in(evidence) if evidence is not None else []
+    if not links:
+        links = _links_in(found)
+    return bool(links) and all(is_blocked(link) for link in links)
 
 
 def withhold_blocked(verification: ReportVerification) -> ReportVerification:

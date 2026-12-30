@@ -89,6 +89,20 @@ def test_a_summary_naming_a_blocked_page_with_escaped_slashes_is_withheld_as_giv
 @pytest.mark.parametrize(
     ("key", "given"),
     [
+        ("missed_items", [f"gold: {BLOCKED_PAGE}; checked at https://a.example/x"]),
+        ("wrongly_included_items", [f"gold: {BLOCKED_PAGE}; checked at https://a.example/x"]),
+        ("summary", f"Part came from {BLOCKED_PAGE}; the checked part came from https://a.example/x."),
+    ],
+)
+def test_a_finding_or_summary_with_allowed_and_blocked_links_stays(key: str, given: str | list[str]) -> None:
+    report = withhold_blocked(ReportVerification.model_validate({key: given}))
+    assert report.model_dump(exclude_none=True)[key] == given
+    assert not getattr(report, f"blocked_{key}")
+
+
+@pytest.mark.parametrize(
+    ("key", "given"),
+    [
         ("hallucinations", [{"what": "made-up quote", "evidence_url": "n/a"}]),
         ("missed_items", [{"item": "gold", "evidence_url": "none found"}]),
         ("wrongly_included_items", [{"item": "gold", "evidence_url": " "}]),
@@ -110,3 +124,19 @@ def test_what_does_not_rest_on_a_blocked_page_stays_as_given(key: str, given: st
     report = withhold_blocked(ReportVerification.model_validate({key: given}))
     assert report.model_dump(exclude_none=True)[key] == given
     assert not getattr(report, f"blocked_{key}")
+
+
+@pytest.mark.parametrize("evidence", ["results.json", "none.Page was withheld"])
+def test_evidence_url_text_that_is_not_a_link_leaves_the_finding_resting_on_its_text(evidence: str) -> None:
+    given = [{"what": f"{BLOCKED_PAGE} lists 680 rows", "evidence_url": evidence}]
+    stays, withheld = stays_and_withheld("hallucinations", given)
+    assert stays == []
+    assert withheld == given
+
+
+@pytest.mark.parametrize("word", ["Node.js", "ASP.NET", "index.html", "results.pdf"])
+def test_a_word_that_looks_like_a_host_does_not_make_a_blocked_finding_count(word: str) -> None:
+    given = [{"what": f"The answer omits the {word} release shown on {BLOCKED_PAGE}"}]
+    stays, withheld = stays_and_withheld("hallucinations", given)
+    assert stays == []
+    assert withheld == given

@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-- A finding or summary that rests on a blocked page is also withheld when its evidence field holds no link (`n/a`), when other text touches the link (`1.https://`, `**`, `。`) and when its slashes are escaped (`https:\/\/`). Scores can change by it, so the release number is now 1.0.1.
+- A finding or summary that rests on a blocked page is also withheld when its evidence field holds no link (`n/a`), when other text touches the link (`1.https://`, `**`, `。`) and when its slashes are escaped (`https:\/\/`). Plain words that look like hosts, such as `Node.js`, no longer make the finding count. Scores can change by it, so the release number is now 1.0.1.
 - **Breaking:** LiteLLM is an optional extra. `bedrock:` and LiteLLM models need `web-evals[litellm]`; `valar:` models
   need only `web-evals`. A LiteLLM version outside that extra's range is refused.
 - An evidence provider that says it could not open a page raises `PageNotOpened` with its reason, instead of returning the page as one without text. `web-evals-v1.0` tells its fact-checker the same as before.
