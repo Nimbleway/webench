@@ -19,11 +19,12 @@ backend runs at its default mode, in ``auto``'s order; one tried in a measured m
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 from webrouter_data_driven.providers import Point
-from webrouter_data_driven.wire import Prefer, Request
+from webrouter_data_driven.wire import Prefer, Request, ToolName
 
 if TYPE_CHECKING:
     from webrouter_data_driven.methods import MethodRow
@@ -78,13 +79,19 @@ def budgeted(req: Request) -> bool:
 def runnable(req: Request, rows: Sequence[MethodRow]) -> list[MethodRow]:
     """The rows the call can run, whatever they cost: shown as a measured candidate at the row's mode, and with a
     median latency within the time limit. The tier fit and the half-budget check both judge these rows."""
-    shown = {(c.tool, c.provider, c.mode) for c in req.candidates if c.measured}
+    shown = {c.backend for c in req.candidates if c.measured}
     limit = req.budget.time_limit_s if req.budget is not None else None
-    return [
-        row
-        for row in rows
-        if (row.method, row.provider, row.mode) in shown and (limit is None or row.point.p50_s <= limit)
-    ]
+    return [row for row in rows if row.id in shown and (limit is None or row.point.p50_s <= limit)]
+
+
+def cheapest_call(req: Request, tool: ToolName, rows: Sequence[MethodRow]) -> float | None:
+    """The least a call of ``tool`` costs on a backend it was shown: a measured one at its row's cost (``rows``), when
+    the call can run the row, any other at web-router's estimate. ``math.inf`` when none can run, ``None`` when only
+    backends nobody priced can."""
+    measured = {row.id for row in rows}
+    others = [c.est_cost_usd for c in req.candidates if c.tool == tool and not (c.measured and c.backend in measured)]
+    costs = [row.budget_cost for row in runnable(req, rows)] + [cost for cost in others if cost is not None]
+    return min(costs) if costs else (None if others else math.inf)
 
 
 def tier_rows(req: Request, rows: Sequence[MethodRow], prefer: Prefer | None) -> list[MethodRow]:

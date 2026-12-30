@@ -11,8 +11,10 @@ Each version is the data release the package ships.
 
 ### Fixed
 
-- A research or browse call with a cost budget keeps its method when none of the backends it can use has a row in the
-  method table. It ran search (or extract) instead, as if those backends cost more than half the budget.
+- A research or browse call with a cost budget counts every backend it can use when it checks that the cheapest takes at
+  most half the budget left: one with no row in the method table costs what web-router's price list says. Before, those
+  backends counted as too expensive, so the call ran search (or extract) instead. A vendor mode pinned in the chain
+  (`browser-use:<mode>`) is now matched to its row.
 
 ## [0.2.0]
 

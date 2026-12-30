@@ -63,7 +63,8 @@ provider table's search rows measured 3.0 to 3.6. A method table's rows are rank
 ``prefer``'s lines."""
 
 DATA_DRIVEN_BIG_CALL_SHARE = 0.5
-"""A research or browse call may cost at most this share of the budget left; a pricier one runs a cheaper method."""
+"""A research or browse call's cheapest backend may cost at most this share of the budget left; else a cheaper method
+runs."""
 
 DATA_DRIVEN_REASON_STAGE2 = "{reason}; {tool} by the search-or-research model"
 """The reason's tail when the search-or-research model changed the method the table ranked first."""

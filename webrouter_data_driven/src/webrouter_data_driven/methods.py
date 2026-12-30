@@ -29,7 +29,7 @@ from webrouter_data_driven.constants import (
 from webrouter_data_driven.errors import ReleaseError
 from webrouter_data_driven.providers import Point, is_measure
 from webrouter_data_driven.table import read_release
-from webrouter_data_driven.wire import ToolName
+from webrouter_data_driven.wire import ToolName, default_id
 
 METHOD_ENTRY = "method_table"
 """The manifest's entry naming the method table's file."""
@@ -61,7 +61,7 @@ class MethodRow:
     @property
     def id(self) -> str:
         """The candidate id the row runs as."""
-        return f"{self.method}:{self.provider}" + (f":{self.mode}" if self.mode else "")
+        return default_id(self.method, self.provider, self.mode)
 
 
 @dataclass(frozen=True)

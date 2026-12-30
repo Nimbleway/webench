@@ -123,23 +123,47 @@ def test_the_half_budget_check_leaves_out_tiers_too_slow_for_the_time_limit() ->
     assert "instead of research" in (decision.reason or "")
 
 
-def _with_research_from(*providers: str) -> tuple[Candidate, ...]:
-    return (*_shown("extract"), *(Candidate(tool="research", provider=p, id=f"research:{p}") for p in providers))
+def _research_on(**est_cost_usd: float | None) -> RouteRequest:
+    """A budgeted research call shown these backends at web-router's estimates."""
+    backends = (
+        Candidate(tool="research", provider=name, est_cost_usd=cost, id=f"research:{name}")
+        for name, cost in est_cost_usd.items()
+    )
+    return replace(_req(RESEARCH, budget=0.5), candidates=(*_shown("extract"), *backends))
 
 
-def test_a_budgeted_research_call_keeps_a_backend_no_row_measured() -> None:
-    req = replace(_req(RESEARCH, budget=0.5), candidates=_with_research_from("unmeasured"))
-    decision = DataDrivenRouter().route(req)
-    assert decision.tools and decision.tools[0] == "research"
+@pytest.mark.parametrize(("est_cost_usd", "runs"), [(None, "research"), (0.25, "research"), (0.26, "search")], ids=str)
+def test_a_backend_no_row_measured_is_held_to_half_the_budget_at_its_estimate(
+    est_cost_usd: float | None, runs: str
+) -> None:
+    decision = DataDrivenRouter().route(_research_on(unmeasured=est_cost_usd))
+    assert decision.tools and decision.tools[0] == runs
     assert decision.providers is None and decision.params is None, "no row ranks it, so webrouter's own order runs it"
 
 
-def test_an_unmeasured_backend_beside_a_measured_one_leaves_the_half_budget_check_as_it_is() -> None:
+@pytest.mark.parametrize(("est_cost_usd", "runs"), [(None, "search"), (0.0, "research")], ids=str)
+def test_the_cheapest_backend_decides_whether_a_row_measured_it_or_not(est_cost_usd: float | None, runs: str) -> None:
     cheapest = min(shipped_methods().of("research"), key=lambda row: row.cost)
-    req = _req(RESEARCH, budget=cheapest.cost * 1.5)
-    decision = DataDrivenRouter().route(replace(req, candidates=_with_research_from("unmeasured", cheapest.provider)))
-    assert decision.tools and decision.tools[0] == "search"
-    assert "instead of research" in (decision.reason or "")
+    req = replace(
+        _research_on(**{"unmeasured": est_cost_usd, cheapest.provider: 0.0}),  # a measured one costs what its row says
+        budget=Budget(max_cost_usd=cheapest.cost * 1.5),
+    )
+    decision = DataDrivenRouter().route(req)
+    assert decision.tools and decision.tools[0] == runs
+
+
+@pytest.mark.parametrize(("share", "runs"), [(0.6, "extract"), (0.4, "browse")])
+def test_a_measured_mode_pinned_in_the_chain_is_priced_and_run_by_its_row(share: float, runs: str) -> None:
+    """web-router names it by its whole chain entry, with no mode of its own."""
+    row = shipped_methods().of("browse")[0]
+    pinned = Candidate(tool="browse", provider=f"{row.provider}:{row.mode}", est_cost_usd=0.0)
+    req = replace(
+        _req(FIND_ON_SITE, budget=row.budget_cost / share, urls=(SITE,)), candidates=(*_shown("extract"), pinned)
+    )
+    decision = DataDrivenRouter(browse=True).route(req)
+    assert decision.tools and decision.tools[0] == runs
+    if runs == "browse":
+        assert decision.attempts == [pinned.id]
 
 
 def test_a_browse_with_no_tier_the_call_can_run_runs_extract() -> None:
