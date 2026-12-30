@@ -20,6 +20,7 @@ from webench.errors import NoNeutralEvidenceVendor, ScorerNotConfigured, Scoring
 from webench.models import Prompt, Record, Response, Verdict, VerdictStatus
 from webench.scoring.protocol import EvidenceRecord, ScoreItem, Scorer
 from webench.scoring.store import JudgePass, first_pass, read_evidence, write_evidence
+from webench.scoring.verdicts import total_cost
 from webench.spend import SpendMeter
 from webench.store import RunFolder, append_jsonl, read_jsonl
 from webench.vendors.errors import described, fails_one_request_only, is_out_of_credit
@@ -52,7 +53,7 @@ class ScoreSummary(Record):
     reused_evidence: int
     skipped: int
     stopped: str | None
-    cost_usd: float | None
+    known_usd: float  # the sum of the known costs, also when another is unknown
 
 
 @dataclass
@@ -136,7 +137,7 @@ class _Tally:
             reused_evidence=self.reused,
             skipped=self.skipped,
             stopped=stopped,
-            cost_usd=None if self.meter.unknown else self.meter.spent_usd,
+            known_usd=self.meter.spent_usd,
         )
 
 
@@ -177,13 +178,14 @@ def _evidence(
     vendor: str,
     outcome: _Outcome,
     record_cost: Callable[[float | Fraction | None], None],
-) -> EvidenceRecord | None:
-    """Stored ok evidence, else up to GATHER_ATTEMPTS fresh gathers, each stored; the last one even when it failed.
-    None, with ``outcome.stop`` set, when a gather says the account is out of credit."""
+) -> list[EvidenceRecord]:
+    """Stored ok evidence, else up to GATHER_ATTEMPTS fresh gathers, each stored: the last is the one to score, even
+    when it failed. Empty, with ``outcome.stop`` set, when a gather says the account is out of credit."""
     stored = read_evidence(judge_pass, key, vendor)
     if stored is not None and stored.ok:
         outcome.reused = True
-        return stored
+        return [stored]
+    gathers: list[EvidenceRecord] = []
     for _ in range(GATHER_ATTEMPTS):
         evidence = scorer.gather_evidence(item, vendor)
         for cost in evidence.usage_costs if evidence.usage_costs is not None else (evidence.cost_usd,):
@@ -191,10 +193,11 @@ def _evidence(
         write_evidence(judge_pass, evidence)
         if evidence.error and is_out_of_credit(evidence.error):
             outcome.stop = _clipped(evidence.error)
-            return None
+            return []
+        gathers.append(evidence)
         if evidence.ok:
-            return evidence
-    return evidence
+            break
+    return gathers
 
 
 def _gather_and_score(
@@ -213,9 +216,10 @@ def _gather_and_score(
         outcome.skipped = True
         return
     with locks(key, vendor):
-        evidence = _evidence(judge_pass, scorer, item, key, vendor, outcome, record_cost)
-    if evidence is None:
+        gathers = _evidence(judge_pass, scorer, item, key, vendor, outcome, record_cost)
+    if not gathers:
         return
+    *failed, evidence = gathers
     outcome.verdict = scorer.score(item, evidence, reused=outcome.reused)
     if outcome.verdict.judge_usage_costs is None:
         # Scorers that only report an aggregate include the last fresh gather in their verdict.
@@ -226,6 +230,9 @@ def _gather_and_score(
     else:
         for cost in outcome.verdict.judge_usage_costs:
             record_cost(cost)
+    if failed:
+        total = total_cost([outcome.verdict.cost_usd, *(gather.cost_usd for gather in failed)])
+        outcome.verdict = outcome.verdict.model_copy(update={"cost_usd": total})
     if outcome.verdict.error and is_out_of_credit(outcome.verdict.error):
         outcome.stop = _clipped(outcome.verdict.error)
 
@@ -313,7 +320,7 @@ def _plan(
     response_ids: Collection[str] | None = None,
     again: bool = False,
 ) -> tuple[list[ScoreItem], int]:
-    """``responses_to_score`` as items to score, and how many lack a prompt."""
+    """``responses_to_score`` as items to score, the fewest failed verdicts first, and how many lack a prompt."""
     prompts = {prompt.id: prompt for prompt in read_jsonl(folder.prompts, Prompt)}
     to_score = responses_to_score(folder, scorer.scorer_version, judge_pass, only, response_ids, again)
     items = [
@@ -326,7 +333,12 @@ def _plan(
         for response in to_score
         if response.prompt_id in prompts
     ]
-    return items, len(to_score) - len(items)
+    # Known limit: an answer that itself stops the judge (a 403 for it alone) leaves no verdict, so it stays among the
+    # untried and can stop each new attempt before the failed ones get their turn.
+    failures = Counter(
+        verdict.response_id for verdict in read_jsonl(judge_pass.verdict_file, Verdict) if verdict.status != "ok"
+    )
+    return sorted(items, key=lambda item: failures[item.response.response_id]), len(to_score) - len(items)
 
 
 class _Workers:
@@ -394,6 +406,9 @@ def score_run(
     Answers that have a counted verdict are then scored too: the new one, once it succeeds, counts instead. An answer
     whose refusal stops the run gets its error verdict. And the same error in a row stops the run over all those calls,
     also when the scorer returned it as a verdict without any score or the answer timed out.
+
+    The answers with the fewest failures on record come first, those no attempt has tried before all, each in the
+    run's order: three old refusals in a row would otherwise stop every attempt before the others.
 
     A failed ``check()`` returns ``stopped=<reason>`` with nothing scored. A billing or auth failure mid-run raises
     ScoringStopped, whose ``summary.stopped`` names the reason; finished verdicts are kept. So does the same

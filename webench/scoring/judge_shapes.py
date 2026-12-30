@@ -4,7 +4,7 @@
 The field names are web-evals' own: its ``JudgeInput`` calls the prompt ``question`` and the response ``answer``.
 """
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
@@ -28,6 +28,11 @@ class JudgeInput:
 JudgeTokenPrice = Callable[[str, int, int, int, int], float | None]
 """``(model, uncached tokens in, tokens out, cache-read tokens, cache-write tokens) -> USD``, or None when the price
 isn't known: web-evals' ``token_cost_usd`` in production, so a judge model is priced as web-evals prices it."""
+
+
+WebCallsPrice = Callable[[Sequence[str], str | None], float | None]
+"""``(the web calls made, the evidence vendor) -> USD``, or None when a call's price isn't known: web-evals'
+``web_calls_cost_usd`` in production."""
 
 
 @dataclass(frozen=True)
@@ -65,6 +70,11 @@ class EvidenceLike(Protocol):
     error: str | None
     evidence_provider: str | None
     usage: list[Usage]
+
+    @property
+    def tool_calls(self) -> list[str]:
+        """The web calls the fact-check made, also of one that failed."""
+        ...
 
     def model_dump(self, *, mode: str = ...) -> dict[str, Any]: ...
 

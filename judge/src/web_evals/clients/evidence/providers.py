@@ -19,7 +19,9 @@ import requests
 
 from web_evals.clients.common import PerThreadSession, env_host, env_key, retry_after_s
 from web_evals.clients.evidence.retries import CallFailed, with_retries
-from web_evals.errors import EvidenceAuthError
+from web_evals.errors import EvidenceAuthError, PageNotOpened
+
+PAGE_WITHOUT_TEXT = "Fetched {url} but it had no readable text."
 
 
 class EvidenceProvider(ABC):
@@ -83,7 +85,11 @@ class EvidenceProvider(ABC):
 
     @abstractmethod
     def fetch(self, url: str, *, page_chars: int) -> str:
-        """The page at ``url`` as the verifier reads it, cut to ``page_chars``."""
+        """The page at ``url`` as the verifier reads it, cut to ``page_chars``.
+
+        Raises:
+            PageNotOpened: the page has no text, and the provider says that it could not open it.
+        """
 
 
 class NimbleProvider(EvidenceProvider):
@@ -106,7 +112,11 @@ class NimbleProvider(EvidenceProvider):
 
     def fetch(self, url: str, *, page_chars: int) -> str:
         data = self._post("/v2/extract", {"url": url, "formats": ["markdown"], "markdown_backend": "main_content"})
-        return _format_page(url, (data.get("data") or {}).get("markdown") or "", page_chars=page_chars)
+        text = (data.get("data") or {}).get("markdown") or ""
+        status, http_status = data.get("status") or "success", data.get("status_code")
+        if not text.strip() and (status != "success" or (http_status or 0) >= 400):
+            raise _not_opened(url, None if status == "success" else status, http_status)
+        return _format_page(url, text, page_chars=page_chars)
 
 
 class ExaProvider(EvidenceProvider):
@@ -125,9 +135,11 @@ class ExaProvider(EvidenceProvider):
 
     def fetch(self, url: str, *, page_chars: int) -> str:
         data = self._post("/contents", {"urls": [url], "text": {"maxCharacters": page_chars}})
-        return _format_page(
-            url, "\n\n".join((r.get("text") or "") for r in data.get("results") or []), page_chars=page_chars
-        )
+        text = "\n\n".join((r.get("text") or "") for r in data.get("results") or [])
+        errors = [s.get("error") or {} for s in data.get("statuses") or [] if s.get("status") == "error"]
+        if errors and not text.strip():
+            raise _not_opened(url, errors[0].get("tag"), errors[0].get("httpStatusCode"))
+        return _format_page(url, text, page_chars=page_chars)
 
 
 class ParallelProvider(EvidenceProvider):
@@ -153,7 +165,11 @@ class ParallelProvider(EvidenceProvider):
         parts: list[Any] = [
             r.get("full_content") or "\n".join(r.get("excerpts") or []) for r in data.get("results") or []
         ]
-        return _format_page(url, "\n\n".join(p for p in parts if p), page_chars=page_chars)
+        text = "\n\n".join(p for p in parts if p)
+        errors = data.get("errors") or []
+        if errors and not text.strip():
+            raise _not_opened(url, errors[0].get("error_type"), errors[0].get("http_status_code"))
+        return _format_page(url, text, page_chars=page_chars)
 
 
 PROVIDERS: dict[str, type[EvidenceProvider]] = {
@@ -165,4 +181,9 @@ PROVIDERS: dict[str, type[EvidenceProvider]] = {
 
 def _format_page(url: str, markdown: str, *, page_chars: int) -> str:
     """A fetched page as the verifier reads it: its markdown, cut to the budget."""
-    return markdown.strip()[:page_chars] or f"Fetched {url} but it had no readable text."
+    return markdown.strip()[:page_chars] or PAGE_WITHOUT_TEXT.format(url=url)
+
+
+def _not_opened(url: str, reason: str | None, http_status: int | None) -> PageNotOpened:
+    status = f" (HTTP {http_status})" if http_status else ""
+    return PageNotOpened(f"could not open {url}: {reason or 'no reason given'}{status}")
