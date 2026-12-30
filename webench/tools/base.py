@@ -31,8 +31,8 @@ class CallContext:
     http: HttpClient
     answer_writer: WritesAnswers
     price_for: PriceFor
+    results_as: ResultsAs  # the answer writer's own setting; no default, so no factory can forget it
     secrets: Sequence[str] = field(default_factory=tuple)
-    results_as: ResultsAs = "page_starts"  # the answer writer's own setting
 
 
 class ResponseDraft(Record):

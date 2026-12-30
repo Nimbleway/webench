@@ -102,11 +102,20 @@ async def search(
         latency_s=_latency(response, started),
         request_id=response.request_id,
     )
+    return await with_server_reply(found, query, results_as, response)
+
+
+async def with_server_reply(
+    found: VendorOutput, query: str, results_as: ResultsAs, response: Any = None
+) -> VendorOutput:
+    """``found``, holding the server's reply when ``results_as`` is ``server_reply``: to WebRouter's ``response``, or,
+    from a vendor searched without WebRouter, to ``found`` as one."""
     if results_as != "server_reply":
         return found
-    from webench.vendors.server_reply import server_reply  # it loads WebRouter's server: only when needed
+    from webench.vendors.server_reply import as_response, server_reply  # loads WebRouter's server: only when needed
 
-    return found.model_copy(update={"server_reply": await server_reply(response)})
+    reply = await server_reply(as_response(found, query) if response is None else response)
+    return found.model_copy(update={"server_reply": reply})
 
 
 async def submit_research(

@@ -64,7 +64,15 @@ def vendor(monkeypatch: pytest.MonkeyPatch) -> FakeRouter:
     async def tools(env: Mapping[str, str], configs: VendorConfigs) -> AsyncIterator[Mapping[Vertical, ToolAdapter]]:
         writer = AnswerWriter(configs.answer_writer, completion=FakeCompletion(), cost=lambda _: 0.001)
         http = FakeHttp(FakeHttpResponse(200, JINA_BODY))
-        yield build_tools(CallContext(router=router, http=http, answer_writer=writer, price_for=price_for))
+        yield build_tools(
+            CallContext(
+                router=router,
+                http=http,
+                answer_writer=writer,
+                price_for=price_for,
+                results_as=configs.answer_writer.results_as,
+            )
+        )
 
     def offline() -> api.Runtime:
         return api.Runtime(
