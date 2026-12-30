@@ -1,6 +1,7 @@
 """A search's results as an assistant reads them: the reply of WebRouter's MCP server, made by the installed build's own
 ``search`` tool from a response already in hand. Nothing here cuts or formats a result, and no provider is called."""
 
+import asyncio
 import hashlib
 from typing import Any
 
@@ -10,9 +11,11 @@ from web_router.constants import MCP_TOOL_SEARCH
 from web_router.exceptions import ConfigurationError
 from web_router.mcp.routing_config import McpRouting
 from web_router.mcp.server import call_tool
+from web_router.mcp.shaping import result_budget
 from web_router.mcp.tools import WebRouterTools
 from web_router.types import SearchResponse, SearchResult
 
+from webench.models import AnswerWriterConfig
 from webench.vendors.errors import VendorFailure
 from webench.vendors.models import VendorOutput
 
@@ -67,6 +70,17 @@ async def server_reply_sha256() -> str:
     for response in _samples():
         digest.update((await server_reply(response)).encode())
     return digest.hexdigest()
+
+
+def with_reply_sha256(writer: AnswerWriterConfig) -> AnswerWriterConfig:
+    """``writer`` with the digest of the installed server's reply, which it reads. ValueError when the server may
+    reply with more than ``results_chars``: cut, it would have the writer cite pages it never saw."""
+    if (longest := result_budget(MCP_TOOL_SEARCH)) > writer.results_chars:
+        raise ValueError(
+            f"[answer_writer] results_chars is {writer.results_chars}, but WebRouter's server replies with up to "
+            f"{longest} characters: raise results_chars, or lower WEB_ROUTER_MCP_MAX_CHARS"
+        )
+    return writer.model_copy(update={"server_reply_sha256": asyncio.run(server_reply_sha256())})
 
 
 def _samples() -> list[SearchResponse]:

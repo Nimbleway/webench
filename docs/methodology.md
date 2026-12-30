@@ -34,7 +34,8 @@ vendors write their own answers, except configs marked as using the answer write
 The two ways never share a run folder, nor the hash of a config the answer writer answers for; a research config that
 writes its own answers keeps its hash. The same holds for two servers that reply differently to webench's fixed sample
 searches: long pages, a written answer, more results than fit, short pages, and pages with no score or date. A
-difference none of these shows keeps the hash; `run.json` records the WebRouter version.
+difference none of these shows keeps the hash; `run.json` records the WebRouter version. The server masks each
+credential's value in its reply, so a credential that is an ordinary word can change the hash too.
 
 The server's reply also shows the answer writer the vendor's name, cost and time, which `page_starts` doesn't. That
 could affect the answer, so keep it in mind when comparing the two. `server_reply` hasn't been measured yet: there are

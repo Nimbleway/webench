@@ -16,12 +16,20 @@ from tests.v2_root import SUITES, install_v2, v2_rows
 from tests.vendor_fakes import FakeProviderError, FakeRouter, research_response, search_response
 from webench import api
 from webench.api.release_benchmark import BenchmarkPlan
+from webench.cli import __main__ as cli
 from webench.errors import BenchmarkNotReady, BenchmarkOverCap, UnknownVendorConfig
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = ("exa.search@low", "exa.search@high")
 ROWS = 63
 QUESTIONS = ROWS * len(SUITES["v2-search"])
+RESEARCH_CONFIG = """
+[[vendor_config]]
+vendor = "parallel"
+tool = "research"
+tier = "low"
+params = { effort = "low" }
+"""
 VENDOR_USD = search_response().cost_usd
 WRITER_USD = 0.001
 
@@ -147,10 +155,65 @@ def test_a_folder_whose_server_replies_differently_now_is_refused_naming_that_ca
     monkeypatch.setenv("WEB_ROUTER_MCP_MAX_CHARS", "4000")
     router = FakeRouter(search_returns=_found())
 
-    with pytest.raises(BenchmarkNotReady, match="run folder: .*WebRouter version or WEB_ROUTER_"):
+    with pytest.raises(BenchmarkNotReady, match="run folder: .*WebRouter version, WEB_ROUTER_"):
         api.benchmark(root, _request(max_usd=50), ENV, _runtime(router))
 
     assert router.calls == []
+
+
+@pytest.fixture
+def key_file(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The repo's .env, the only place that holds the keys and a Bright Data zone the server masks in every reply."""
+    configs = root / "vendor_configs.toml"
+    configs.write_text(configs.read_text().replace('results_as = "page_starts"', 'results_as = "server_reply"'))
+    monkeypatch.setenv("HOME", str(root / "home"))
+    for name in (*ENV, "BRIGHTDATA_ZONE"):
+        monkeypatch.delenv(name, raising=False)
+    path = root / ".env"
+    path.write_text("".join(f"{name}={value}\n" for name, value in {**ENV, "BRIGHTDATA_ZONE": "search"}.items()))
+    return path
+
+
+def _command(root: Path, router: FakeRouter, monkeypatch: pytest.MonkeyPatch, *flags: str) -> int:
+    monkeypatch.setattr("webench.api.release_benchmark.Runtime", lambda: _runtime(router))
+    return cli.run(["release", "benchmark", "--out", str(root / "bench"), "--max-usd", "50", *flags], root=root)
+
+
+@pytest.mark.parametrize("flags", [("--check-keys",), ()])
+def test_a_credential_only_in_an_env_file_leaves_the_answers_where_judging_and_boards_read(
+    root: Path, key_file: Path, monkeypatch: pytest.MonkeyPatch, flags: tuple[str, ...]
+) -> None:
+    router = FakeRouter(search_returns=_found())
+    assert _command(root, router, monkeypatch, *flags) == 0
+    (run_json,) = (root / "bench").glob("*/run.json")
+    result = json.loads((root / "bench" / "benchmark_result.json").read_text())
+    assert result["boards"] == {"search": f"{run_json.parent.name}/board.json"}
+    assert '"***-0001"' in next(iter((run_json.parent / "raw").glob("*.jsonl"))).read_text().replace("\\", "")
+
+
+def test_a_benchmark_resumes_when_its_credential_moves_from_the_env_file_to_the_shell(
+    root: Path, key_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _command(root, FakeRouter(search_returns=_found()), monkeypatch) == 0
+    monkeypatch.setenv("BRIGHTDATA_ZONE", "search")
+    key_file.write_text("".join(f"{name}={value}\n" for name, value in ENV.items()))
+    again = FakeRouter(search_returns=_found())
+    assert _command(root, again, monkeypatch) == 0
+    assert again.calls == []
+
+
+def test_a_folder_resumes_when_the_benchmarks_suites_are_listed_in_another_order(root: Path) -> None:
+    release = root / "release.toml"
+    both = 'suites = { search = "v2-search", research = "v2-research" }'
+    release.write_text(release.read_text().replace('suites = { search = "v2-search" }', both))
+    configs = root / "vendor_configs.toml"
+    configs.write_text(configs.read_text() + RESEARCH_CONFIG)
+    request = _request(max_usd=500, limit=1)
+    router = FakeRouter(search_returns=search_response(), research_returns=research_response())
+    api.benchmark(root, request, ENV, _runtime(router))
+    release.write_text(release.read_text().replace(both, 'suites = { research = "v2-research", search = "v2-search" }'))
+    plan = api.plan_benchmark(root, request, ENV)
+    assert [check for check in plan.checks if check.name == "run folder"] == []
 
 
 def test_a_benchmark_whose_estimate_and_reserve_dont_fit_the_cap_asks_nothing(root: Path) -> None:

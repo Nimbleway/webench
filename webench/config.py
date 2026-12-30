@@ -3,7 +3,6 @@
 A vendor config's identity is its hash (``hashing.vendor_config_hash``); its name (``exa.search@high``) is a label.
 """
 
-import asyncio
 import math
 import tomllib
 from collections.abc import Collection, Iterable, Sequence
@@ -194,24 +193,6 @@ def _hashed(config: VendorConfig, writer: AnswerWriterConfig) -> str:
         ) from error
 
 
-def _with_server_reply(writer: AnswerWriterConfig) -> AnswerWriterConfig:
-    """``writer`` with the digest of the installed server's reply, when that is how it reads results. ValueError when
-    the server may reply with more than ``results_chars``: cut, it would have the writer cite pages it never saw."""
-    if writer.results_as != "server_reply":
-        return writer
-    from web_router.constants import MCP_TOOL_SEARCH  # these load WebRouter's server: only when needed
-    from web_router.mcp.shaping import result_budget
-
-    from webench.vendors.server_reply import server_reply_sha256
-
-    if (longest := result_budget(MCP_TOOL_SEARCH)) > writer.results_chars:
-        raise ValueError(
-            f"[answer_writer] results_chars is {writer.results_chars}, but WebRouter's server replies with up to "
-            f"{longest} characters: raise results_chars, or lower WEB_ROUTER_MCP_MAX_CHARS"
-        )
-    return writer.model_copy(update={"server_reply_sha256": asyncio.run(server_reply_sha256())})
-
-
 def load_vendor_configs(path: Path, statics: Path = STATICS) -> VendorConfigs:
     """Load and validate the file; fill in the answer writer's ``prompt_sha256`` from the statics file, and its
     ``server_reply_sha256`` from the installed WebRouter when it reads the server's reply."""
@@ -238,7 +219,11 @@ def parse_vendor_configs(content: bytes, path: Path, statics: Path = STATICS) ->
         if not prompt_file.is_file():
             raise InvalidVendorConfigs(f"{path}: the answer writer's prompt file {prompt_file} doesn't exist")
         writer_raw["prompt_sha256"] = file_sha256(prompt_file)
-        writer = _with_server_reply(AnswerWriterConfig.model_validate(writer_raw))
+        writer = AnswerWriterConfig.model_validate(writer_raw)
+        if writer.results_as == "server_reply":
+            from webench.vendors.server_reply import with_reply_sha256  # it loads WebRouter's server
+
+            writer = with_reply_sha256(writer)
         entries = [VendorConfig.model_validate(entry) for entry in data.get("vendor_config", [])]
         concurrency = _concurrency(data.get("concurrency", {}))
     except (ValidationError, ValueError, TypeError) as error:

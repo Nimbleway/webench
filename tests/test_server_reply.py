@@ -15,7 +15,7 @@ from web_router.mcp.tools import WebRouterTools
 from web_router.types import SearchResponse, SearchResult
 from web_router.types_data_api import DataApiMatch
 
-from tests.fixtures import WRITER, FakeWriter
+from tests.fixtures import FakeWriter
 from tests.vendor_fakes import (
     EXA_HIGH,
     JINA,
@@ -30,11 +30,10 @@ from tests.vendor_fakes import (
 from webench.answer_writer import AnswerWriter
 from webench.api.checks import checks
 from webench.api.models import RunRequest
-from webench.api.runtime import _check_server_reply, _export
+from webench.api.runtime import _export
 from webench.config import VendorConfigs, load_vendor_configs
-from webench.errors import InvalidVendorConfigs, ServerReplyChanged
+from webench.errors import InvalidVendorConfigs
 from webench.hashing import vendor_config_hash
-from webench.models import AnswerWriterConfig
 from webench.tools.research import ResearchTool
 from webench.tools.search import SearchTool
 from webench.vendors.errors import VendorFailure
@@ -276,28 +275,3 @@ def test_a_server_setting_in_an_env_file_changes_no_hash_halfway(
 def test_an_unknown_way_to_read_results_is_refused(tmp_path: Path) -> None:
     with pytest.raises(InvalidVendorConfigs, match="results_as"):
         _configs(tmp_path, "whole_pages")
-
-
-async def test_a_run_whose_server_changed_since_it_was_planned_stops_before_any_call(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    planned: AnswerWriterConfig = WRITER.model_copy(
-        update={"results_as": "server_reply", "server_reply_sha256": await server_reply_sha256()}
-    )
-    await _check_server_reply(planned)
-    monkeypatch.setenv(MAX_CHARS_ENV, "4000")
-    with pytest.raises(ServerReplyChanged):
-        await _check_server_reply(planned)
-
-
-async def test_a_run_whose_env_file_holds_a_credential_that_masks_the_reply_stops_before_any_call(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(os, "environ", {**os.environ})
-    monkeypatch.delenv("BRIGHTDATA_ZONE", raising=False)
-    planned = WRITER.model_copy(
-        update={"results_as": "server_reply", "server_reply_sha256": await server_reply_sha256()}
-    )
-    _export({"BRIGHTDATA_ZONE": "bridge"})
-    with pytest.raises(ServerReplyChanged, match="credential"):
-        await _check_server_reply(planned)

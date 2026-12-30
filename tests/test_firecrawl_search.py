@@ -53,7 +53,9 @@ class RecordingHttp:
 
 async def searched(body: Any, status: int = 200) -> tuple[Any, RecordingHttp]:
     http = RecordingHttp(FakeHttpResponse(status, body))
-    out = await search_vendor(FIRECRAWL, "Who won?", router=FakeRouter(), http=http, price_for=price_for)
+    out = await search_vendor(
+        FIRECRAWL, "Who won?", router=FakeRouter(), http=http, price_for=price_for, results_as="page_starts"
+    )
     return out, http
 
 

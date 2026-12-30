@@ -132,10 +132,6 @@ class InvalidVendorConfigs(WebenchError):
     """``vendor_configs.toml`` is invalid: a field, a vendor, a param, a name used twice, or a missing statics file."""
 
 
-class ServerReplyChanged(WebenchError):
-    """WebRouter's MCP server shows results another way than when the run was planned."""
-
-
 class UnknownVendorConfig(WebenchError):
     """A vendor config asked for by name isn't in vendor_configs.toml, or isn't of the tool asked for."""
 

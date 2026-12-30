@@ -7,6 +7,7 @@ from typing import get_args, get_origin
 from pydantic import ValidationError
 from pydantic_settings import get_subcommand
 
+from webench.api import export_env
 from webench.cli import commands, env
 from webench.cli.paths import NotInRepoError, repo_root
 from webench.cli.settings import (
@@ -78,7 +79,9 @@ def run(argv: list[str], root: Path | None = None) -> int:
     except NotInRepoError as e:
         print(f"webench: {e}", file=sys.stderr)
         return 2
-    return commands.dispatch(sub, root, env.run_env(root))
+    run_env = env.run_env(root)
+    export_env(run_env)
+    return commands.dispatch(sub, root, run_env)
 
 
 def main() -> None:

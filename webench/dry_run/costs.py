@@ -68,9 +68,7 @@ class RunsCostHistory:
     answer_writer_costs: list[float] = field(default_factory=list)
 
     @classmethod
-    def read(
-        cls, folders: Iterable[Path], answer_writer_model: str, results_as: ResultsAs = "page_starts"
-    ) -> "RunsCostHistory":
+    def read(cls, folders: Iterable[Path], answer_writer_model: str, results_as: ResultsAs) -> "RunsCostHistory":
         steps = {folder: _ok_steps(folder) for folder in dict.fromkeys(folders)}
         vendor_steps = [pair for found in steps.values() for pair in found if pair[1].kind == "vendor"]
         costs: defaultdict[str, list[float]] = defaultdict(list)

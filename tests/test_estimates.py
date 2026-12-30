@@ -78,7 +78,7 @@ def test_history_means_ok_responses_across_folders(tmp_path: Path) -> None:
     broken = tmp_path / "c"
     broken.mkdir()
     (broken / "responses.jsonl").write_text("not json\n{}\n")
-    history = RunsCostHistory.read([one, two, one, broken, tmp_path / "missing"], WRITER_MODEL)
+    history = RunsCostHistory.read([one, two, one, broken, tmp_path / "missing"], WRITER_MODEL, "page_starts")
     assert history.mean_cost(config_hash(exa)) == pytest.approx(0.02)
     assert history.mean_latency(config_hash(exa)) == pytest.approx(2.0)
     assert history.mean_cost("unknown-hash") is None
@@ -87,13 +87,15 @@ def test_history_means_ok_responses_across_folders(tmp_path: Path) -> None:
 def test_history_answer_writer_cost_is_this_models_only(tmp_path: Path) -> None:
     done = response("p1", "exa.search@high", writer_s=1.0, writer_cost=0.02)
     folder = _folder(tmp_path / "a", [done])
-    assert RunsCostHistory.read([folder], WRITER_MODEL).answer_writer_mean_cost() is None  # fixture steps: no model
+    assert (
+        RunsCostHistory.read([folder], WRITER_MODEL, "page_starts").answer_writer_mean_cost() is None
+    )  # fixture steps: no model
     priced = done.model_copy(
         update={"steps": [done.steps[0], done.steps[1].model_copy(update={"model": WRITER_MODEL})]}
     )
     other = _folder(tmp_path / "b", [priced])
-    assert RunsCostHistory.read([other], WRITER_MODEL).answer_writer_mean_cost() == pytest.approx(0.02)
-    assert RunsCostHistory.read([other], "valar/zai-org/GLM-5.3").answer_writer_mean_cost() is None
+    assert RunsCostHistory.read([other], WRITER_MODEL, "page_starts").answer_writer_mean_cost() == pytest.approx(0.02)
+    assert RunsCostHistory.read([other], "valar/zai-org/GLM-5.3", "page_starts").answer_writer_mean_cost() is None
 
 
 def _priced(prompt_id: str, usd: float) -> Response:

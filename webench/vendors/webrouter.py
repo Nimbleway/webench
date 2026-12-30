@@ -78,9 +78,7 @@ def _cost(config: VendorConfig, response: Any, sent: Mapping[str, Any]) -> tuple
     return response.cost_usd, source
 
 
-async def search(
-    config: VendorConfig, query: str, router: Router, results_as: ResultsAs = "page_starts"
-) -> VendorOutput:
+async def search(config: VendorConfig, query: str, router: Router, results_as: ResultsAs) -> VendorOutput:
     """``router.search(query, provider=vendor, **params)``; latency is WebRouter's ``elapsed_s`` when set. A search
     config gets ``SEARCH_TIMEOUT_S``; a research config searching (a deep search) its own ``timeout_s``, if set. With
     ``results_as`` ``server_reply``, the output also holds the server's reply, made from WebRouter's whole response."""

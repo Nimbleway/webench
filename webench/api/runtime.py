@@ -15,8 +15,7 @@ from webench import config, llm
 from webench.answer_writer import AnswerWriter
 from webench.api.key_probe import Search, Searcher
 from webench.api.models import Env
-from webench.errors import ServerReplyChanged
-from webench.models import AnswerWriterConfig, Vertical
+from webench.models import Vertical
 from webench.ports import Clock, Sleeper
 from webench.scoring.checks.models import ModelClient, production_models
 from webench.scoring.policy import EvidencePolicy
@@ -55,8 +54,10 @@ def _export(env: Env) -> None:
     """WebRouter, litellm, web-evals and the Valar gateway read keys from the process environment: make it ``env``,
     the environment the key checks read, so a run calls with the keys it checked (not a stale shell value). A key
     under a name WebRouter doesn't read is also set under the one it does, unless ``env`` has that one too.
-    A setting of WebRouter's own (``WEB_ROUTER_*``) counts from the shell only: one from an env file would change the
-    server's reply, and with it the configs' hashes, halfway through a command."""
+    A setting of WebRouter's own (``WEB_ROUTER_*``) counts from the shell only.
+
+    The CLI does this once, before a command loads anything: the server masks credentials in its reply, so with
+    ``results_as`` ``server_reply`` a later export would change the configs' hashes halfway through the command."""
     os.environ.update({name: value for name, value in env.items() if not name.startswith("WEB_ROUTER_")})
     os.environ.update({read: env[name] for name, read in _WEBROUTER_NAMES.items() if name in env and read not in env})
 
@@ -72,21 +73,6 @@ def _search_timeouts(configs: config.VendorConfigs) -> dict[str, dict[str, Any]]
     return {vendor: {"timeout": limit} for vendor, limit in limits.items() if limit > SEARCH_TIMEOUT_S}
 
 
-async def _check_server_reply(writer: AnswerWriterConfig) -> None:
-    """ServerReplyChanged when the server, under the environment just exported, no longer replies as the run's hash
-    says it does: the server masks each credential's value, so one an env file sets to a word of webench's samples
-    changes them."""
-    if writer.results_as != "server_reply":
-        return
-    from webench.vendors.server_reply import server_reply_sha256  # it loads WebRouter's server: only when needed
-
-    if (now := await server_reply_sha256()) != writer.server_reply_sha256:
-        raise ServerReplyChanged(
-            f"WebRouter's search reply is {now}, but the run's is {writer.server_reply_sha256}: a credential in an env "
-            "file is an ordinary word, which the server masks. Set it in the shell too, and run the command again"
-        )
-
-
 @asynccontextmanager
 async def _production_tools(env: Env, configs: config.VendorConfigs) -> AsyncIterator[Mapping[Vertical, ToolAdapter]]:
     """WebRouter for vendor calls, httpx for the direct-HTTP vendors, litellm for the answer writer.
@@ -96,7 +82,6 @@ async def _production_tools(env: Env, configs: config.VendorConfigs) -> AsyncIte
     from web_router import AsyncWebRouter
 
     _export(env)
-    await _check_server_reply(configs.answer_writer)
     try:
         router_ = AsyncWebRouter(provider_config=_search_timeouts(configs))
         async with httpx.AsyncClient(timeout=_VENDOR_HTTP_TIMEOUT_S) as http, router_ as router:
@@ -124,7 +109,12 @@ async def _production_searcher(env: Env, configs: config.VendorConfigs) -> Async
 
         async def search(chosen: config.VendorConfig, query: str) -> Any:
             return await search_vendor(
-                chosen, query, router=cast(Any, router), http=cast(Any, http), price_for=price_for
+                chosen,
+                query,
+                router=cast(Any, router),
+                http=cast(Any, http),
+                price_for=price_for,
+                results_as="page_starts",
             )
 
         yield search
