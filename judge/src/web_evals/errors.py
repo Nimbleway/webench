@@ -61,6 +61,10 @@ class MissingModel(WebEvalsError, ValueError):
     """A role has no model: there is no default, the user names it."""
 
 
+class LiteLLMUnavailable(WebEvalsError, ValueError):
+    """A model that needs LiteLLM (any but Valar's) without a LiteLLM the ``litellm`` extra allows."""
+
+
 class EvidenceFromAnotherVersion(WebEvalsError, ValueError):
     """Evidence gathered under another judge version, which this one can't score."""
 

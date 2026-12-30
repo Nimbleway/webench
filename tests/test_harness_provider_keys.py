@@ -5,7 +5,9 @@ provider check get the keys of the build that runs them, not of webench's own We
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
+import pytest
 from web_router.constants import (
     BROWSE_ENV_BY_PROVIDER,
     ENV_BY_PROVIDER,
@@ -17,7 +19,7 @@ from web_router.routing.data_driven.methods import shipped_methods
 
 from tests.harness_fakes import KEYS, WEBROUTER, FakeAgent, FakeEnvironment, make_root, plan_for
 from webench.api.harness_run import ask_harness
-from webench.harness.providers import key_names_of_installed_build
+from webench.harness.providers import installed_backends, key_names_of_installed_build
 
 KEY_NAMES_TIMEOUT_S = 60.0
 
@@ -44,6 +46,14 @@ def test_the_installed_builds_measured_backends_include_the_ones_the_old_key_lis
         "BROWSER_USE_API_KEY",
     } <= MEASURED_KEYS
     assert key_names_of_installed_build() == sorted(MEASURED_KEYS)
+
+
+def test_a_build_whose_table_is_a_package_of_its_own_is_read_from_there(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = [SimpleNamespace(method="search", provider="exa")]
+    package = SimpleNamespace(shipped_methods=lambda: SimpleNamespace(rows=rows))
+    monkeypatch.setitem(sys.modules, "webrouter_data_driven.methods", package)
+    assert installed_backends() == rows
+    assert key_names_of_installed_build() == ["EXA_API_KEY"]
 
 
 def test_the_key_names_mode_prints_the_installed_builds_names_one_per_line() -> None:

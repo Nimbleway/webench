@@ -18,11 +18,13 @@ import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from importlib import metadata
 from pathlib import Path
 from typing import Any
 
 import httpx
 import litellm
+import pytest
 import requests
 
 from web_evals import JUDGE_VERSION, Dimension, Evidence, Judge, JudgeInput, Judgement, ScoreRecord, Settings
@@ -670,3 +672,17 @@ def check_golden(name: str, value: Any, message: str, *, regen: bool) -> None:
             lineterm="",
         )
         raise AssertionError(f"{message}\n" + "\n".join(diff))
+
+
+def installed_litellm(monkeypatch: pytest.MonkeyPatch, version: str | None) -> None:
+    """LiteLLM's installed version as the judge reads it; None: not installed."""
+    real = metadata.version
+
+    def found(name: str) -> str:
+        if name != "litellm":
+            return real(name)
+        if version is None:
+            raise metadata.PackageNotFoundError(name)
+        return version
+
+    monkeypatch.setattr(metadata, "version", found)

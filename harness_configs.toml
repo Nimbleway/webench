@@ -20,6 +20,9 @@ url = "https://mcp.nimbleway.com/mcp"
 bearer_env = "NIMBLE_API_KEY"
 # Tools that change or delete what already exists in the account: the key belongs to a shared account.
 blocked_tools = ["nimble_agents_delete", "nimble_agents_update", "nimble_crawl_terminate", "nimble_extract_templates_update_from_template"]
+# The largest streamed reply passed on. The MCP library's own limit is 1 MB, which a long page or PDF exceeds: the agent
+# would see a tool error Nimble never made. Below 10 MB, where the MCP TypeScript client closes the server for good.
+max_reply_bytes = 8_000_000
 
 [nimble.prices]
 # Nimble's published list prices (USD), used when WebRouter's price list has no row for the call.
