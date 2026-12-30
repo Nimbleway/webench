@@ -45,7 +45,7 @@ from webench.scoring.policy import DEFAULT_POLICY, EvidencePolicy
 from webench.scoring.protocol import Scorer
 from webench.scoring.repeat import Repeat, fixed_sample, judge_noise_by_tool, planned_sample, score_repeat
 from webench.scoring.run import DEFAULT_WORKERS, responses_to_score, score_run
-from webench.scoring.store import first_pass, repeat_pass
+from webench.scoring.store import check_version_file, first_pass, repeat_pass
 from webench.secrets import redactor
 from webench.store import RunFolder, read_jsonl, read_manifest
 from webench.store.folder import open_run
@@ -244,14 +244,15 @@ def judge(
 ) -> JudgeOutcome:
     """Scores every final ok response with no verdict from ``judge_version`` (default: web-evals' own) under the
     ``evidence`` policy. Its verdicts go to a file named for both, so scores of different versions or policies never
-    mix. With ``repeat``, instead judges a seeded sample of the answers already scored again, into the repeat pass the
-    board never counts (``scoring.repeat``). ``max_usd`` stops starting answers once that much known judge spend is
-    reached."""
+    mix; a version whose file changed since is refused (JudgeVersionChanged). With ``repeat``, instead judges a seeded
+    sample of the answers already scored again, into the repeat pass the board never counts (``scoring.repeat``).
+    ``max_usd`` stops starting answers once that much known judge spend is reached."""
     runtime = runtime or Runtime()
     folder = RunFolder(run_dir)
     manifest = read_manifest(folder)
     scorer = _scorer(runtime, env, evidence, judge_version)
     version = scorer.scorer_version
+    check_version_file(folder, scorer)
 
     def vendor_of(vendor_config_hash: str) -> str:
         return manifest.vendor_configs[vendor_config_hash].vendor
@@ -307,7 +308,9 @@ def plan_judge(
     runtime = runtime or Runtime()
     folder = RunFolder(run_dir)
     read_manifest(folder)  # NotARunFolder before anything else
-    version = _scorer(runtime, env, evidence, judge_version).scorer_version
+    scorer = _scorer(runtime, env, evidence, judge_version)
+    version = scorer.scorer_version
+    check_version_file(folder, scorer)
     finals = _finals(folder)
     first = counted_verdicts(read_jsonl(first_pass(folder, version).verdict_file, Verdict), finals, version)
     costs: list[float | None]

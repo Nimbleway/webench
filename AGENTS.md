@@ -111,6 +111,8 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   finishes answers already in flight. The noise section survives a resume with no pending calls. After running
   more calls, `board` writes it back (`judge_noise.json` stays throughout).
 - **One scorer version per verdict file;** `board --scorer-version` picks one when a run has several.
+  `verdicts/<scorer version>.version.json` records the judge version file that made them: `judge` refuses the same name
+  with another file (`JudgeVersionChanged`), so give an edited version a new name.
 
 ## Checking the judge
 

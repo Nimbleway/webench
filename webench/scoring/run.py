@@ -19,7 +19,7 @@ from webench import rules
 from webench.errors import NoNeutralEvidenceVendor, ScorerNotConfigured, ScoringStopped
 from webench.models import Prompt, Record, Response, Verdict, VerdictStatus
 from webench.scoring.protocol import EvidenceRecord, ScoreItem, Scorer
-from webench.scoring.store import JudgePass, first_pass, read_evidence, write_evidence
+from webench.scoring.store import JudgePass, first_pass, fix_version_file, read_evidence, write_evidence
 from webench.spend import SpendMeter
 from webench.store import RunFolder, append_jsonl, read_jsonl
 from webench.vendors.errors import described, fails_one_request_only, is_out_of_credit
@@ -398,7 +398,7 @@ def score_run(
     A failed ``check()`` returns ``stopped=<reason>`` with nothing scored. A billing or auth failure mid-run raises
     ScoringStopped, whose ``summary.stopped`` names the reason; finished verdicts are kept. So does the same
     error failing ``SAME_ERROR_STOP_AFTER`` responses in a row, as a safety stop for an account-wide error that
-    reads as one response's own.
+    reads as one response's own. JudgeVersionChanged when another file of this judge version has judged here before.
     """
     judge_pass = judge_pass or first_pass(folder, scorer.scorer_version)
     comparing = comparison is not None
@@ -409,6 +409,7 @@ def score_run(
     except ScorerNotConfigured as error:
         return tally.summary(str(error) or type(error).__name__)
 
+    fix_version_file(folder, scorer)
     tally.verdict_file.parent.mkdir(parents=True, exist_ok=True)
     locks = _EvidenceLocks()
     usage_costs: queue.SimpleQueue[float | Fraction | None] = queue.SimpleQueue()

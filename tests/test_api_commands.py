@@ -23,11 +23,12 @@ from tests.runner_fakes import FakePrices, FakeTool, FakeVendor, out_of_credit
 from tests.v2_root import V2_ROOT
 from webench import api
 from webench.api import RunRequest, Runtime
-from webench.errors import VendorKeysMissing
+from webench.errors import JudgeVersionChanged, VendorKeysMissing
 from webench.hashing import sha256_hex
 from webench.models import Vertical
 from webench.report.board import LabelBoard as LabelBoardModel
 from webench.scoring.policy import EvidencePolicy
+from webench.scoring.repeat import Repeat
 from webench.store import RunFolder
 from webench.tools import ToolAdapter
 from webench.vendors.models import VendorOutput
@@ -601,3 +602,28 @@ def test_another_judge_versions_scores_go_to_a_file_of_their_own_beside_the_defa
     assert planned.scorer_version == out.scorer_version and out.scorer_version.startswith("exp-other@")
     assert (planned.calls, out.scored) == (1, 1)  # the default's verdict doesn't count as this version's
     assert folder.scorer_versions() == sorted([SCORER, out.scorer_version])
+
+
+@pytest.mark.parametrize("repeat", [None, Repeat(size=1, seed=0)], ids=["first pass", "repeat pass"])
+def test_a_judge_version_file_edited_after_its_first_verdict_is_refused_before_any_call(
+    tmp_path: Path, repeat: Repeat | None
+) -> None:
+    folder = RunFolder(tmp_path)
+    folder.prompts.write_text("".join(prompt(p).model_dump_json(by_alias=True) + "\n" for p in ("p1", "p2")))
+    folder.responses.write_text(response("p1", "exa.research@high").model_dump_json() + "\n")
+    folder.manifest.write_text(manifest("exa.research@high").model_dump_json())
+    judge = FakeJudge("exp-other")
+    runtime = Runtime(judges=lambda env, policy, version: scorer(judge, policy=policy), clock=FakeClock())
+    api.judge(tmp_path, {}, judge_version="exp-other", runtime=runtime)
+    with folder.responses.open("a") as more:
+        more.write(response("p2", "exa.research@high").model_dump_json() + "\n")
+    before = {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}
+    original, judge.version_sha256 = judge.version_sha256, "edited"
+    judged = list(judge.scored)
+    for start in (api.plan_judge, api.judge):
+        with pytest.raises(JudgeVersionChanged, match="exp-other"):
+            start(tmp_path, {}, judge_version="exp-other", repeat=repeat, runtime=runtime)
+    assert judge.scored == judged
+    assert {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()} == before
+    judge.version_sha256 = original
+    assert api.judge(tmp_path, {}, judge_version="exp-other", runtime=runtime).scored == 2

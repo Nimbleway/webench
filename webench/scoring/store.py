@@ -10,11 +10,22 @@ the same stem as that version's verdict file.
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
-from webench.scoring.protocol import EvidenceRecord
+from webench.errors import JudgeVersionChanged
+from webench.models import Record
+from webench.scoring.protocol import EvidenceRecord, Scorer
 from webench.store import RunFolder, atomic_write, read_json_record
 
 REPEAT_DIR = "repeat"
+
+
+class ScoredWith(Record):
+    """``verdicts/<scorer version>.version.json``: the judge version's file behind every verdict and all evidence that
+    scorer version has in the run, in both passes."""
+
+    schema_version: Literal[1] = 1
+    version_sha256: str
 
 
 @dataclass(frozen=True)
@@ -41,6 +52,33 @@ def repeat_pass(folder: RunFolder, scorer_version: str) -> JudgePass:
 def repeat_sample_path(folder: RunFolder, scorer_version: str) -> Path:
     """``repeat/sample-<scorer version>.json``: the answers the repeat pass judges, fixed before its first verdict."""
     return folder.root / REPEAT_DIR / f"sample-{first_pass(folder, scorer_version).verdict_file.stem}.json"
+
+
+def _scored_with_path(folder: RunFolder, scorer_version: str) -> Path:
+    verdict_file = folder.verdicts(scorer_version)
+    return verdict_file.with_name(f"{verdict_file.stem}.version.json")
+
+
+def check_version_file(folder: RunFolder, scorer: Scorer) -> None:
+    """JudgeVersionChanged when ``fix_version_file`` recorded another file under this scorer version."""
+    path = _scored_with_path(folder, scorer.scorer_version)
+    saved = read_json_record(path, ScoredWith)
+    if saved is not None and saved.version_sha256 != scorer.version_sha256:
+        raise JudgeVersionChanged(
+            f"the file of judge version {scorer.scorer_version} has changed since it judged answers in {folder.root} "
+            f"({path}): put it back, or give the changed one a name of its own, so that its scores don't mix with the "
+            "earlier ones"
+        )
+
+
+def fix_version_file(folder: RunFolder, scorer: Scorer) -> None:
+    """``check_version_file``, then record the file for the next run. Verdicts from before this record was kept are
+    taken for this file's: nothing says which one made them."""
+    check_version_file(folder, scorer)
+    path = _scored_with_path(folder, scorer.scorer_version)
+    if not path.exists():
+        saved = ScoredWith(version_sha256=scorer.version_sha256)
+        atomic_write(path, (saved.model_dump_json(indent=2) + "\n").encode("utf-8"))
 
 
 def evidence_path(judge_pass: JudgePass, key: str, vendor: str) -> Path:
