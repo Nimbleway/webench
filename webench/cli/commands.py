@@ -380,6 +380,7 @@ class Commands:
                 self.question_selection(sub),
                 use=sub.use,
                 subjects=_names(sub.subject),
+                repo=self.root,
                 on=sub.on,
                 none_because=sub.none_because,
                 note=sub.note,
@@ -992,11 +993,13 @@ def _local_out(root: Path, uri: str) -> Path:
 
 
 def _local_file(root: Path, flag: str, uri: str) -> Path:
-    """The file ``flag`` names, resolved; NotALocalFile for an ``s3://`` one."""
+    """The file ``flag`` names, resolved; NotALocalFile for an ``s3://`` one or a folder."""
     file = parse_location(uri)
     if isinstance(file, S3Location):
         raise NotALocalFile(f"{flag} {uri} must be a local file: copy it from or to S3 yourself")
-    return resolve(root, file)
+    if (resolved := resolve(root, file)).is_dir():
+        raise NotALocalFile(f"{flag} {uri} is a folder: name a file")
+    return resolved
 
 
 def dispatch(sub: object, root: Path, run_env: dict[str, str], api: Any = None) -> int:

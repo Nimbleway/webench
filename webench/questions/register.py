@@ -6,9 +6,9 @@ to whoever reads the register. The hashes don't stop someone who guesses words: 
 as private as the questions.
 """
 
-import json
 import re
 import unicodedata
+from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -24,8 +24,15 @@ Use = Literal["built", "tested", "read", "closed"]
 """What was done with the questions: they ``built`` a part of WebRouter or the judge (chose, fitted or tuned it),
 ``tested`` one, or their results were ``read``; or they are ``closed``: nobody may ask, count or tune on them."""
 WORD_HASH_CHARS = 8  # 32 bits: two of a hundred thousand different words share a hash about once
-# Up to the next address, or a backslash: JSON writes a line break or a quote with one.
-_ADDRESS = re.compile(r"https?://(?:(?!https?://)[^\s\"'<>)\]\\])+")
+_WHOLE_ADDRESS = re.compile(r"https?://(?:(?!https?://)\S)+")
+# In a text, up to the next address, a quote, a bracket the address didn't open, or a backslash (a list written as text
+# escapes with one).
+_IN_ADDRESS = r"[^\s\"'<>()\[\]\\]"
+_ADDRESS_IN_TEXT = re.compile(
+    rf"https?://(?:(?!https?://)(?:{_IN_ADDRESS}|\({_IN_ADDRESS}*\)|\[{_IN_ADDRESS}*\]|(?<=\w)'(?=\w)))+"
+)
+# What a run adds to a question's text (``Prompt.asked_text``).
+_ASKED_AS_OF = re.compile(r"\s*\(Asked as of \d{4}-\d{2}-\d{2}\.\)\s*$", re.IGNORECASE)
 # Chinese, Japanese, Thai, Lao, Burmese and Khmer: scripts that put no space between words.
 _UNSPACED = (
     "\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3005-\u3007\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\U00020000-\U0003ffff"
@@ -67,6 +74,9 @@ class RegisteredQuestion(Record):
     wording_sha256: tuple[Sha256, ...] = Field(min_length=1)
     """Of the whole question and, for a job, of its task alone."""
     words: tuple[str, ...]
+    """Of the whole question."""
+    task_words: tuple[str, ...] = ()
+    """Of a job's task alone, whose instructions many jobs share. Empty when the row doesn't keep the two apart."""
     page_sha256: tuple[Sha256, ...]
     """Empty when the question's row names no page: then nothing can be said about a shared one."""
 
@@ -89,21 +99,34 @@ class QuestionUse(Record):
 
 
 def _normalized(text: str) -> str:
-    """What two wordings share when they differ in letter case, spacing or punctuation alone."""
+    """What two wordings share when they differ in letter case, spacing, punctuation or the date asked alone."""
     # NFKC: an accent can be one character or two, and Japanese writes Q1 at two widths.
-    folded = unicodedata.normalize("NFKC", text).lower()
+    folded = unicodedata.normalize("NFKC", _ASKED_AS_OF.sub("", text)).lower()
     # A mark is no letter to ``\w``, but Thai and Hindi write vowels as marks.
     return " ".join("".join(c if c.isalnum() or unicodedata.category(c)[0] == "M" else " " for c in folded).split())
 
 
-def _words(wording: str) -> set[str]:
-    """Every word of a normalized wording, however short. Where a script puts no space between words, each pair of
-    neighbouring characters instead."""
+def _word_hashes(wording: str) -> tuple[str, ...]:
+    """The hash of every word of a normalized wording, however short. Where a script puts no space between words, of
+    each pair of neighbouring characters instead."""
     words: set[str] = set()
     for run in _WORD.finditer(wording):
         text = run.group()
         words |= {text[i : i + 2] for i in range(len(text) - 1)} if run["unspaced"] and len(text) > 1 else {text}
-    return words
+    return tuple(sorted({sha256_hex(word.encode())[:WORD_HASH_CHARS] for word in words}))
+
+
+def _addresses(named: object) -> Iterator[str]:
+    """Every address in what a page field holds, at any depth. One that is a whole text is taken with every bracket and
+    quote in it: cut there, two pages would count as one."""
+    if isinstance(named, dict):
+        named = [*named, *named.values()]
+    if isinstance(named, list):
+        for part in named:
+            yield from _addresses(part)
+    elif isinstance(named, str):
+        whole = _WHOLE_ADDRESS.fullmatch(named.strip())
+        yield from [whole.group()] if whole else _ADDRESS_IN_TEXT.findall(named)
 
 
 def page_sha256(address: str) -> str:
@@ -117,14 +140,14 @@ def page_sha256(address: str) -> str:
 
 def registered(question: Question) -> RegisteredQuestion:
     whole, task = _normalized(question.query), _normalized(question.task or "")
-    asks = task if question.instructions and task and task in whole else whole
-    row = json.dumps(question.model_dump(mode="json", include=set(_PAGE_FIELDS)), ensure_ascii=False)
-    pages = {page_sha256(address.rstrip(".,;")) for address in _ADDRESS.findall(row)}
-    words = {sha256_hex(word.encode())[:WORD_HASH_CHARS] for word in _words(asks)}
+    is_job = bool(question.instructions and task and task in whole)
+    named = question.model_dump(mode="json", include=set(_PAGE_FIELDS))
+    pages = {page_sha256(address.rstrip(".,;")) for address in _addresses(named)}
     return RegisteredQuestion(
         id=question.id,
-        wording_sha256=tuple(sorted({sha256_hex(wording.encode()) for wording in (whole, asks)})),
-        words=tuple(sorted(words)),
+        wording_sha256=tuple(sorted({sha256_hex(wording.encode()) for wording in (whole, task if is_job else whole)})),
+        words=_word_hashes(whole),
+        task_words=_word_hashes(task) if is_job else (),
         page_sha256=tuple(sorted(pages)),
     )
 

@@ -19,7 +19,7 @@ from webench.cli.settings import Webench
 from webench.errors import ReportOverwritesInput
 from webench.hashing import file_sha256, sha256_hex
 from webench.models import Prompt
-from webench.questions.overlap import FEED_QUESTIONS, OverlapReport
+from webench.questions.overlap import CLOSE, FEED_QUESTIONS, SIMILAR, OverlapReport
 from webench.questions.register import Question, QuestionUse, read_register
 from webench.questions.sources import read_questions
 from webench.store import RunFolder, append_jsonl, prompts_bytes
@@ -165,6 +165,30 @@ def test_a_task_never_hides_the_rest_of_its_question(register: Path, tmp_path: P
     assert checked(register, asked, tests=()).worst() == dict.fromkeys(["whole", "task", "copy"], "invalid")
 
 
+@pytest.mark.parametrize("closed_flat", [False, True])
+def test_a_near_copy_of_a_job_is_found_when_one_of_the_two_names_no_task(tmp_path: Path, closed_flat: bool) -> None:
+    rules = "Answer as a table with one row per finding, cite every source by name, and leave out what is not certain."
+    split = job("split", rules, BUDGET)
+    flat = prompt("flat", text=f"{rules.replace('Answer as', 'Reply with')} {BUDGET.replace('last year', 'in 2025')}")
+    closed, asked = (flat, split) if closed_flat else (split, flat)
+    file = question_file(tmp_path / "jobs.jsonl", [closed, *(prompt(f"o{i}", text=f"office{i}?") for i in range(200))])
+    register = tmp_path / "register.jsonl"
+    assert webench("record", "--register", register, "--use", "closed", "--subject", "x", "--questions", file) == 0
+    assert checked(register, [asked], tests=()).worst() == {asked.id: "invalid"}
+
+
+@pytest.mark.parametrize("dated_copy", [False, True])
+def test_the_date_a_run_adds_to_a_question_is_no_part_of_its_wording(tmp_path: Path, dated_copy: bool) -> None:
+    plain = prompt("plain", text="Who runs Kellmark?")
+    dated = prompt("dated", text=f"{plain.text}\n\n(Asked as of 2026-11-20.)")
+    closed, asked = (plain, dated) if dated_copy else (dated, plain)
+    file = question_file(tmp_path / "all.jsonl", [closed, *(prompt(f"o{i}", text=f"office{i}?") for i in range(200))])
+    register = tmp_path / "register.jsonl"
+    assert webench("record", "--register", register, "--use", "closed", "--subject", "x", "--questions", file) == 0
+    ((match,),) = [overlap.matches for overlap in checked(register, [asked], tests=()).overlaps]
+    assert (match.kind, match.verdict) == ("same wording", "invalid")
+
+
 def test_an_accent_written_another_way_is_the_same_wording(register: Path, tmp_path: Path) -> None:
     text = "Quel h\u00f4tel a br\u00fbl\u00e9 \u00e0 K\u00e9lmark en f\u00e9vrier ?"
     closed = question_file(tmp_path / "accents.jsonl", [prompt("nfc", text=text)])
@@ -291,6 +315,37 @@ def test_two_items_of_one_site_are_not_one_page(register: Path, tmp_path: Path) 
     assert checked(register, asked).worst() == {"same": "weaker"}
 
 
+@pytest.mark.parametrize(
+    ("page", "other"),
+    [
+        ("https://example.org/PIIS0140-6736(20)30183-5", "https://example.org/PIIS0140-6736(20)30211-7"),
+        ("https://example.org/wiki/Moore's_law", "https://example.org/wiki/Moore's_paradox"),
+        ("https://example.org/list[a]one", "https://example.org/list[a]two"),
+    ],
+)
+@pytest.mark.parametrize("written", ["{}", "Report: {}", "['{}', 'https://example.org/b']", "[report]({})"])
+def test_pages_whose_addresses_hold_brackets_or_quotes_are_told_apart(
+    register: Path, tmp_path: Path, page: str, other: str, written: str
+) -> None:
+    built = question_file(tmp_path / "pages.jsonl", [prompt("a", text="Who sings?", source_url=page)])
+    assert webench("record", "--register", register, "--use", "built", "--subject", TABLE, "--questions", built) == 0
+    asked = [
+        prompt("same", text="Why?", sources=written.format(page)),
+        prompt("new", text="How?", sources=written.format(other)),
+    ]
+    assert checked(register, asked).worst() == {"same": "weaker"}
+
+
+def test_an_address_alone_in_its_field_is_never_cut(register: Path, tmp_path: Path) -> None:
+    built = question_file(tmp_path / "pages.jsonl", [prompt("a", text="Who?", source_url="https://example.org/a)one")])
+    assert webench("record", "--register", register, "--use", "built", "--subject", TABLE, "--questions", built) == 0
+    asked = [
+        prompt("same", text="Why?", sources={"first": ["https://example.org/a)one"]}),
+        prompt("new", text="How?", sources={"first": ["https://example.org/a)two"]}),
+    ]
+    assert checked(register, asked).worst() == {"same": "weaker"}
+
+
 def test_one_item_of_a_feed_is_a_page_of_its_own(register: Path, tmp_path: Path) -> None:
     feed = "https://example.org/item?id="
     many = [prompt(f"m{i}", text=f"question number{i} on topic{i}", source_url=f"{feed}{i}") for i in range(40)]
@@ -327,7 +382,7 @@ def test_questions_that_name_no_page_are_counted_on_both_sides(register: Path) -
 def test_a_suite_given_as_two_runs_counts_each_question_once(register: Path, tmp_path: Path) -> None:
     runs = [run_folder(tmp_path / name, [prompt("a"), prompt("b")], ["a", "b"]) for name in ("one", "two")]
     selection = QuestionSelection(refs=tuple(map(str, runs)), data_sets=ROOT / "data_sets")
-    assert len(record_questions(register, selection, use="read", subjects=["x"]).questions) == 2
+    assert len(record_questions(register, selection, use="read", subjects=["x"], repo=ROOT).questions) == 2
     report = check_questions(register, selection)
     assert (report.question_ids, report.page_unknown) == (("a", "b"), 2)
 
@@ -452,6 +507,8 @@ def test_every_match_is_written_to_out(register: Path, tmp_path: Path) -> None:
     assert webench("check", *argv) == 1
     report = OverlapReport.model_validate_json(out.read_bytes())
     assert report.question_ids == ("new", "free") and report.worst() == {"new": "invalid"}
+    limits = (report.close_likeness, report.similar_likeness, report.feed_questions)
+    assert limits == (CLOSE, SIMILAR, FEED_QUESTIONS)
 
 
 def test_out_never_replaces_what_the_check_reads(register: Path, tmp_path: Path) -> None:
@@ -462,6 +519,55 @@ def test_out_never_replaces_what_the_check_reads(register: Path, tmp_path: Path)
         before = out.read_bytes() if out.exists() else None
         assert webench("check", *argv, "--out", out) == 2
         assert (out.read_bytes() if out.exists() else None) == before
+
+
+def test_out_in_another_letter_case_never_replaces_the_register(register: Path, tmp_path: Path) -> None:
+    out = tmp_path / register.name.upper()
+    if not out.exists():
+        pytest.skip("this disk tells letter case apart")
+    before = register.read_bytes()
+    asked = question_file(tmp_path / "asked.jsonl", [prompt("new")])
+    assert webench("check", "--register", register, "--questions", asked, "--out", out) == 2
+    assert register.read_bytes() == before
+
+
+def test_out_by_another_name_of_the_register_is_refused(register: Path, tmp_path: Path) -> None:
+    (out := tmp_path / "linked.jsonl").hardlink_to(register)
+    asked = question_file(tmp_path / "asked.jsonl", [prompt("new")])
+    assert webench("check", "--register", register, "--questions", asked, "--out", out) == 2
+    assert out.samefile(register)
+
+
+@pytest.mark.parametrize("command", ["record", "check", "uses"])
+def test_a_folder_given_as_the_register_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str
+) -> None:
+    asked = question_file(tmp_path / "asked.jsonl", [prompt("new")])
+    given: list[str | Path] = [] if command == "uses" else ["--questions", asked]
+    use = ["--use", "closed", "--subject", "final"] if command == "record" else []
+    assert webench(command, "--register", tmp_path, *given, *use) == 2
+    assert f"--register {tmp_path} is a folder" in capsys.readouterr().err
+
+
+def test_a_folder_given_as_out_is_refused(register: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    asked = question_file(tmp_path / "asked.jsonl", [prompt("new")])
+    (out := tmp_path / "reports").mkdir()
+    assert webench("check", "--register", register, "--questions", asked, "--out", out) == 2
+    assert f"--out {out} is a folder" in capsys.readouterr().err
+
+
+def test_a_register_inside_the_repo_is_not_recorded_to(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (repo := tmp_path / "repo").mkdir()
+    (elsewhere := tmp_path / "elsewhere").mkdir()
+    monkeypatch.chdir(elsewhere)
+    asked = question_file(tmp_path / "asked.jsonl", [prompt("new")])
+    use = ["--questions", str(asked), "--use", "closed", "--subject", "final"]
+    for given in ("register.jsonl", str(repo / "new" / "register.jsonl")):
+        assert cli.run(["questions", "record", "--register", given, *use], root=repo) == 2
+        assert "is inside this repo" in capsys.readouterr().err
+    assert list(repo.iterdir()) == []
 
 
 def test_out_never_replaces_a_suite_given_by_name_or_its_files(register: Path, tmp_path: Path) -> None:
@@ -530,7 +636,7 @@ def test_other_commands_still_read_one_value_after_a_flag_that_is_a_list_here() 
 def test_only_the_named_split_of_a_suite_is_recorded(tmp_path: Path) -> None:
     register = tmp_path / "register.jsonl"
     picked = QuestionSelection(refs=("v2-research",), data_sets=V2_ROOT / "data_sets", split="pick")
-    record_questions(register, picked, use="read", subjects=["a first look"], on=date(2026, 1, 5))
+    record_questions(register, picked, use="read", subjects=["a first look"], repo=ROOT, on=date(2026, 1, 5))
     (use,) = read_register(register).uses
     rows = [*v2_rows("scale_r21"), *v2_rows("scale_r22")]
     assert [question.id for question in use.questions] == [row["id"] for row in rows if row["split"] == "pick"]

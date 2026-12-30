@@ -129,7 +129,11 @@ class RegisterMissing(WebenchError):
 
 
 class NotALocalFile(WebenchError):
-    """An ``s3://`` location where ``webench questions`` reads or writes a local file."""
+    """An ``s3://`` location or a folder where ``webench questions`` reads or writes a local file."""
+
+
+class RegisterInRepo(WebenchError):
+    """``questions record`` was given a register inside this public repo, where a commit could publish it."""
 
 
 class NothingBuiltTheSubject(WebenchError):

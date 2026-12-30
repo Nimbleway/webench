@@ -7,7 +7,7 @@ from pathlib import Path
 from webench.api.models import ExitCode
 from webench.api.runtime import Runtime
 from webench.api.setup import read_ids
-from webench.errors import ReportOverwritesInput
+from webench.errors import RegisterInRepo, ReportOverwritesInput
 from webench.models import Record
 from webench.questions.overlap import OverlapReport, overlap_report
 from webench.questions.register import QuestionUse, RegisteredQuestion, Use, read_register, registered
@@ -31,19 +31,31 @@ def _selected(selection: QuestionSelection) -> tuple[RegisteredQuestion, ...]:
     return tuple(dict.fromkeys(registered(question) for question in found))
 
 
+def _is_within(path: Path, place: Path) -> bool:
+    """Whether ``path`` is ``place`` or inside it, by any name: a disk may not tell letter case apart."""
+    at = path.resolve()
+    return at.is_relative_to(place.resolve()) or (
+        place.exists() and any(up.exists() and up.samefile(place) for up in (at, *at.parents))
+    )
+
+
 def record_questions(
     register: Path,
     selection: QuestionSelection | None,
     *,
     use: Use,
     subjects: Sequence[str],
+    repo: Path,
     on: date | None = None,
     none_because: str | None = None,
     note: str | None = None,
 ) -> QuestionUse:
     """Append one use to ``register``, which starts with its first. No ``selection`` when ``none_because`` says why no
     question built the subjects. Refuses no use: one that already happened belongs in the register, wrong or not.
+    RegisterInRepo when ``register`` is inside ``repo``, this checkout, by any path.
     CorruptRecord when ``register`` is something else, or its last use was cut short, which appending would drop."""
+    if _is_within(register, repo):
+        raise RegisterInRepo(f"--register {register} is inside this repo, which is public: give a path outside it")
     clock = Runtime().clock
     recorded = QuestionUse(
         use=use,
@@ -63,7 +75,7 @@ def record_questions(
 
 def _refuse_replacing(out: Path, inputs: Iterable[Path]) -> None:
     """ReportOverwritesInput when ``out`` is one of the inputs, or inside one that is a folder."""
-    if read := [path for path in inputs if out.resolve().is_relative_to(path.resolve())]:
+    if read := [path for path in inputs if _is_within(out, path)]:
         raise ReportOverwritesInput(f"--out {out} would write into {read[0]}, which this command reads")
 
 

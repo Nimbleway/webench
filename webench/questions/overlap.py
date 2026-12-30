@@ -67,6 +67,9 @@ class OverlapReport(Record):
     """The register's questions of which the same is true."""
     feeds: int
     """Pages left out of the comparison as feeds (``FEED_QUESTIONS``)."""
+    close_likeness: float = CLOSE
+    similar_likeness: float = SIMILAR
+    feed_questions: int = FEED_QUESTIONS
 
     def worst(self) -> dict[str, Verdict]:
         """Each matched question's worst verdict."""
@@ -80,7 +83,7 @@ class _Known:
     checked have no say in it: the same question must get the same verdict in any batch."""
 
     def __init__(self, questions: Sequence[RegisteredQuestion]) -> None:
-        wordings = {question.wording_sha256: question.words for question in questions}
+        wordings = {q.wording_sha256: {*q.words, *q.task_words} for q in questions}
         holding = Counter(word for words in wordings.values() for word in words)
         # 1 + n/count, not n/count: in a small register a word that every question holds would weigh nothing, and two
         # near-copies would look unlike.
@@ -93,8 +96,8 @@ class _Known:
         )
         self.feeds = frozenset(page for page, count in named.items() if count > FEED_QUESTIONS)
 
-    def length(self, question: RegisteredQuestion) -> float:
-        return math.sqrt(sum(self.weights.get(word, self.new_word) for word in question.words))
+    def length(self, words: Iterable[str]) -> float:
+        return math.sqrt(sum(self.weights.get(word, self.new_word) for word in words))
 
 
 @dataclass(frozen=True)
@@ -104,37 +107,70 @@ class _Found:
     likeness: float | None = None
 
 
+@dataclass(frozen=True)
+class _Wording:
+    """One set of words a question is compared by: all of its own, or those of a job's task."""
+
+    words: tuple[str, ...]
+    has_instructions: bool
+
+
+def _wordings(question: RegisteredQuestion) -> list[_Wording]:
+    whole = _Wording(question.words, has_instructions=bool(question.task_words))
+    return [whole, _Wording(question.task_words, has_instructions=False)] if question.task_words else [whole]
+
+
+@dataclass(frozen=True, eq=False)
+class _Held:
+    """An earlier question's wording: the question's place in its use, and the wording's length. Equal to itself alone:
+    a job's two wordings can have one length."""
+
+    place: int
+    length: float
+
+
 class _Earlier:
     """The questions of one use, indexed by each thing a match is found by."""
 
     def __init__(self, questions: Sequence[RegisteredQuestion], known: _Known) -> None:
         self.questions = questions
-        self.weights = known.weights
-        self.lengths = [known.length(question) for question in questions]
+        self.known = known
         self.ids = {question.id for question in questions}
         self.by_wording = {wording: q.id for q in questions for wording in q.wording_sha256}
         self.by_page = {page: q.id for q in questions for page in q.page_sha256 if page not in known.feeds}
-        self.by_word: defaultdict[str, list[int]] = defaultdict(list)
-        for index, question in enumerate(questions):
-            for word in question.words:
-                self.by_word[word].append(index)
+        self.by_word: defaultdict[str, list[_Held]] = defaultdict(list)
+        self.by_word_with_instructions: defaultdict[str, list[_Held]] = defaultdict(list)
+        for place, question in enumerate(questions):
+            for wording in _wordings(question):
+                held = _Held(place, known.length(wording.words))
+                index = self.by_word_with_instructions if wording.has_instructions else self.by_word
+                for word in wording.words:
+                    index[word].append(held)
 
-    def likenesses(self, question: RegisteredQuestion, length: float) -> dict[int, float]:
+    def likenesses(self, question: RegisteredQuestion) -> dict[int, float]:
         """How alike each earlier question that shares a word is, by its place in ``questions``: the cosine of the two
-        sets of words, a rarer word counting more. 1 for the same words."""
-        shared: defaultdict[int, float] = defaultdict(float)
-        for word in question.words:
-            for index in self.by_word.get(word, ()):
-                shared[index] += self.weights[word]
-        return {index: weight / (length * self.lengths[index]) for index, weight in shared.items()}
+        sets of words, a rarer word counting more. 1 for the same words. The most alike of their wordings count, but
+        never the whole of one job against the whole of another: they can share their instructions alone."""
+        alike: dict[int, float] = {}
+        for wording in _wordings(question):
+            indexes = [self.by_word] if wording.has_instructions else [self.by_word, self.by_word_with_instructions]
+            shared: defaultdict[_Held, float] = defaultdict(float)
+            for word in wording.words:
+                for index in indexes:
+                    for held in index.get(word, ()):
+                        shared[held] += self.known.weights[word]
+            length = self.known.length(wording.words)
+            for held, weight in shared.items():
+                alike[held.place] = max(alike.get(held.place, 0), weight / (length * held.length))
+        return alike
 
-    def find(self, question: RegisteredQuestion, length: float) -> _Found | None:
+    def find(self, question: RegisteredQuestion) -> _Found | None:
         """The strongest match of ``question``, None when nothing is shared."""
         if question.id in self.ids:
             return _Found("id", question.id)
         if same := next((sha for sha in question.wording_sha256 if sha in self.by_wording), None):
             return _Found("same wording", self.by_wording[same])
-        alike = self.likenesses(question, length)
+        alike = self.likenesses(question)
         nearest = max(alike, key=alike.__getitem__, default=None)
         if nearest is not None and alike[nearest] >= CLOSE:
             return _Found("close wording", self.questions[nearest].id, alike[nearest])
@@ -181,7 +217,7 @@ def overlap_report(
                 likeness=None if found.likeness is None else round(found.likeness, 3),
             )
             for question in questions
-            if (found := earlier.find(question, known.length(question)))
+            if (found := earlier.find(question))
         )
         if matches:
             overlaps.append(
