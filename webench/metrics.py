@@ -51,7 +51,7 @@ class VendorConfigResult(Record):
     measured_cost_share: float | None = None
     tier: int | None = None  # the board's statistical tier under ``all_asked`` (report.tiers); None when unscored
     tier_both_scored: int | None = None  # the same under ``both_scored``
-    # seconds of vendor time by which each twentieth of the asked questions was answered; None from where none was
+    # how many seconds each asked question took the vendor, in rising order; None, last, for one never answered
     arrivals_s: tuple[float | None, ...] | None = None
 
 
