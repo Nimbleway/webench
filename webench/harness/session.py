@@ -96,7 +96,7 @@ class HarnessPlan(Record):
     settings: HarnessSettings
     programs: Programs
     budgets: dict[str, QuestionBudget]  # by prompt id; a question missing here has no budget
-    keys: dict[str, str]  # the provider and model keys the CLI gets, by variable name
+    keys: dict[str, str]  # the provider and model keys the CLI gets; Codex reads its own under ``cli_key``
     server_key_names: list[str]  # those of ``keys`` its MCP server reads: never the model's
     codex_auth: Path | None = None  # a Codex login file, copied into each home and removed with it
     prices: ModelPrices | None = None  # None (a Codex login): a run's model cost is known only if the CLI reports it
