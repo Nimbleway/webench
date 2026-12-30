@@ -52,12 +52,16 @@ class Rules:
     readers_to_drop: int
     reasons: Mapping[str, str]
     sha256: str
+    """Of the rules file and ``PROMPT``: a reading made with either changed is never reused."""
 
 
 def load_rules(path: Path | None) -> Rules:
-    """The rules of `path`, else the packaged ones. ReviewError for an unknown key or a value of the wrong kind."""
+    """The rules of `path`, else the packaged ones. ReviewError for broken TOML, an unknown key or a wrong value."""
     data = path.read_bytes() if path else files("question_generation").joinpath(RULES_FILE).read_bytes()
-    table = tomllib.loads(data.decode())
+    try:
+        table = tomllib.loads(data.decode())
+    except tomllib.TOMLDecodeError as ex:
+        raise ReviewError(f"{path or RULES_FILE} isn't TOML: {ex}") from ex
     needed, reasons = table.get("readers_to_drop"), table.get("reasons")
     usable = (
         set(table) == {"readers_to_drop", "reasons"}
@@ -70,7 +74,18 @@ def load_rules(path: Path | None) -> Rules:
     )
     if not usable or not isinstance(needed, int) or not isinstance(reasons, dict):
         raise ReviewError(f"{path or RULES_FILE}: needs readers_to_drop (1 or 2) and a [reasons] table of texts")
-    return Rules(needed, reasons, hashlib.sha256(data).hexdigest())
+    return Rules(needed, reasons, hashlib.sha256(data + PROMPT.encode()).hexdigest())
+
+
+def load_labels(path: Path) -> dict[str, bool]:
+    """A person's decisions, question id to whether they left it out. ReviewError for anything else."""
+    try:
+        labels = json.loads(path.read_text())
+    except json.JSONDecodeError as ex:
+        raise ReviewError(f"{path} isn't JSON: {ex}") from ex
+    if not isinstance(labels, dict) or not all(isinstance(left_out, bool) for left_out in labels.values()):
+        raise ReviewError(f"{path}: needs one object of question id to true (left out) or false (kept)")
+    return labels
 
 
 def prompt(question: Json, rules: Rules, today: str) -> str:
@@ -106,11 +121,16 @@ def _query_sha256(question: Json) -> str:
 
 
 def _earlier(path: Path, questions: Sequence[Json], rules: Rules) -> dict[tuple[str, str], Json]:
-    """The folder's readings of these questions by question and reader. ReviewError if made by other rules or texts."""
+    """The folder's readings of these questions by question and reader. ReviewError if made by other rules or texts.
+    A last line cut off when an earlier run was stopped is removed, so the next reading starts on a line of its own."""
     if not path.exists():
         return {}
+    text = path.read_text()
+    whole = text[: text.rfind("\n") + 1]
+    if whole != text:
+        path.write_text(whole)
     texts = {question["id"]: _query_sha256(question) for question in questions}
-    readings = [json.loads(line) for line in path.read_text().splitlines()]
+    readings = [json.loads(line) for line in whole.splitlines()]
     if any(r["rules_sha256"] != rules.sha256 or texts.get(r["id"]) != r["query_sha256"] for r in readings):
         raise ReviewError(f"{path} was read by other rules or holds other questions; use another --out")
     return {(r["id"], r["reader"]): r for r in readings}
@@ -119,8 +139,8 @@ def _earlier(path: Path, questions: Sequence[Json], rules: Rules) -> dict[tuple[
 async def review(llm: Asker, source: Path, out: Path, rules: Rules, *, today: str) -> Json:
     """Read `source`'s questions, write the kept ones and the report to `out`, and return the report."""
     questions = read_set(source)
-    if source.resolve() in (out.resolve(), (out / KEPT_FILE).resolve()):
-        raise ReviewError("--out is the set being read; use another folder")
+    if out.resolve().is_relative_to(source.resolve()) or source.resolve() == (out / KEPT_FILE).resolve():
+        raise ReviewError("--out is in the set being read; use another folder")
     if missing := [str(q.get("id")) for q in questions if not all(q.get(key) for key in ("id", "tool", "query"))]:
         raise ReviewError(f"{len(missing)} questions lack an id, a tool or a query: {', '.join(missing[:5])}")
     if len({question["id"] for question in questions}) < len(questions):
@@ -165,6 +185,7 @@ def summary(questions: Sequence[Json], readings: Mapping[tuple[str, str], Json],
     n_read = len(questions) - len(unread)
     return {
         "questions": len(questions),
+        "ids": [question["id"] for question in questions],
         "kept": n_read - len(left_out),
         "left_out": left_out,
         "reasons": dict(Counter(name for row in left_out for name in sorted(set(row["reasons"].values())))),
@@ -175,7 +196,8 @@ def summary(questions: Sequence[Json], readings: Mapping[tuple[str, str], Json],
 
 
 def against_labels(report: Json, dropped: set[str], known: set[str]) -> Json:
-    """The review set against a person's decisions on the same questions: `dropped` of the `known` ids."""
+    """The review set against a person's decisions: `dropped` of the `known` ids. Ids not in the set don't count."""
+    known = known & set(report["ids"])
     left_out = {row["id"] for row in report["left_out"]} & known
     unread = set(report["unread"]) & known
     dropped, kept = dropped & known - unread, known - dropped - unread

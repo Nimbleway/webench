@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from question_generation import review
+from question_generation import cli, review
 from question_generation.records import Json
 
 QUESTIONS = [
@@ -89,9 +89,35 @@ def test_a_folder_read_by_other_rules_is_refused(source: Path, tmp_path: Path) -
         run(ReaderLLM(both("keep", "keep")), source, tmp_path / "out", review.load_rules(file))
 
 
-def test_the_set_being_read_is_never_overwritten(source: Path) -> None:
+def test_a_question_whose_text_changed_is_never_given_its_old_reading(source: Path, tmp_path: Path) -> None:
+    run(ReaderLLM(both("keep", "keep")), source, tmp_path / "out")
+    edited = [QUESTIONS[0] | {"query": "When did the other bridge open?"}, QUESTIONS[1]]
+    (source / "questions.jsonl").write_text("".join(json.dumps(q) + "\n" for q in edited))
+    with pytest.raises(review.ReviewError, match="other questions"):
+        run(ReaderLLM({}), source, tmp_path / "out")
+
+
+def test_a_question_id_held_twice_is_refused(source: Path, tmp_path: Path) -> None:
+    (source / "questions.jsonl").write_text((json.dumps(QUESTIONS[0]) + "\n") * 2)
+    with pytest.raises(review.ReviewError, match="twice"):
+        run(ReaderLLM({}), source, tmp_path / "out")
+
+
+def test_a_reading_cut_off_when_a_run_was_stopped_is_asked_again(source: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    run(ReaderLLM(both("keep", "keep")), source, out)
+    lines = (out / "readings.jsonl").read_text().splitlines(keepends=True)
+    (out / "readings.jsonl").write_text("".join(lines[:3]) + lines[3][:20])
+    again = ReaderLLM(both("keep", "keep"))
+    assert run(again, source, out)["unread"] == []
+    assert len(again.asked) == 1
+    assert len([json.loads(line) for line in (out / "readings.jsonl").read_text().splitlines()]) == 4
+
+
+@pytest.mark.parametrize("folder", [".", "reviewed"])
+def test_a_folder_in_the_set_being_read_is_refused(source: Path, folder: str) -> None:
     with pytest.raises(review.ReviewError, match="another folder"):
-        run(ReaderLLM({}), source, source)
+        run(ReaderLLM({}), source, source / folder)
 
 
 @pytest.mark.parametrize("text", ["", "readers_to_drop = 3\n[reasons]\na = 'b'\n", "readers_to_drop = 1\n[reasons]\n"])
@@ -102,8 +128,47 @@ def test_unusable_rules_are_refused(tmp_path: Path, text: str) -> None:
         review.load_rules(file)
 
 
+def test_broken_toml_is_refused_naming_the_file(tmp_path: Path) -> None:
+    file = tmp_path / "rules.toml"
+    file.write_text("readers_to_drop = \n")
+    with pytest.raises(review.ReviewError, match="rules.toml isn't TOML"):
+        review.load_rules(file)
+
+
+@pytest.mark.parametrize("text", ["{", "[]", '{"q1": "yes"}'])
+def test_unusable_labels_are_refused_naming_the_file(tmp_path: Path, text: str) -> None:
+    file = tmp_path / "labels.json"
+    file.write_text(text)
+    with pytest.raises(review.ReviewError, match="labels.json"):
+        review.load_labels(file)
+
+
+@pytest.mark.parametrize(("second", "ends"), [("keep", None), ("boring", "1 questions unread")])
+def test_the_command_exits_with_an_error_only_while_a_question_is_unread(
+    source: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    second: str,
+    ends: str | None,
+) -> None:
+    labels = tmp_path / "labels.json"
+    labels.write_text('{"q1": true}')
+    monkeypatch.setattr(cli, "require_keys", lambda: None)
+    monkeypatch.setattr(cli, "LLM", lambda spend, concurrency: ReaderLLM(both("needs_no_web", second)))
+    flags = ["review", "--questions", str(source), "--out", str(tmp_path / "out"), "--labels", str(labels)]
+    args = cli.command(flags)
+    if ends:
+        with pytest.raises(SystemExit, match=ends):
+            cli.run_review(args)
+    else:
+        cli.run_review(args)
+    assert '"caught": 1' in capsys.readouterr().out
+
+
 def test_labels_count_what_was_caught_and_what_was_wrongly_left_out() -> None:
-    report = {"left_out": [{"id": "a"}, {"id": "b"}], "unread": ["e"]}
-    result = review.against_labels(report, dropped={"a", "c", "e"}, known={"a", "b", "c", "d", "e"})
+    report = {"ids": ["a", "b", "c", "d", "e"], "left_out": [{"id": "a"}, {"id": "b"}], "unread": ["e"]}
+    dropped = {"a", "c", "e", "not in the set"}
+    result = review.against_labels(report, dropped, known={"a", "b", "c", "d", *dropped})
     assert (result["caught"], result["of_dropped"], result["wrongly_left_out"], result["of_kept"]) == (1, 2, 1, 2)
     assert (result["missed_ids"], result["wrongly_left_out_ids"]) == (["c"], ["b"])

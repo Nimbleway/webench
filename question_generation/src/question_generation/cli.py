@@ -185,7 +185,7 @@ def run_review(args: argparse.Namespace) -> None:
     spend = Spend()
     try:
         rules = reviewing.load_rules(args.rules)
-        labels = json.loads(args.labels.read_text()) if args.labels else None
+        labels = reviewing.load_labels(args.labels) if args.labels else None
         today = date.today().isoformat()
         report = asyncio.run(
             reviewing.review(LLM(spend, args.concurrency), args.questions, args.out, rules, today=today)
