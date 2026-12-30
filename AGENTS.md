@@ -91,6 +91,7 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   only the configs its table names for the tiers it asks, and refuses a tier no selected config answers. `--labels`, `--ids` and `--limit` aren't recorded: pass them again. One writer per folder.
 - **`run` exits 1** when a call ended `our_error` or `pending`, or never ran: resume it. **`judge` exits 1** when a
   response couldn't be scored and prints the first reason; usually a judge or evidence vendor is out of credit.
+  Run again, `judge` takes the answers no attempt has tried first, then those that failed the fewest times.
 - **Per-label boards:** `board --labels` slices the run's answers by the suite's labels file as it is now, so
   runs of different labels can share one folder. Each `summary-<label>.md` names the label's prompts that weren't run.
 - **Tiers:** the board puts each scored vendor config of a tool in a statistical tier: tier 1 is the quality leader
@@ -108,8 +109,8 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   difference for repeated answers in the board's test split. With no such answers it removes any stale noise file.
   Each pass uses (mean − 1) / 9 over the scored dimensions listed for its tool in the report.
   `judge --dry-run` shows the answers a pass would judge and their estimated cost. Each priced verifier or judge
-  usage row counts toward `--max-usd`, even when another row has an unknown price. At the cap the judge
-  finishes answers already in flight. The noise section survives a resume with no pending calls. After running
+  usage row counts toward `--max-usd`, and so do a fact-check's web calls at list price, even when another cost is
+  unknown. At the cap the judge finishes answers already in flight. The noise section survives a resume with no pending calls. After running
   more calls, `board` writes it back (`judge_noise.json` stays throughout).
 - **One scorer version per verdict file;** `board --scorer-version` picks one when a run has several.
 

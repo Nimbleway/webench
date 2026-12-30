@@ -24,6 +24,8 @@ NIMBLE_UPSTREAM = (
     "https://mcp.nimbleway.com/mcp",
     "--bearer-env",
     "NIMBLE_API_KEY",
+    "--max-reply-bytes",
+    "8000000",
     "--price",
     "nimble",
     "--nimble-prices",

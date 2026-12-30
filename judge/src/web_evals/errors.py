@@ -61,6 +61,10 @@ class MissingModel(WebEvalsError, ValueError):
     """A role has no model: there is no default, the user names it."""
 
 
+class LiteLLMUnavailable(WebEvalsError, ValueError):
+    """A model that needs LiteLLM (any but Valar's) without a LiteLLM the ``litellm`` extra allows."""
+
+
 class EvidenceFromAnotherVersion(WebEvalsError, ValueError):
     """Evidence gathered under another judge version, which this one can't score."""
 
@@ -91,6 +95,11 @@ class ModelCallError(JudgeError):
 
 class JudgeNotConfigured(WebEvalsError):
     """A key is missing or refused: every answer would fail the same way."""
+
+
+class PageNotOpened(WebEvalsError):
+    """A page read whose provider answered, and said that it could not open the page: with the URL, the provider's
+    reason and the page's HTTP status. That says nothing about what the page states."""
 
 
 class EvidenceAuthError(WebEvalsError, RuntimeError):
