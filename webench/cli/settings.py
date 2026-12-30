@@ -719,7 +719,7 @@ HARNESS_ONLY_FLAGS = frozenset(
 
 
 def _names_something(given: list[str] | None) -> list[str] | None:
-    """A flag given an empty shell variable must not count as left out: ``--tests ""`` would check less."""
+    """``--tests ","`` must not count as left out: it would check less."""
     if given is not None and not any(part.strip(" ,") for part in given):
         raise ValueError("it names nothing")
     return given
@@ -743,7 +743,7 @@ class QuestionsRecord(QuestionSource):
     """Add one use of a list of questions to a register: ids and hashes, never a question's text."""
 
     # By its alias here and below: ``register`` itself is a method of every pydantic model's class.
-    register_file: Path = Field(alias="register", description="The register, a JSONL file; its first use starts it.")
+    register_file: str = Field(alias="register", description="The register, a JSONL file; its first use starts it.")
     use: Use = Field(
         description="built: they chose, fitted or tuned the subject. tested: they measured it. read: their results "
         "were looked at. closed: nobody may ask, count or tune on them."
@@ -767,13 +767,13 @@ class QuestionsCheck(QuestionSource):
     it built what is tested, or is closed."""
 
     questions: list[str] = Field(description=QuestionSource.model_fields["questions"].description)
-    register_file: Path = Field(alias="register", description="The register, a JSONL file.")
+    register_file: str = Field(alias="register", description="The register, a JSONL file.")
     tests: list[str] | None = Field(
         default=None,
         description="The subjects these questions are about to test, as the register names them. Without it only "
         "closed questions are refused: for questions that train, or whose results are counted.",
     )
-    out: Path | None = Field(default=None, description="Also write every match to this JSON file.")
+    out: str | None = Field(default=None, description="Also write every match to this JSON file.")
 
 
 class QuestionsReady(BaseModel):
@@ -781,13 +781,13 @@ class QuestionsReady(BaseModel):
     enough, and mixed like real use (AGENTS.md, 'Is a question set ready?'). Shows ids only. Exits 1 when it isn't."""
 
     questions: Path = Field(description="The finished set, a .jsonl file.")
-    register_file: Path = Field(alias="register", description="The register, a JSONL file.")
+    register_file: str = Field(alias="register", description="The register, a JSONL file.")
     limits: Path = Field(description="What the set has to meet, a TOML file.")
     use_on: date = Field(description="The day the questions will be asked, YYYY-MM-DD.")
     tests: list[str] | None = Field(
         default=None, description="The subjects the set is about to test, as the register names them."
     )
-    out: Path | None = Field(default=None, description="Also write the result to this JSON file.")
+    out: str | None = Field(default=None, description="Also write the result to this JSON file.")
 
     names_something = field_validator("tests")(_names_something)
 
@@ -795,7 +795,7 @@ class QuestionsReady(BaseModel):
 class QuestionsUses(BaseModel):
     """List a register's uses, one line each."""
 
-    register_file: Path = Field(alias="register", description="The register, a JSONL file.")
+    register_file: str = Field(alias="register", description="The register, a JSONL file.")
 
 
 class Questions(BaseModel):

@@ -1,6 +1,6 @@
 """A run's folder and its record files: paths, JSONL and JSON records, atomic writes, locks, opening a run."""
 
-from webench.store.files import SCHEMA_VERSION, append_jsonl, atomic_write, read_json_record, read_jsonl
+from webench.store.files import SCHEMA_VERSION, append_jsonl, atomic_write, parse_jsonl, read_json_record, read_jsonl
 from webench.store.folder import (
     RunFolder,
     check_run_hash,
@@ -30,6 +30,7 @@ __all__ = [
     "folder_name",
     "manifest_entries",
     "open_run",
+    "parse_jsonl",
     "read_json_record",
     "read_jsonl",
     "read_manifest",

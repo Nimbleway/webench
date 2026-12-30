@@ -322,6 +322,26 @@ def test_the_report_never_replaces_what_it_was_made_from(desk: Desk) -> None:
         assert (desk.folder / name).read_bytes() == before
 
 
+@pytest.mark.parametrize("flag", ["--register", "--out"])
+def test_a_folder_or_an_s3_location_is_no_file_to_read_or_write(
+    desk: Desk, capsys: pytest.CaptureFixture[str], flag: str
+) -> None:
+    for given in (str(desk.folder), "s3://bucket/file.jsonl"):
+        assert desk.ready(good_set(), flag, given) == 2
+        assert f"{flag} {given}" in capsys.readouterr().err
+
+
+def test_two_jobs_of_one_set_that_share_their_instructions_are_not_the_same_question(desk: Desk) -> None:
+    rules = "Answer as a table with one row per finding, cite every source by name, and leave out what is uncertain."
+    rows = good_set()
+    for row in rows[:2]:
+        row.update(instructions=rules, task=row["query"], query=f"{rules} {row['query']}")
+    assert desk.failed([_checked(row) for row in rows]) == set()
+    copy = f"{rules.replace('uncertain', 'doubtful')} {rows[0]['task']}"
+    rows[1] = {**rows[1], "query": copy, "instructions": None, "task": None}
+    assert desk.failed([_checked(row) for row in rows]) == {"overlap"}
+
+
 def test_a_question_as_the_generator_writes_it_passes_the_checks_of_its_making(desk: Desk) -> None:
     """The file is what `question-generation` writes, byte for byte (its own test holds it to that). ``found_share``
     is added by its `hard` step."""

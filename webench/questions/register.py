@@ -6,9 +6,9 @@ to whoever reads the register. The hashes don't stop someone who guesses words: 
 as private as the questions.
 """
 
-import json
 import re
 import unicodedata
+from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -18,15 +18,29 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from webench.errors import CorruptRecord, RegisterMissing
 from webench.hashing import sha256_hex
 from webench.models import Record
-from webench.store.files import read_jsonl
+from webench.store.files import parse_jsonl
 
 Use = Literal["built", "tested", "read", "closed"]
 """What was done with the questions: they ``built`` a part of WebRouter or the judge (chose, fitted or tuned it),
 ``tested`` one, or their results were ``read``; or they are ``closed``: nobody may ask, count or tune on them."""
 WORD_HASH_CHARS = 8  # 32 bits: two of a hundred thousand different words share a hash about once
-# Up to the next address, or a backslash: JSON writes a line break or a quote with one.
-_ADDRESS = re.compile(r"https?://(?:(?!https?://)[^\s\"'<>)\]\\])+")
-_WORD = re.compile(r"\w{3,}")
+_WHOLE_ADDRESS = re.compile(r"https?://(?:(?!https?://)\S)+")
+# In a text, up to the next address, a quote, a bracket the address didn't open, or a backslash (a list written as text
+# escapes with one).
+_IN_ADDRESS = r"[^\s\"'<>()\[\]\\]"
+_ADDRESS_IN_TEXT = re.compile(
+    rf"https?://(?:(?!https?://)(?:{_IN_ADDRESS}|\({_IN_ADDRESS}*\)|\[{_IN_ADDRESS}*\]|(?<=\w)'(?=\w)))+"
+)
+# What a run adds to a question's text (``Prompt.asked_text``).
+_ASKED_AS_OF = re.compile(r"\s*\(Asked as of \d{4}-\d{2}-\d{2}\.\)\s*$", re.IGNORECASE)
+# Chinese, Japanese, Thai, Lao, Burmese and Khmer: scripts that put no space between words.
+_UNSPACED = (
+    "\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3005-\u3007\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\U00020000-\U0003ffff"
+)
+_WORD = re.compile(rf"(?P<unspaced>[{_UNSPACED}]+)|[^\s{_UNSPACED}]+")
+
+# What a mailing, an ad or a share adds to a page's address.
+_TRACKING = re.compile(r"(utm_\w+|gclid|fbclid|msclkid|mc_[ce]id|igshid|ref_src)(=|$)")
 
 Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
@@ -52,14 +66,19 @@ class Question(BaseModel):
     required_sources: object = None
 
 
+_PAGE_FIELDS = frozenset({"source_url", "linked_urls", "url", "source_urls", "sources", "required_sources"})
+
+
 class RegisteredQuestion(Record):
     id: str
     wording_sha256: tuple[Sha256, ...] = Field(min_length=1)
     """Of the whole question and, for a job, of its task alone."""
     words: tuple[str, ...]
+    """Of the whole question."""
+    task_words: tuple[str, ...] = ()
+    """Of a job's task alone, whose instructions many jobs share. Empty when the row doesn't keep the two apart."""
     page_sha256: tuple[Sha256, ...]
-    """Two for an address with a query. Empty when the question's row names no page: then nothing can be said about a
-    shared one."""
+    """Empty when the question's row names no page: then nothing can be said about a shared one."""
 
 
 class QuestionUse(Record):
@@ -80,41 +99,71 @@ class QuestionUse(Record):
 
 
 def _normalized(text: str) -> str:
-    """What two wordings share when they differ in letter case, spacing or punctuation alone."""
-    # NFC: an accent can be one character or two, and the second would split its word.
-    return re.sub(r"\W+", " ", unicodedata.normalize("NFC", text).lower()).strip()
+    """What two wordings share when they differ in letter case, spacing, punctuation or the date asked alone."""
+    # NFKC: an accent can be one character or two, and Japanese writes Q1 at two widths.
+    folded = unicodedata.normalize("NFKC", _ASKED_AS_OF.sub("", text)).lower()
+    # A mark is no letter to ``\w``, but Thai and Hindi write vowels as marks.
+    return " ".join("".join(c if c.isalnum() or unicodedata.category(c)[0] == "M" else " " for c in folded).split())
 
 
-def page_sha256(address: str) -> set[str]:
-    """The hash two addresses share when they differ in scheme, ``www.``, query, fragment or a last slash alone; and
-    one with the query, which can be all that tells one item of a site from the next."""
+def _word_hashes(wording: str) -> tuple[str, ...]:
+    """The hash of every word of a normalized wording, however short. Where a script puts no space between words, of
+    each pair of neighbouring characters instead."""
+    words: set[str] = set()
+    for run in _WORD.finditer(wording):
+        text = run.group()
+        words |= {text[i : i + 2] for i in range(len(text) - 1)} if run["unspaced"] and len(text) > 1 else {text}
+    return tuple(sorted({sha256_hex(word.encode())[:WORD_HASH_CHARS] for word in words}))
+
+
+def _addresses(named: object) -> Iterator[str]:
+    """Every address in what a page field holds, at any depth. One that is a whole text is taken with every bracket and
+    quote in it: cut there, two pages would count as one."""
+    if isinstance(named, dict):
+        named = [*named, *named.values()]
+    if isinstance(named, list):
+        for part in named:
+            yield from _addresses(part)
+    elif isinstance(named, str):
+        whole = _WHOLE_ADDRESS.fullmatch(named.strip())
+        yield from [whole.group()] if whole else _ADDRESS_IN_TEXT.findall(named)
+
+
+def page_sha256(address: str) -> str:
+    """The hash two addresses share when they differ in scheme, ``www.``, tracking tags, fragment or a last slash
+    alone. The rest of the query counts: it can be all that tells one item of a site from the next."""
     whole = re.sub(r"^https?://(www\.)?|#.*$", "", address.lower())
     page, _, query = whole.partition("?")
-    page = page.rstrip("/")
-    return {sha256_hex(name.encode()) for name in ((page, f"{page}?{query}") if query else (page,))}
+    kept = sorted(part for part in query.split("&") if part and not _TRACKING.match(part))
+    return sha256_hex("?".join([page.rstrip("/"), *(["&".join(kept)] if kept else [])]).encode())
 
 
 def registered(question: Question) -> RegisteredQuestion:
     whole, task = _normalized(question.query), _normalized(question.task or "")
-    asks = task if question.instructions and task and task in whole else whole
-    row = json.dumps(
-        question.model_dump(mode="json", exclude={"id", "query", "instructions", "task", "split"}), ensure_ascii=False
-    )
-    pages = {sha for address in _ADDRESS.findall(row) for sha in page_sha256(address.rstrip(".,;"))}
-    words = {sha256_hex(word.encode())[:WORD_HASH_CHARS] for word in _WORD.findall(asks)}
+    is_job = bool(question.instructions and task and task in whole)
+    named = question.model_dump(mode="json", include=set(_PAGE_FIELDS))
+    pages = {page_sha256(address.rstrip(".,;")) for address in _addresses(named)}
     return RegisteredQuestion(
         id=question.id,
-        wording_sha256=tuple(sorted({sha256_hex(wording.encode()) for wording in (whole, asks)})),
-        words=tuple(sorted(words)),
+        wording_sha256=tuple(sorted({sha256_hex(wording.encode()) for wording in (whole, task if is_job else whole)})),
+        words=_word_hashes(whole),
+        task_words=_word_hashes(task) if is_job else (),
         page_sha256=tuple(sorted(pages)),
     )
 
 
-def read_register(path: Path) -> list[QuestionUse]:
-    """Every use in the register, in the order recorded. RegisterMissing when there is no file, and CorruptRecord when
-    it holds no use or its last one was cut short: a check would pass the questions it never compared."""
+class Register(Record):
+    sha256: Sha256
+    uses: tuple[QuestionUse, ...]
+
+
+def read_register(path: Path) -> Register:
+    """Every use in the register, in the order recorded, and the sha256 of the bytes they were read from.
+    RegisterMissing when there is no file, and CorruptRecord when it holds no use or its last one was cut short: a
+    check would pass the questions it never compared."""
     if not path.is_file():
         raise RegisterMissing(f"{path}: no question register there; fix --register, or record a first use")
-    if not (uses := read_jsonl(path, QuestionUse, appended=False)):
+    data = path.read_bytes()
+    if not (uses := parse_jsonl(data, QuestionUse, where=path, appended=False)):
         raise CorruptRecord(f"{path}: the register holds no use")
-    return uses
+    return Register(sha256=sha256_hex(data), uses=tuple(uses))
