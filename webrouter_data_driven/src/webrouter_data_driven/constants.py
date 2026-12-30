@@ -80,7 +80,7 @@ DATA_DRIVEN_REASON_TIERS = "{reason}; {tool} backends {order}, by the {measured}
 """The reason's tail when the router ranks a measured method's backends and tiers from its method table."""
 
 DATA_DRIVEN_MARGINS: Mapping[str | None, float] = MappingProxyType(
-    {None: 2.0, "accurate": 0.0, "cheap": 5.0, "fast": 5.0}
+    {None: 3.0, "accurate": 0.0, "cheap": 5.0, "fast": 5.0}
 )
 """By the preference: how many quality points below the best a tier may be and still count as its equal, for rows with
 arrival times. A call that prefers ``accurate`` has none: it asked for the best."""

@@ -22,7 +22,7 @@ def _row(provider: str, quality: float, cost: float, seconds: list[float | None]
 
 
 BEST = _row("best", 0.90, 0.5, [100])
-NEAR = _row("near", 0.885, 0.1, [90])
+NEAR = _row("near", 0.875, 0.1, [90])
 CHEAP = _row("cheap", 0.86, 0.01, [40])
 QUICK = _row("quick", 0.855, 0.3, [20])
 WEAK = _row("weak", 0.60, 0.001, [5])
