@@ -211,15 +211,24 @@ def fact_check(
     return _report(req, checks, coverage.get("claims_to_check"), verification, ledger, answer=answer, cfg=cfg)
 
 
+def _claim_key(claim_id: str | int, text: str) -> tuple[str, str]:
+    """A claim as a report's claims are matched to the listed ones: its id, and its text whatever the case and spacing.
+    By id alone, a claim changed after the search would pass for the one listed before it."""
+    return requirement_key(claim_id), " ".join(text.split()).casefold()
+
+
 def _with_claims_left_out(verification: ReportVerification, listed: list[dict[str, Any]]) -> ReportVerification:
-    """``verification`` with each ``listed`` claim that none of its claims names by id (``requirement_key``) added after
-    them as ``unverifiable``: the verifier's silence about a claim must not read as fine."""
-    ids = [getattr(claim, "id", None) for claim in verification.claims]
-    named = {requirement_key(i) for i in ids if i is not None}
+    """``verification`` with each ``listed`` claim that is none of its claims (``_claim_key``) added after them as
+    ``unverifiable``: the verifier's silence about a claim must not read as fine."""
+    reported = {
+        _claim_key(claim_id, claim.claim)
+        for claim in verification.claims
+        if (claim_id := getattr(claim, "id", None)) is not None
+    }
     left_out = [
         ReportClaim.model_validate({"id": claim["id"], "claim": claim["claim"], "verdict": "unverifiable"})
         for claim in listed
-        if requirement_key(claim["id"]) not in named
+        if _claim_key(claim["id"], claim["claim"]) not in reported
     ]
     return verification.model_copy(update={"claims": [*verification.claims, *left_out]})
 
