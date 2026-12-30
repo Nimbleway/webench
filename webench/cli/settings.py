@@ -788,12 +788,23 @@ class QuestionsUses(BaseModel):
     register_file: str = Field(alias="register", description="The register, a JSONL file.")
 
 
+class QuestionsAnswers(BaseModel):
+    """Read saved answers for a count: none to a closed question or one close to it, each with its own log and score.
+    Use it for every count over old runs; a folder's name doesn't say what is in it."""
+
+    register_file: str = Field(alias="register", description="The register, a JSONL file.")
+    run: list[Path] = Field(min_length=1, description="The run folders.")
+    out: str = Field(description="The JSONL file to write, one answer a line.")
+    scorer_version: str | None = Field(default=None, description="Whose verdicts count, when a run has several.")
+
+
 class Questions(BaseModel):
     """Which questions were used for what, and whether a planned use overlaps an earlier one."""
 
     record: CliSubCommand[QuestionsRecord] = Field(description=QuestionsRecord.__doc__)
     check: CliSubCommand[QuestionsCheck] = Field(description=QuestionsCheck.__doc__)
     uses: CliSubCommand[QuestionsUses] = Field(description=QuestionsUses.__doc__)
+    answers: CliSubCommand[QuestionsAnswers] = Field(description=QuestionsAnswers.__doc__)
 
 
 class Webench(BaseSettings):

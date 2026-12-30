@@ -1,5 +1,7 @@
-"""``webench questions``: record a use of questions in the register, and check a planned use against it."""
+"""``webench questions``: record a use of questions in the register, check a planned use against it, and read saved
+answers without those to closed questions."""
 
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from datetime import date
 from pathlib import Path
@@ -7,13 +9,20 @@ from pathlib import Path
 from webench.api.models import ExitCode
 from webench.api.runtime import Runtime
 from webench.api.setup import read_ids
-from webench.errors import PrivateFileInRepo, ReportOverwritesInput
-from webench.models import Record
+from webench.errors import (
+    AnswerCountedTwice,
+    NotARunFolder,
+    PrivateFileInRepo,
+    ReportOverwritesInput,
+    ScorerVersionRequired,
+)
+from webench.models import Record, Response
 from webench.paths import is_within
+from webench.questions.answers import SavedAnswer, saved_answers, settled
 from webench.questions.overlap import OverlapReport, overlap_report
 from webench.questions.register import QuestionUse, RegisteredQuestion, Use, read_register, registered
-from webench.questions.sources import read_questions
-from webench.store import FileLock, append_jsonl, atomic_write
+from webench.questions.sources import asked_in_run, read_questions
+from webench.store import FileLock, RunFolder, append_jsonl, atomic_write, read_jsonl
 
 
 class QuestionSelection(Record):
@@ -95,3 +104,51 @@ def check_questions(
 def exit_code_for_questions(report: OverlapReport) -> ExitCode:
     """1 when any question is invalid for this use; a weaker one is reported, not refused."""
     return 1 if "invalid" in report.worst().values() else 0
+
+
+class FreeAnswers(Record):
+    answers: tuple[SavedAnswer, ...]
+    compared: OverlapReport
+    """Every question the runs asked, against the whole register."""
+    closed: int
+    """Answers left out because their question is closed."""
+    near_closed: int
+    """Answers left out because their question shares a source page or a topic with a closed one."""
+
+
+def _refuse_counting_twice(runs: Sequence[Path]) -> None:
+    """By every try, not only those that count: a copy made before a resume holds the tries that were asked again."""
+    tries = [{one.response_id for one in read_jsonl(RunFolder(run).responses, Response)} for run in runs]
+    held = Counter(response_id for ids in tries for response_id in ids)
+    if twice := [str(run) for run, ids in zip(runs, tries, strict=True) if any(held[one] > 1 for one in ids)]:
+        raise AnswerCountedTwice(f"{', '.join(twice)} hold the same answers: give one of them")
+
+
+def _refuse_mixed_scorers(runs: Sequence[Path], scorer_version: str | None) -> None:
+    chosen = {RunFolder(run).chosen_scorer_version(scorer_version) for run in runs} - {None}
+    if len(chosen) > 1:
+        raise ScorerVersionRequired(
+            f"the runs were judged by {', '.join(sorted(map(str, chosen)))}, whose scores can't be counted together: "
+            f"judge them with one, or read them one at a time"
+        )
+
+
+def free_answers(register: Path, runs: Sequence[Path], *, out: Path, scorer_version: str | None = None) -> FreeAnswers:
+    """The settled answers of ``runs`` to questions that match no closed one in ``register``, by id, wording or page,
+    written to ``out`` one a line. The way to read old runs for a count: what a folder is called says nothing about
+    the questions in it. An answer saved while this reads was never compared, so it isn't among them."""
+    if missing := [str(run) for run in runs if not RunFolder(run).prompts.is_file()]:
+        raise NotARunFolder(f"{', '.join(missing)}: no prompts.jsonl there, so not a run folder")
+    _refuse_replacing(out, [register, *runs])
+    _refuse_counting_twice(runs)
+    _refuse_mixed_scorers(runs, scorer_version)
+    asked = [registered(question) for run in runs for question in asked_in_run(RunFolder(run))]
+    # Against every use, not the closed ones alone: how rare a word is comes from the whole register, as in a check.
+    read = read_register(register)
+    compared = overlap_report(asked, read.uses, tests=(), register_sha256=read.sha256)
+    matched = {prompt_id: verdict for prompt_id, verdict in compared.worst().items() if verdict != "harmless"}
+    free = set(compared.question_ids) - matched.keys()
+    kept = tuple(answer for run in runs for answer in saved_answers(run, free, scorer_version))
+    atomic_write(out, "".join(answer.model_dump_json() + "\n" for answer in kept).encode())
+    left_out = Counter(matched[one.prompt_id] for run in runs for one in settled(run) if one.prompt_id in matched)
+    return FreeAnswers(answers=kept, compared=compared, closed=left_out["invalid"], near_closed=left_out["weaker"])

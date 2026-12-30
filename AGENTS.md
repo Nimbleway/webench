@@ -173,6 +173,7 @@ uv run webench questions record --register <file> --use built --subject method_t
 uv run webench questions record --register <file> --use closed --subject "final set" --questions <source> ...
 uv run webench questions check --register <file> --questions <source> ... [--tests method_table.json stage2.json] [--out <json>]
 uv run webench questions uses --register <file>
+uv run webench questions answers --register <file> --run <folder> --run <folder> --out <jsonl>
 ```
 
 - **A source** is a run folder (the questions it has a response to), a `.jsonl` question file (rows with an `id` and a
@@ -202,6 +203,11 @@ uv run webench questions uses --register <file>
   closed: `check` exits 1, leave it out. `weaker` shares only a page or a topic with one: report the result with and
   without it. `harmless` is every other earlier use. A register that is missing, empty or cut short exits 2, never 0.
   With no closed set in the register nothing counts as closed: `check` names the sets it compared with.
+- **Count over old runs through `answers`,** never by reading the folders yourself. It leaves out every answer to a
+  question that matches a closed one, even by page or topic alone. Each line is one settled answer (`SavedAnswer`) with
+  what was recorded under its own response id: a vendor's `output`, an agent's steps, and its `verdict`. An earlier
+  try's log or score is never given in its place, so either can be missing. Two folders that share an answer are
+  refused, and so are runs judged by different scorers.
 - **Keep the register outside this repo,** as a local file: an `s3://` one is refused, and so is a register to `record`
   to, or a `check --out` report (it names closed questions), inside this repo, where a bare file name can lead. It
   holds ids and hashes, no wording and no address, but someone who guesses words can test them against it: treat a
@@ -735,7 +741,7 @@ answer reaches the file. Fields, rows left off and refusals: `docs/site-export.m
 |---|---|
 | `webench/` | `api/` (what the CLI calls), `vendors/`, `runner/`, `store/`, `scoring/`, `report/`, `cli/` |
 | `tests/` | Offline tests with fake vendors and a fake judge |
-| `webench/questions/` | The question register and the overlap check (`webench questions`) |
+| `webench/questions/` | The question register, the overlap check and the reader for saved answers (`webench questions`) |
 | `webench/router/`, `release.toml` | Building the router's files (`webench router build`) and what a release builds from |
 | `vendor_configs.toml` | Vendor configs (one vendor at one tier, fixed params) and the answer writer |
 | `agent_configs.toml` | The agent models: budgets, token prices, arms, worker packages |

@@ -18,6 +18,7 @@ from webench.cli.settings import (
     Pairwise,
     PlanProviders,
     PlantedErrors,
+    QuestionsAnswers,
     QuestionsCheck,
     QuestionsRecord,
     ReleaseRun,
@@ -43,8 +44,9 @@ def _list_flags(*commands: type[BaseModel]) -> frozenset[str]:
 LIST_FLAGS = _list_flags(
     Run, Board, Judge, PlanProviders, RouterEval, RouterE2E, Validate, ReleaseRun, Pairwise, ClosedBook, PlantedErrors
 )
-# Apart, because ``--ids`` takes one value elsewhere, and ``webench run --ids x.csv search`` has its tool after it.
-QUESTIONS_LIST_FLAGS = _list_flags(QuestionsRecord, QuestionsCheck)
+# Apart, because ``--ids`` and ``--run`` take one value elsewhere, and ``webench run --ids x.csv search`` has its tool
+# after it.
+QUESTIONS_LIST_FLAGS = _list_flags(QuestionsRecord, QuestionsCheck, QuestionsAnswers)
 # Lists of names, in which a comma is part of the name. ``QuestionSource`` decodes what ``join_lists`` encodes.
 SUBJECT_FLAGS = ("--subject", "--tests")
 

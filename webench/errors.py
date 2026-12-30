@@ -149,6 +149,10 @@ class QuestionsNotFound(WebenchError):
     """An ids file, or a run's responses, name questions that aren't among those read."""
 
 
+class AnswerCountedTwice(WebenchError):
+    """Two of the runs to read answers from hold the same answer: one folder is a link to, or a copy of, the other."""
+
+
 class NoQuestionsToCheck(WebenchError):
     """No question was found where the command was told to look: checking none would pass."""
 
