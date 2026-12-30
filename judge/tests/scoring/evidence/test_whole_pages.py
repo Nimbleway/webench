@@ -245,9 +245,8 @@ def test_the_lengths_are_the_versions_own() -> None:
         _fetch(), tools=tools, version=with_evidence(V1, budgets={"page_chars": 200, "whole_page_chars": 5_000})
     )
     assert result == (
-        f"{_lines(0, 2)}\n\n[Only the first 200 of 5,000 characters, and the page goes on beyond them are shown. "
-        "Use find_in_page to search the whole page.]"
-    )
+        f"{_lines(0, 2)}\n\n[Only the first 200 of 5,000 characters, and the page goes on beyond them are shown.]"
+    )  # this version doesn't offer find_in_page, so it isn't named
     assert tools.calls[1:] == [("fetch", URL, {"page_chars": 5_000})]
 
 
