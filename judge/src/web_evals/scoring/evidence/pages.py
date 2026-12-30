@@ -14,10 +14,17 @@ from web_evals.types import EvidenceTools
 _OPENED_WITHOUT_TEXT = "{url} opened, but no text could be read from it. That says nothing about what the page states."
 
 
+def _page_of(url: str) -> str:
+    """``url`` without its fragment, which names a place in the page, unless it is a route (``#/reports``,
+    ``#!/reports``): a single-page app shows another page for each."""
+    page, _, fragment = url.partition("#")
+    return url if fragment.startswith(("/", "!")) else page
+
+
 class Pages:
     """The pages of one fact-check, read with ``tools``. Safe to call from several threads: calls for one page wait for
-    its one read, and different pages are read at the same time. URLs that differ only after a ``#`` are one page, read
-    by the first of them asked for, as given: some sites choose the page by what follows the ``#``."""
+    its one read, and different pages are read at the same time. URLs of one page (``_page_of``) are
+    read by the first of them asked for, as given."""
 
     def __init__(self, tools: EvidenceTools, *, shown_chars: int, whole_chars: int) -> None:
         self._tools = tools
@@ -44,7 +51,7 @@ class Pages:
 
     def _text(self, url: str) -> str:
         """The page's text, empty when it has none. A read that failed is not kept, so the next call reads again."""
-        page = url.partition("#")[0]
+        page = _page_of(url)
         own: Future[str] = Future()
         with self._lock:
             read = self._texts.setdefault(page, own)
