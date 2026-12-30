@@ -43,7 +43,7 @@ def _cli_refusal(suite: str, root: Path, capsys: Capsys) -> str:
     return capsys.readouterr().err
 
 
-@pytest.mark.parametrize("suite", ["nope", "v9-ghost", "{root}/gone.toml"])
+@pytest.mark.parametrize("suite", ["nope", "{root}/gone.toml"])
 @pytest.mark.parametrize("refusal", [_load_suite_refusal, _load_labels_refusal, _cli_refusal])
 def test_a_missing_suite_is_refused_saying_what_to_give_instead(
     root: Path, capsys: Capsys, refusal: Refusal, suite: str

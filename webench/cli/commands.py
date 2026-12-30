@@ -215,7 +215,9 @@ class Commands:
             print(f"  {'answer writer':32} {plan.answer_writer_calls:6} calls  {cost:36}  {plan.answer_writer}")
         if plan.rows:
             total = total_estimate(plan)
-        elif done.ok or done.vendor_error or done.our_error:
+        elif failed := done.vendor_error + done.our_error:
+            total = f"nothing left to run; --retry-failed asks the failed calls again ({failed})"
+        elif done.ok:
             total = "nothing left to run"
         else:
             total = (

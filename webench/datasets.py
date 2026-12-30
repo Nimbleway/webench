@@ -21,6 +21,7 @@ from webench.errors import (
     InvalidTierHint,
     MissingSuiteFile,
     PromptWithoutSplit,
+    SuiteNotFound,
     UnknownLabel,
     UnreadableSuite,
 )
@@ -76,7 +77,7 @@ def _suite_path(name_or_path: str, data_sets: Path) -> Path:
     if path.suffix != ".toml" and not path.is_file():
         path = data_sets / "suites" / f"{name_or_path}.toml"
     if not path.exists():
-        raise UnreadableSuite(
+        raise SuiteNotFound(
             f"{path}: the suite doesn't exist; restore it, or use one that `webench datasets` lists or a dataset folder"
         )
     return path

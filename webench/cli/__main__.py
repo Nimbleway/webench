@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import get_args, get_origin
 
 from pydantic import BaseModel, ValidationError
-from pydantic_settings import get_subcommand
+from pydantic_settings import CliPositionalArg, get_subcommand
 
 from webench.cli import commands, env
 from webench.cli.paths import NotInRepoError, repo_root
@@ -13,6 +13,8 @@ from webench.cli.settings import Check, SiteExport, Webench
 
 # Their list option is given once per value (``--run a --run b``), as their help says.
 ONE_VALUE_PER_FLAG = (Check, SiteExport)
+
+_, POSITIONAL = get_args(CliPositionalArg)  # what pydantic-settings leaves in a positional field's metadata
 
 
 def subcommands(model: type[BaseModel]) -> dict[str, type[BaseModel]]:
@@ -41,11 +43,15 @@ def missing_options(loc: list[str]) -> list[str]:
     model = command_model(loc)
     if command_model(loc[:-1]) is model:
         words, options = loc[:-1], loc[-1:]
-    else:
+    else:  # pydantic-settings reports a bare `check` as missing whole: its name also ends `judge_check`
         words = loc
         options = [name.replace("_", "-") for name, field in model.model_fields.items() if field.is_required()]
+    positionals = {name for name, field in model.model_fields.items() if POSITIONAL in field.metadata}
     command = " ".join(words)
-    return [f"{command} needs --{option}; see `webench {command} --help`" for option in options]
+    return [
+        f"{command} needs {option.upper() if option in positionals else f'--{option}'}; see `webench {command} --help`"
+        for option in options
+    ]
 
 
 def missing_subcommand(settings: Webench) -> str | None:
