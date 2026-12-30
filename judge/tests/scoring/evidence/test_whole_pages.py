@@ -577,13 +577,9 @@ def test_each_provider_is_asked_for_the_url_with_its_fragment(
     ("calls", "first"),
     [
         ([_fetch(f"{URL}#totals"), _fetch(f"{URL}#notes"), _fetch()], "https://stats.example/table#totals"),
-        (
-            [_fetch(f"{APP}#/reports/2024?page=2"), _fetch(APP), _fetch(f"{APP}#/reports/2025")],
-            "https://app.example/#/reports/2024?page=2",
-        ),
         ([_fetch(), _fetch(f"{URL}#totals"), _fetch(f"{URL}#notes")], "https://stats.example/table"),
     ],
-    ids=["read-with-a-fragment", "a-route-in-the-fragment", "without-a-fragment"],
+    ids=["read-with-a-fragment", "without-a-fragment"],
 )
 def test_a_page_is_read_once_by_the_url_it_was_first_asked_for_with(
     calls: list[tuple[str, dict[str, Any]]], first: str
@@ -592,6 +588,16 @@ def test_a_page_is_read_once_by_the_url_it_was_first_asked_for_with(
     report, results = _fact_check([_turn(call) for call in calls], tools)
     assert _reads(tools) == [first] and _reported(report) == [(first, "read")]
     assert results == [SHOWS_TOTAL] * 3
+
+
+@pytest.mark.parametrize("mark", ["#/", "#!/"])
+def test_an_apps_routes_after_the_fragment_mark_are_different_pages(mark: str) -> None:
+    urls = [APP, f"{APP}{mark}reports/2024", f"{APP}{mark}reports/2025"]
+    tools = FakeTools(page=_pages({url: f"Total: {n}" for n, url in enumerate(urls)}))
+    calls = [_turn(_fetch(url)) for url in (*urls, urls[1])]
+    report, results = _fact_check(calls, tools)
+    assert _reads(tools) == urls and _reported(report) == [(url, "read") for url in urls]
+    assert [result.partition("\n")[0] for result in results] == ["Total: 0", "Total: 1", "Total: 2", "Total: 1"]
 
 
 def test_one_turns_calls_for_a_page_read_it_once_by_one_of_their_urls() -> None:

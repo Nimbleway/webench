@@ -15,14 +15,16 @@ from web_evals.errors import (
     EvidenceRefused,
     JudgeError,
     JudgeNotConfigured,
+    LiteLLMUnavailable,
     MissingModel,
     ModelCallError,
+    PageNotOpened,
     UnknownEvidenceProvider,
     UnknownJudgeVersion,
     UnknownRole,
     WebEvalsError,
 )
-from web_evals.harness.costs import token_cost_usd
+from web_evals.harness.costs import token_cost_usd, web_calls_cost_usd
 from web_evals.harness.records import AnswerRecord, Cost, ScoreRecord
 from web_evals.judge import Judge, reference_models
 from web_evals.scoring.evidence.evidence_report import EvidenceReport
@@ -60,8 +62,10 @@ __all__ = [
     "JudgeInput",
     "JudgeNotConfigured",
     "Judgement",
+    "LiteLLMUnavailable",
     "MissingModel",
     "ModelCallError",
+    "PageNotOpened",
     "ScoreRecord",
     "Settings",
     "UnknownEvidenceProvider",
@@ -73,4 +77,5 @@ __all__ = [
     "is_blocked",
     "reference_models",
     "token_cost_usd",
+    "web_calls_cost_usd",
 ]
