@@ -13,7 +13,7 @@ dependencies = [
     "packaging>=24",
     "pydantic>=2.9",
     "pydantic-settings>=2.7",
-    "web-evals",
+    "web-evals[litellm]",
     "webrouter==0.20.0",
     "webrouter-data-driven==0.2.0",  # the data-driven router and its tables; = the version webrouter pins
 ]
