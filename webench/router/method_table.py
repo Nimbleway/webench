@@ -78,6 +78,7 @@ def method_table(
                 cost=point.cost,
                 latency=point.latency,
             )
+            | ({"arrivals_s": list(point.arrivals_s)} if point.arrivals_s else {})
         )
     carried = [row for row in previous.rows if row["method"] in release.carried_tools]
     counts = Counter(row["method"] for row in carried)

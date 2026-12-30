@@ -15,7 +15,8 @@ the budget left runs search instead (extract, for a browse whose URL the call ma
 best measured quality that fits the budget left, which can be more than half of it.
 
 The method that runs then has its backends ranked from what a benchmark measured, the method table
-(:mod:`.methods`), with the tier as the call's ``effort`` or a vendor mode. A release with no search rows there
+(:mod:`.methods`), with the tier as the call's ``effort`` or a vendor mode. Rows that say how long their answers took
+are ordered by the quality that arrives in time (:mod:`.in_time`). A release with no search rows there
 ranks search from its provider table (:mod:`.providers`). :mod:`.lines` orders them: with no budget, the best
 quality for its cost (the cheapest tier as good as the best within the measures' confidence intervals); under a
 budget, the best quality that fits the budget left. ``optimize_for`` (or the older ``prefer``) walks the cost or
@@ -35,6 +36,7 @@ from typing import Any, cast, get_args
 from webrouter_data_driven.browse_rule import browse_rule
 from webrouter_data_driven.constants import (
     DATA_DRIVEN_BIG_CALL_SHARE,
+    DATA_DRIVEN_IN_TIME_ORDERS,
     DATA_DRIVEN_LAST_RESORT,
     DATA_DRIVEN_MODE_TIERED,
     DATA_DRIVEN_NEEDS_URL,
@@ -175,6 +177,8 @@ class DataDrivenRouter:
         rows = tier_rows(req, self.methods.of(runs), prefer) if runs in DATA_DRIVEN_TIERED else []
         if not rows:
             return plain
+        if rows[0].arrivals_s:
+            order = DATA_DRIVEN_IN_TIME_ORDERS[prefer]
         reason = DATA_DRIVEN_REASON_TIERS.format(reason=reason, tool=runs, order=order, measured=self.methods.measured)
         return self._tiered(req, tools, rows, share, reason, prefer)
 

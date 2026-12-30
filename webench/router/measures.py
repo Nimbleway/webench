@@ -56,6 +56,8 @@ class Measure:
     quality: float
     cost: float
     latency: float
+    arrivals_s: tuple[float | None, ...] | None
+    """When each twentieth of its questions was answered; ``None`` from a board written without them."""
 
 
 def _measure(row: VendorConfigResult, tool: Vertical, total: int, release: MethodTableRelease) -> Measure:
@@ -82,7 +84,7 @@ def _measure(row: VendorConfigResult, tool: Vertical, total: int, release: Metho
     if quality is None or row.cost_per_query_usd is None or row.latency is None:
         fields = {"quality": quality, "cost": row.cost_per_query_usd, "latency": row.latency}
         raise ValueError(f"missing {', '.join(name for name, value in fields.items() if value is None)}")
-    return Measure(quality.mean, round(row.cost_per_query_usd, 5), row.latency.p50_s)
+    return Measure(quality.mean, round(row.cost_per_query_usd, 5), row.latency.p50_s, row.arrivals_s)
 
 
 @dataclass(frozen=True)

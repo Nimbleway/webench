@@ -88,6 +88,15 @@ def test_cli_publishes_golden_rows_and_records_every_input(request_files: api.Bu
     assert (results / "candidate.json").read_bytes() == (req.out / "candidate.json").read_bytes()
 
 
+def test_a_boards_arrival_times_become_the_rows(request_files: api.BuildMethodTableRequest) -> None:
+    times = [float(k) for k in range(1, 20)] + [None]
+    board_file(Path(request_files.boards[0]) / "board.json", "search", [metric(SEARCH, arrivals_s=times)])
+    api.build_method_table(ROOT, request_files)
+    rows = {row["arm"]: row for row in json.loads((request_files.out / METHOD_TABLE_FILE).read_bytes())["rows"]}
+    assert rows[SEARCH]["arrivals_s"] == times
+    assert "arrivals_s" not in rows[RESEARCH]
+
+
 @pytest.mark.parametrize(
     ("changes", "expected"),
     [

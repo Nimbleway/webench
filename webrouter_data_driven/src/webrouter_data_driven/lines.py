@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
+from webrouter_data_driven.in_time import in_time_order
 from webrouter_data_driven.providers import Point
 from webrouter_data_driven.wire import Prefer, Request
 
@@ -93,9 +94,11 @@ def tier_rows(req: Request, rows: Sequence[MethodRow], prefer: Prefer | None) ->
 
     A row runs only when the call was shown its backend, at the row's mode, as a measured candidate; it fits only
     when its :attr:`~.methods.MethodRow.budget_cost` is within the budget left and its median latency within the
-    time limit.
+    time limit. Rows with arrival times are ordered by :mod:`.in_time` instead, with a budget or without.
     """
     cap = req.budget.max_cost_usd if req.budget is not None else None
     fits = {row.point.id: row for row in runnable(req, rows) if cap is None or row.budget_cost <= cap}
+    if fits and all(row.arrivals_s for row in fits.values()):
+        return in_time_order(list(fits.values()), prefer, req.budget.time_limit_s if req.budget is not None else None)
     points = [row.point for row in fits.values()]
     return [fits[point.id] for point in ranked(points, prefer, best_first=budgeted(req))]

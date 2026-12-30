@@ -16,14 +16,17 @@ from functools import lru_cache
 from typing import Any
 
 from webrouter_data_driven.constants import (
+    DATA_DRIVEN_ARRIVALS,
     DATA_DRIVEN_CI95,
     DATA_DRIVEN_MANIFEST_FILE,
     DATA_DRIVEN_MODE_TIERED,
     DATA_DRIVEN_TIERED,
+    MSG_DATA_DRIVEN_ARRIVALS,
     MSG_DATA_DRIVEN_METHOD_ROW,
     MSG_DATA_DRIVEN_METHOD_RUN,
     MSG_DATA_DRIVEN_METHOD_TABLE,
     MSG_DATA_DRIVEN_POINT_ID,
+    MSG_DATA_DRIVEN_SOME_ARRIVALS,
     MSG_DATA_DRIVEN_UNREADABLE,
 )
 from webrouter_data_driven.errors import ReleaseError
@@ -51,6 +54,9 @@ class MethodRow:
     """The row on the provider table's scale: quality points, dollars per thousand calls, median seconds."""
     cost_p90: float | None = None
     """The 90th percentile of the measured cost per run, in US dollars: every browse row's; ``None`` for the rest."""
+    arrivals_s: tuple[float | None, ...] = ()
+    """The seconds by which each twentieth of the questions was answered, ``None`` from where none was; empty for a row
+    measured without them. :mod:`.in_time` ranks a method whose rows have them."""
 
     @property
     def budget_cost(self) -> float:
@@ -102,6 +108,24 @@ def _p90_fits(method: object, p90: object, mean: object) -> bool:
     return is_measure(p90) and is_measure(mean) and float(p90) >= float(mean)  # type: ignore[arg-type]
 
 
+def _checked_arrivals(row: Mapping[str, Any]) -> tuple[float | None, ...]:
+    """The row's arrival times, empty when it names none; refused unless they are complete and in rising order."""
+    times = row.get("arrivals_s")
+    if times is None:
+        return ()
+    came = [s for s in times if s is not None] if isinstance(times, list) else []
+    usable = (
+        isinstance(times, list)
+        and len(times) == DATA_DRIVEN_ARRIVALS
+        and all(map(is_measure, came))
+        and times == [*sorted(came), *[None] * (len(times) - len(came))]
+    )
+    if not usable:
+        why = MSG_DATA_DRIVEN_ARRIVALS.format(arm=row.get("arm"), count=DATA_DRIVEN_ARRIVALS)
+        raise ReleaseError(MSG_DATA_DRIVEN_METHOD_TABLE.format(why=why))
+    return tuple(times)
+
+
 def _optional(value: object) -> bool:
     return value is None or (isinstance(value, str) and bool(value))
 
@@ -126,7 +150,8 @@ def checked_row(row: Mapping[str, Any]) -> MethodRow:
     quality, cost, latency = (float(number) for number in measures)  # type: ignore[arg-type]
     point = Point(str(arm), quality * 100, DATA_DRIVEN_CI95, cost * 1000, latency)
     p90 = None if row.get("cost_p90") is None else float(row["cost_p90"])
-    return MethodRow(method, str(provider), row.get("effort"), row.get("mode"), cost, point, p90)  # type: ignore[arg-type]
+    arrivals_s = _checked_arrivals(row)
+    return MethodRow(method, str(provider), row.get("effort"), row.get("mode"), cost, point, p90, arrivals_s)  # type: ignore[arg-type]
 
 
 def checked_rows(rows: Iterable[Mapping[str, Any]]) -> tuple[MethodRow, ...]:
@@ -146,6 +171,10 @@ def checked_rows(rows: Iterable[Mapping[str, Any]]) -> tuple[MethodRow, ...]:
     ]
     if twice := sorted({run for run in runs if runs.count(run) > 1}):
         raise ReleaseError(MSG_DATA_DRIVEN_METHOD_TABLE.format(why=MSG_DATA_DRIVEN_METHOD_RUN.format(runs=twice)))
+    for method in DATA_DRIVEN_TIERED:
+        if len({bool(row.arrivals_s) for row in checked if row.method == method}) > 1:
+            why = MSG_DATA_DRIVEN_SOME_ARRIVALS.format(method=method)
+            raise ReleaseError(MSG_DATA_DRIVEN_METHOD_TABLE.format(why=why))
     return checked
 
 

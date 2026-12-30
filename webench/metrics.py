@@ -1,5 +1,6 @@
 """The metrics of one vendor config or one agent config. Any metric with no inputs is None, never 0."""
 
+import math
 import statistics
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
@@ -50,6 +51,8 @@ class VendorConfigResult(Record):
     measured_cost_share: float | None = None
     tier: int | None = None  # the board's statistical tier under ``all_asked`` (report.tiers); None when unscored
     tier_both_scored: int | None = None  # the same under ``both_scored``
+    # seconds of vendor time by which each twentieth of the asked questions was answered; None from where none was
+    arrivals_s: tuple[float | None, ...] | None = None
 
 
 UNKNOWN = "unknown"  # a web call WebRouter gave no method or router for
@@ -138,6 +141,7 @@ def vendor_config_result(
         answer_writer_cost_per_query_usd=_cost(writer_steps),
         cost_source=_cost_source(vendor_steps),
         measured_cost_share=_measured_share(vendor_steps),
+        arrivals_s=_arrivals([response for response in responses if response.status in ("ok", "vendor_error")]),
     )
 
 
@@ -158,6 +162,22 @@ def _latency(steps: Sequence[Step]) -> Latency | None:
         return None
     values = sorted(step.latency_s for step in steps)
     return Latency(p50_s=round(statistics.median(values), 2), p95_s=round(nearest_rank(values, 0.95), 2))
+
+
+ARRIVALS = 20
+"""How many arrival times a config's result holds."""
+
+
+def _arrivals(asked: Sequence[Response]) -> tuple[float | None, ...] | None:
+    """When each twentieth of ``asked`` was answered by nearest rank, a question with no answer last of all."""
+    if not asked:
+        return None
+    seconds = sorted(
+        sum(step.latency_s for step in answer.steps if step.kind == "vendor") if answer.status == "ok" else math.inf
+        for answer in asked
+    )
+    ranks = [nearest_rank(seconds, k / ARRIVALS) for k in range(1, ARRIVALS + 1)]
+    return tuple(None if math.isinf(rank) else round(rank, 2) for rank in ranks)
 
 
 def _cost(steps: Sequence[Step]) -> float | None:
