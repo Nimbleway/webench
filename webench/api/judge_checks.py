@@ -17,7 +17,7 @@ from webench.ports import Clock
 from webench.scoring.checks import calibrate, closed_book, pairwise, planted_errors
 from webench.scoring.checks.calibrate_answers import as_prompt
 from webench.scoring.checks.calibrate_judging import judge_all
-from webench.scoring.checks.calibrate_plan import Calibration, choice_path, plan_path, planned_calibration
+from webench.scoring.checks.calibrate_plan import Calibration, answers_path, choice_path, plan_path, planned_calibration
 from webench.scoring.checks.calibrate_report import calibration_report, check_choice, choice_of, first_error_of, render
 from webench.scoring.checks.common import check_dir, write_report
 from webench.scoring.checks.models import estimated_cost, require_model_key
@@ -327,6 +327,8 @@ def _calibrate(root: Path, request: CalibrateRequest, env: Env, runtime: Runtime
         calibration = _planned_calibration(root, request, env, runtime)
         _write_lines(folder.prompts, [as_prompt(answer) for answer in calibration.answers])
         _write_lines(folder.responses, calibration.responses)
+        if calibration.config.planted is not None:
+            _write_lines(answers_path(folder), calibration.answers)
         atomic_write(plan_path(folder), (calibration.plan.model_dump_json(indent=2) + "\n").encode("utf-8"))
         stopped = judge_all(calibration, workers=request.workers, max_usd=request.max_usd)
         if not any(calibration.to_judge().values()):

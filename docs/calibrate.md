@@ -67,7 +67,7 @@ A cases file holds one JSON object per line. Two kinds of rows are useful, and a
 | `id`, `question`, `answer` | Required. Each `id` is used once |
 | `citations` | The answer's links |
 | `output_schema` | The JSON schema the answer had to match, if any |
-| `vendor` | Who wrote the answer, such as `exa`: that vendor never fact-checks it |
+| `vendor` | Who wrote the answer, by its WebBench name, such as `exa`: that vendor never fact-checks it. Another name is refused |
 | `error`, `original` | On a copy: your name for the kind of error, and the `id` of the answer it was made from, with the same question |
 | `dimension` | On a copy: the score the error should lower. Without it, overall quality is compared |
 | `label` | `right` or `wrong`, never on a copy |
@@ -80,7 +80,7 @@ The line you want to improve needs at least 20 different questions, and 30 or mo
 
 **Or plant the errors in a run.** With `[planted]` instead of `cases`, the copies are made from a judged run's good
 answers, as `judge-check planted-errors` makes them. The run needs verdicts from the reference version, and isn't
-changed.
+changed. The copies are saved in the calibration's folder, so it resumes on the same ones if the run changes later.
 
 ## 2. Write the config
 
@@ -140,11 +140,11 @@ Both need the judge's keys: copy `.env.example` to `.env` and fill in `VALAR_API
 also needs both version files and your cases file, prints the folder and the number of answers to judge (answers times
 versions), and writes nothing.
 
-**Refused before any call, in the dry run too:** a config or cases file with a mistake, a target with fewer than 20
-questions, a version that doesn't score a dimension your cases name, versions whose overall quality counts different
-dimensions, a version file whose `version` key isn't its file name, two versions whose files differ only in name and
-description, a `schema_compliance` copy without a usable `output_schema`, and an answer whose `vendor` is the only
-search provider in the reference's file, since nobody is left to check its facts.
+**Refused before any call, in the dry run too:** a config or cases file with a mistake, a target or `max_loss` line with
+fewer than 20 questions, an unknown `vendor`, a version that doesn't score a dimension your cases name, versions whose
+overall quality counts different dimensions, a version file whose `version` key isn't its file name, two versions whose
+files differ only in name and description, a `schema_compliance` copy without a usable `output_schema`, and an answer
+whose `vendor` is the only search provider in the reference's file, since nobody is left to check its facts.
 
 `--max-usd` covers all versions together. If it stops early, or isn't decided, the same command judges only the
 answers whose verdict is missing, failed or lacks a score the comparison needs. The answers tried least come first, so
@@ -158,9 +158,9 @@ the version leaves that answer alone, and its score stays missing. When that hap
 version's answers, the comparison ends without a choice. To try again, use another `name`, which judges every answer
 again. That is a new test: when you report a result, say how many you ran.
 
-The first real run saves the rule, seed, versions and answers in `plan.json`. Changing any of them later is refused, so
-the test can't be bent to its result: give the config another `name` to start again. `usd_per_answer`, `--max-usd` and
-`--workers` may change.
+The first real run saves the rule, seed, versions and a digest of the answers in `plan.json`. Changing any of them later
+is refused, so the test can't be bent to its result: give the config another `name` to start again. `usd_per_answer`,
+`--max-usd` and `--workers` may change.
 
 Don't edit the folder's files or delete lines from them. Tries are counted from the saved verdict lines, so a deleted
 line would give a version another try, and no check finds that. If `plan.json` is gone but verdicts or a choice are
@@ -182,7 +182,7 @@ test again, use another `name`.
 difference, table or choice, so nobody can stop at a moment that looks good.
 
 - **`better` / `worse`:** the whole range of the difference is above, or below, zero. The range is a 95% bootstrap over
-  questions, wider with more candidates (97.5% each for two).
+  questions, wider with more candidates (97.5% each for two). A question's right and wrong answers are drawn together.
 - **`not shown`:** these questions can't tell. It doesn't mean the versions score alike; more questions may show it.
 - **`too few questions`:** under 20, or for `right_wrong` under 20 right or 20 wrong. Its question count is the smaller
   of the two.
@@ -203,8 +203,8 @@ not from the scoring.
 
 ## Limits
 
-- **Few questions make luck likelier.** With 20 questions, two equally good versions come out as `better` in up to
-  about 3.6% of tests, rather than the 2.5% the range promises; with 30, about 3.1%. Use 30 or more when you can.
+- **Few questions make luck likelier.** With as few as 20 questions the range is a little too narrow, so two equally
+  good versions come out as `better` somewhat more often than the 2.5% it promises. Use 30 or more when you can.
 - **Planted errors can favour the reference on `undamaged`.** With `[planted]`, the originals are answers the reference
   already scored high, so `undamaged` can lean towards it.
 - **A refusal stops the run,** since the next answer may be refused too. One that names your key or account costs no

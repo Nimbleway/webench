@@ -300,6 +300,20 @@ def test_a_line_under_20_questions_is_too_few_whatever_its_numbers(
     assert w.lines()[line]["verdict"] == verdict
 
 
+def test_a_question_with_a_right_and_a_wrong_answer_is_drawn_whole(tmp_path: Path) -> None:
+    """On each question the candidate moves the right and the wrong answer by as much, in opposite directions, so the
+    question's gap moves by twice that. Drawing the two sides apart would call this lucky set better."""
+    w = World(tmp_path)
+    w.kind("number", 20, 20, 30)
+    for i in range(20):
+        shift = 1.0 if i % 10 < 7 else -1.0
+        w.add(f"right-{i}", 5.0, 5.0 + shift, label="right", question=f"asked {i}")
+        w.add(f"wrong-{i}", 5.0, 5.0 - shift, label="wrong", question=f"asked {i}")
+    line = w.lines()["right_wrong"]
+    assert (line["questions"], line["difference"]) == (20, pytest.approx(8.0))
+    assert line["verdict"] == "not shown"
+
+
 # --- the choice -------------------------------------------------------------------------------------------------------
 
 
@@ -340,7 +354,6 @@ def test_no_candidate_is_chosen_when_none_is_better(
         # differences of +10 and -10 in turn: the low end is about -1.96 * 10 / sqrt(40) = -3.1
         (40, {"date": 1.0}, "not shown", False),
         (40, {"date": 8.0}, "not shown", True),
-        (18, {"date": 50.0}, "too few questions", False),
         (18, {}, "too few questions", True),
     ],
 )
@@ -390,6 +403,13 @@ def test_nothing_is_decided_when_a_version_lacks_more_than_max_missing_of_the_sc
 
 
 # --- the same conditions ----------------------------------------------------------------------------------------------
+
+
+def test_a_vendor_never_checks_an_answer_from_its_own_hosted_server(tmp_path: Path) -> None:
+    w = World(tmp_path)
+    w.kind("number", 20, 20, 30, vendor="Exa-MCP")
+    w.run()
+    assert "exa" not in {vendor for judge in w.judges.values() for _, vendor in judge.gathered}
 
 
 def test_every_version_checks_an_answer_with_the_vendor_the_reference_picks(tmp_path: Path) -> None:
@@ -628,6 +648,9 @@ UNSHIPPED = "web-evals-v999.0"
         pytest.param(lambda w: w.rule.update(target="date"), CONFIG, id="target is no line"),
         pytest.param(lambda w: w.rule.update(max_loss={"right_wrong": 3.0}), CONFIG, id="max_loss is no line"),
         pytest.param(lambda w: w.rule.update(max_loss={"number": 3.0}), CONFIG, id="max_loss names the target"),
+        pytest.param(lambda w: w.rule.update(max_loss={"twin": 50.0}), "twin", id="max_loss under 20 questions"),
+        pytest.param(lambda w: w.case("right-0").update(vendor="Exa Labs"), "right-0", id="vendor nobody knows"),
+        pytest.param(lambda w: w.case("right-0").update(vendor="exa.search@high"), "right-0", id="vendor config"),
         pytest.param(lambda w: w.drop("number-5-copy", "number-6-copy"), CONFIG, id="target with 19 questions"),
         pytest.param(
             lambda w: w.config.update(reference="web-evals-v1.0", candidates=[UNSHIPPED]),

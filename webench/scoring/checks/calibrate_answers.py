@@ -16,6 +16,7 @@ from webench.scoring.checks.calibrate_lines import RIGHT_WRONG, UNDAMAGED
 from webench.scoring.repeat import NOISE_DIMS, Repeat, pick_sample
 from webench.scoring.web_evals import scores_schema
 from webench.store import RunFolder, read_manifest
+from webench.vendors.keys import VENDOR_KEYS
 
 DIMENSIONS = (*NOISE_DIMS["research"], NOT_IN_QUALITY)
 
@@ -52,6 +53,11 @@ def read_cases(path: Path) -> list[Answer]:
     return [Answer(case=case) for case in cases]
 
 
+def _vendor_name(case: Case) -> str:
+    """As the evidence vendors are named: a vendor's hosted MCP server is that vendor."""
+    return case.vendor.strip().lower().removesuffix("-mcp")
+
+
 def _parsed(line: bytes, where: str) -> Case:
     try:
         return Case.model_validate_json(line)
@@ -64,6 +70,11 @@ def _problem(case: Case, by_id: Mapping[str, Case]) -> str | None:
         return "its answer is blank"
     if case.dimension is not None and case.dimension not in DIMENSIONS:
         return f"no dimension is called {case.dimension!r}: use one of {', '.join(DIMENSIONS)}, or none"
+    if case.vendor.strip() and _vendor_name(case) not in VENDOR_KEYS:
+        return (
+            f"no vendor is called {case.vendor!r}, so nothing would keep it from checking its own answer: use one of "
+            f"{', '.join(sorted(VENDOR_KEYS))}, or leave it out when another wrote the answer"
+        )
     if case.original is None:
         return None if case.error is None else "it has an error but no original, the id of the answer it is a copy of"
     if case.error is None:
@@ -133,7 +144,7 @@ def as_prompt(answer: Answer) -> Prompt:
 def as_response(answer: Answer, started_at: datetime) -> Response:
     """The answer as the judge reads a run's: its vendor's name stands for its vendor config."""
     case = answer.case
-    vendor = case.vendor.strip().lower()
+    vendor = _vendor_name(case)
     return Response(
         response_id=case.id,
         prompt_id=case.id,
