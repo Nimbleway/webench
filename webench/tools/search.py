@@ -1,5 +1,7 @@
 """Search: the vendor's results, then the answer writer writes the text the scorers grade."""
 
+import json
+
 from webench.config import VendorConfig
 from webench.models import Prompt, Vertical
 from webench.tools.base import CallContext, ResponseDraft, classified, vendor_step
@@ -19,6 +21,13 @@ def results_text(output: VendorOutput) -> str:
         f"[{i}] {result.title}\n{result.url}\n{result.content[:RESULT_CHARS]}"
         for i, result in enumerate(output.results, 1)
     )
+
+
+def _read_urls(output: VendorOutput) -> list[str]:
+    """The address of each result in ``results_text``: the server leaves whole results out of a reply over budget."""
+    if output.server_reply is None:
+        return [result.url for result in output.results if result.url]
+    return [result["url"] for result in json.loads(output.server_reply)["results"] if "url" in result]
 
 
 class SearchTool:
@@ -66,8 +75,4 @@ async def written_from_results(context: CallContext, output: VendorOutput, promp
     if not output.results:
         raise VendorOutputFailure("vendor", "empty", message=f"{output.vendor} returned no results")
     written = await classified(context.answer_writer.write(prompt, results_text(output)), context.secrets)
-    return ResponseDraft(
-        text=written.text,
-        citations=[result.url for result in output.results if result.url],
-        steps=[vendor_step(output), written.step],
-    )
+    return ResponseDraft(text=written.text, citations=_read_urls(output), steps=[vendor_step(output), written.step])

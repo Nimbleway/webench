@@ -8,12 +8,16 @@ import pytest
 from mcp import Client
 from mcp_types import TextContent
 from web_router import AsyncWebRouter
+from web_router.mcp import shaping_fit
 from web_router.mcp.server import build_server
 from web_router.mcp.tools import WebRouterTools
 from web_router.types import SearchResponse, SearchResult
+from web_router.types_data_api import DataApiMatch
 
 from tests.fixtures import WRITER, FakeWriter
 from tests.vendor_fakes import EXA_HIGH, JINA, SEARCH_PROMPT, VENDOR_CONFIGS, FakeRouter, ctx
+from webench.api.checks import checks
+from webench.api.models import RunRequest
 from webench.api.runtime import _check_server_reply, _export
 from webench.config import VendorConfigs, load_vendor_configs
 from webench.errors import InvalidVendorConfigs, ServerReplyChanged
@@ -93,6 +97,31 @@ async def test_the_answer_writer_reads_the_reply_to_webrouters_whole_response(
     assert json.loads(read)["answer"] == "X won."
 
 
+@pytest.mark.parametrize("tool", [SearchTool, ResearchTool])
+async def test_only_pages_left_in_the_reply_are_cited(tool: type[SearchTool] | type[ResearchTool]) -> None:
+    """The server drops whole results from the end of a reply that is over its budget."""
+    response, writer = _response(pages=40), FakeWriter()
+    asked = tool(ctx(router=FakeRouter(search_returns=response), writer=writer, results_as="server_reply"))
+    draft = await asked.response(await asked.call(EXA_HIGH, SEARCH_PROMPT), SEARCH_PROMPT)
+    read = [result["url"] for result in json.loads(writer.calls[0])["results"]]
+    assert 0 < len(read) < 40
+    assert draft.citations == read
+
+
+@pytest.mark.parametrize("configured", [True, False])
+async def test_the_reply_leaves_out_the_data_apis_webrouter_adds(configured: bool) -> None:
+    """They say which keys this machine holds, and only a search made through WebRouter has them."""
+    match = DataApiMatch(
+        endpoint="github.get_repo",
+        data_api="github",
+        name="Get a repository",
+        kind="read",
+        docs_url="https://docs.example.com",
+        configured=configured,
+    )
+    assert await server_reply(_response().model_copy(update={"data_apis": [match]})) == await server_reply(_response())
+
+
 async def test_a_vendor_webrouter_doesnt_serve_is_read_through_the_same_reply(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("JINA_API_KEY", "jina-secret")
     writer = FakeWriter()
@@ -124,6 +153,20 @@ async def test_a_server_without_its_search_tool_is_our_error(monkeypatch: pytest
     assert (caught.value.error_class, caught.value.kind) == ("ours", "config")
 
 
+def test_a_server_setting_that_changes_no_reply_is_never_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    before = _configs(tmp_path, "server_reply")
+    monkeypatch.setenv("WEB_ROUTER_MCP_MAX_COST_USD", "abc")
+    assert _configs(tmp_path, "server_reply") == before
+
+
+def test_the_dry_run_says_no_to_a_setting_the_server_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _configs(tmp_path, "server_reply")
+    monkeypatch.setenv("WEB_ROUTER_MCP_PROFILE", "abc")
+    vendor_keys = checks(tmp_path, RunRequest(tool="search", suite="v2"), {})[0]
+    assert (vendor_keys.name, vendor_keys.ok) == ("vendor keys", False)
+    assert "WEB_ROUTER_MCP_PROFILE='abc'" in vendor_keys.detail
+
+
 def test_naming_page_starts_changes_no_hash(tmp_path: Path) -> None:
     assert _configs(tmp_path, "page_starts") == load_vendor_configs(VENDOR_CONFIGS)
 
@@ -144,6 +187,14 @@ def test_a_server_that_replies_differently_changes_the_hash(tmp_path: Path, monk
     shorter = _configs(tmp_path, "server_reply")
     assert installed.answer_writer.server_reply_sha256 != shorter.answer_writer.server_reply_sha256
     assert set(installed.configs) != set(shorter.configs)
+
+
+async def test_a_server_that_says_differently_what_it_dropped_changes_the_digest(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    installed = await server_reply_sha256()
+    monkeypatch.setattr(shaping_fit, "MCP_MSG_DROPPED", " {dropped} of {total} left out.")
+    assert await server_reply_sha256() != installed
 
 
 def test_a_server_setting_in_an_env_file_changes_no_hash_halfway(

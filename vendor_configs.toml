@@ -16,8 +16,8 @@ max_tokens = 1500
 results_chars = 30000
 # What it reads of a search: "page_starts", the first 2,500 characters of each result; or "server_reply", the reply an
 # assistant gets from WebRouter's MCP server, made by the installed server's own search tool (about 8,000 characters in
-# all). Changing it, or a WebRouter whose server replies differently, changes the hash of every config the writer
-# answers for.
+# all). Changing it, or a WebRouter whose server replies differently to webench's sample searches (docs/methodology.md),
+# changes the hash of every config the writer answers for.
 results_as = "page_starts"
 
 [concurrency]

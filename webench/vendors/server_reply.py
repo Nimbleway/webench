@@ -7,6 +7,8 @@ from typing import Any
 from mcp_types import TextContent
 from web_router import AsyncWebRouter
 from web_router.constants import MCP_TOOL_SEARCH
+from web_router.exceptions import ConfigurationError
+from web_router.mcp.routing_config import McpRouting
 from web_router.mcp.server import call_tool
 from web_router.mcp.tools import WebRouterTools
 from web_router.types import SearchResponse, SearchResult
@@ -27,9 +29,16 @@ class _Answered(AsyncWebRouter):
 
 
 async def server_reply(response: SearchResponse) -> str:
-    """The text the server's ``search`` tool replies with when ``response`` is what the search returned.
-    Ours when the tool answers with an error, say because this machine's settings leave it out."""
-    result = await call_tool(WebRouterTools(router=_Answered(response)), MCP_TOOL_SEARCH, {"query": response.query})
+    """The text the server's ``search`` tool replies with when ``response`` is what the search returned, less the data
+    APIs WebRouter lists beside its own searches only: they say which keys this machine holds, and take room from the
+    pages. Ours when the server refuses this shell's settings or the tool answers with an error."""
+    pages_only = response.model_copy(update={"data_apis": []})
+    try:
+        # The default routing: the shell's router and spend ceiling change no reply, so a bad one stops nothing.
+        tools = WebRouterTools(router=_Answered(pages_only), routing=McpRouting())
+    except ConfigurationError as error:
+        raise VendorFailure("ours", "config", message=f"WebRouter's MCP server doesn't start: {error}") from error
+    result = await call_tool(tools, MCP_TOOL_SEARCH, {"query": response.query})
     text = "".join(block.text for block in result.content if isinstance(block, TextContent))
     if result.is_error:
         raise VendorFailure("ours", "config", message=f"WebRouter's search tool gave no reply: {text}")
@@ -49,8 +58,8 @@ def as_response(output: VendorOutput, query: str) -> SearchResponse:
 
 
 async def server_reply_sha256() -> str:
-    """The digest of the server's replies to fixed responses: two builds, or two settings, that show results
-    differently get different ones, and a release that leaves the reply as it was keeps it."""
+    """The digest of the server's replies to ``_samples``: two builds, or two settings, that reply differently to any
+    of them get different ones. A difference none of them shows keeps the digest."""
     digest = hashlib.sha256()
     for response in _samples():
         digest.update((await server_reply(response)).encode())
@@ -59,10 +68,14 @@ async def server_reply_sha256() -> str:
 
 def _samples() -> list[SearchResponse]:
     """Pages far longer than a reply, each with the words asked for at another depth; the same with a written answer;
-    and pages short enough to show whole."""
+    more pages than a reply has room for, so the server drops some; pages short enough to show whole; and those with
+    no score or date, as from a vendor WebRouter doesn't serve."""
     long = [_page(number, paragraphs=60, match_at=number * 5 + 3) for number in range(10)]
+    many = [_page(number, paragraphs=60, match_at=number) for number in range(40)]
     short = [_page(number, paragraphs=1, match_at=0) for number in range(3)]
-    return [_sample(long), _sample(long, answer="The harbour bridge opened in 1932. " * 200), _sample(short)]
+    undated = [page.model_copy(update={"score": None, "published_date": None}) for page in short]
+    answer = "The harbour bridge opened in 1932. " * 200
+    return [_sample(long), _sample(long, answer=answer), _sample(many), _sample(short), _sample(undated)]
 
 
 def _page(number: int, *, paragraphs: int, match_at: int) -> SearchResult:
