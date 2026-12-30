@@ -1,5 +1,6 @@
 """What a dry run estimates from: past run folders, WebRouter's list prices, litellm's token prices."""
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -7,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.fixtures import WRITER, config, config_hash, response
+from tests.fixtures import WRITER, config, config_hash, manifest, response
 from webench import llm
 from webench.config import STATICS
 from webench.dry_run.costs import ListPrices, RunsCostHistory, answer_writer_tokens
@@ -93,6 +94,30 @@ def test_history_answer_writer_cost_is_this_models_only(tmp_path: Path) -> None:
     other = _folder(tmp_path / "b", [priced])
     assert RunsCostHistory.read([other], WRITER_MODEL).answer_writer_mean_cost() == pytest.approx(0.02)
     assert RunsCostHistory.read([other], "valar/zai-org/GLM-5.3").answer_writer_mean_cost() is None
+
+
+def _priced(prompt_id: str, usd: float) -> Response:
+    done = response(prompt_id, "exa.search@high", writer_s=1.0, writer_cost=usd)
+    return done.model_copy(update={"steps": [done.steps[0], done.steps[1].model_copy(update={"model": WRITER_MODEL})]})
+
+
+def test_history_answer_writer_cost_is_of_runs_that_read_results_the_same_way(tmp_path: Path) -> None:
+    """The server's reply is far shorter, so its runs would make a page_starts estimate too low."""
+    before_the_setting = _folder(tmp_path / "a", [_priced("p1", 0.04)])
+    old = manifest("exa.search@high").model_dump(mode="json")
+    del old["answer_writer"]["results_as"]
+    (before_the_setting / "run.json").write_text(json.dumps(old))
+    replies = _folder(tmp_path / "b", [_priced("p2", 0.01)])
+    writer = WRITER.model_copy(update={"results_as": "server_reply"})
+    recorded = manifest("exa.search@high").model_copy(update={"answer_writer": writer})
+    (replies / "run.json").write_text(recorded.model_dump_json())
+    folders = [before_the_setting, replies]
+
+    page_starts = RunsCostHistory.read(folders, WRITER_MODEL, results_as="page_starts")
+    server_reply = RunsCostHistory.read(folders, WRITER_MODEL, results_as="server_reply")
+
+    assert page_starts.answer_writer_mean_cost() == pytest.approx(0.04)
+    assert server_reply.answer_writer_mean_cost() == pytest.approx(0.01)
 
 
 def test_answer_writer_priced_from_tokens() -> None:
