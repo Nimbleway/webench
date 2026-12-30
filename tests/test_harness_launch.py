@@ -324,6 +324,12 @@ def test_server_launch_webrouter_passes_a_reply_limit_only_when_one_is_set() -> 
     assert limited.env == {**WEBROUTER_ENV, "WEB_ROUTER_MCP_MAX_CHARS": "14000"}
 
 
+def test_an_unset_reply_limit_is_left_out_of_what_a_config_hashes() -> None:
+    """Runs made before the setting existed keep their hash."""
+    server = load_harness_settings(ROOT / "harness_configs.toml").webrouter
+    assert server.max_chars is None and "max_chars" not in server.model_dump()
+
+
 def test_server_launch_nimble_only_and_no_launch_holds_a_key_value(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

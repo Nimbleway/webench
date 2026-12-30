@@ -566,7 +566,7 @@ uv run webench check --rules harness-health --run runs/agent/<nimble> --run runs
   (Nimble's hosted MCP; `web-router-mcp` serving `web_run`; WebRouter with Nimble as its only provider through its
   own `provider_config` chain, `webench.harness.nimble_only`), `--cost-budget none|enforced|told` and
   `--time-budget none|told`. A WebRouter version is a build (`--webrouter`, `--release`), not an arm. What each arm
-  sends (prompt wording, blocked Nimble tools, served, hidden and stripped tools, the longest reply, time limits, budget draws) is in
+  sends (prompt wording, blocked Nimble tools, served, hidden and stripped tools, the reply limit, time limits, budget draws) is in
   `harness_configs.toml`. The config's hash covers those settings for its arm and model and the CLI's version.
   Answers of different versions never pool. Editing `[provider_check]` or another model's prices keeps the hash.
   A resume with a question left to ask whose config hash differs from the one its folder holds under that name (a

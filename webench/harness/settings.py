@@ -49,8 +49,8 @@ class WebRouterServer(Record):
     served: list[str]
     hidden: list[str]
     strip: dict[str, list[str]]
-    # The longest reply, in characters; None leaves the server's own limit. Hashed only when set: older runs keep
-    # their hash.
+    # The server's reply limit, in characters (WEB_ROUTER_MCP_MAX_CHARS); None leaves its own. Hashed only when set:
+    # older runs keep their hash.
     max_chars: int | None = Field(default=None, gt=0, exclude_if=lambda chars: chars is None)
 
 
