@@ -142,6 +142,19 @@ def router_e2e_lines(result: Any) -> list[str]:
             f"{s.router} vs random at {s.research_share:.0%} research: {_diff(s.vs_random)} "
             f"(random {100 * s.random_quality:.1f})"
         )
+    if result.threshold_sweep:
+        lines.append("threshold sweep")
+        lines.append(
+            f"{'threshold':>9} {'quality':>7}  {'vs always-search [95% CI]':<26} {'research':>8} "
+            f"{'$/question':>10} {'p50 s':>6} {'vs random [95% CI]':<26}"
+        )
+        for row in result.threshold_sweep:
+            p, s = row.policy, row.random_split
+            cost = f"{p.cost_per_question_usd:.3f}" if p.cost_per_question_usd is not None else "unknown"
+            lines.append(
+                f"{row.threshold:>9.2f} {100 * p.quality:>7.1f}  {_diff(p.vs_search):<26} "
+                f"{p.research_share:>8.0%} {cost:>10} {p.p50_latency_s:>6.0f} {_diff(s.vs_random):<26}"
+            )
     return lines
 
 
@@ -484,6 +497,7 @@ class Commands:
             scorer_version=cmd.scorer_version,
             search_config=cmd.search_config,
             research_config=cmd.research_config,
+            threshold_sweep=tuple(cmd.threshold_sweep or ()),
             out=resolve(self.root, cmd.out) if cmd.out is not None else None,
         )
         out = self.api.router_e2e(request)

@@ -299,7 +299,20 @@ class RouterE2E(BaseModel):
     research_config: str | None = Field(
         default=None, description="The pair's Research config, when the run has several."
     )
+    threshold_sweep: list[float] | None = Field(
+        default=None,
+        description="Research thresholds to score for Router 1 offline, for example --threshold-sweep 0.5 0.6 0.7.",
+    )
     out: Path | None = Field(default=None, description="Where router_e2e.json goes; the run folder when unset.")
+
+    @model_validator(mode="after")
+    def threshold_sweep_values_are_probabilities(self) -> "RouterE2E":
+        """Thresholds are probabilities, not percentage points."""
+        bad = [threshold for threshold in self.threshold_sweep or [] if not 0 < threshold < 1]
+        if bad:
+            listed = ", ".join(f"{threshold:g}" for threshold in bad)
+            raise ValueError(f"--threshold-sweep values must be between 0 and 1, not {listed}")
+        return self
 
 
 class Router(BaseModel):

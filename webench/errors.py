@@ -533,6 +533,10 @@ class NotAPairedRun(WebenchError):
     """``router e2e`` on a run without exactly one Search and one Research config of one vendor to pair."""
 
 
+class ThresholdSweepUnavailable(WebenchError):
+    """``router e2e --threshold-sweep`` needs a candidate with a depth model and valid thresholds."""
+
+
 class ReportOverwritesInput(WebenchError):
     """The report destination aliases an input used to compute it."""
 
