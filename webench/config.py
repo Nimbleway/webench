@@ -195,11 +195,20 @@ def _hashed(config: VendorConfig, writer: AnswerWriterConfig) -> str:
 
 
 def _with_server_reply(writer: AnswerWriterConfig) -> AnswerWriterConfig:
-    """``writer`` with the digest of the installed server's reply, when that is how it reads results."""
+    """``writer`` with the digest of the installed server's reply, when that is how it reads results. ValueError when
+    the server may reply with more than ``results_chars``: cut, it would have the writer cite pages it never saw."""
     if writer.results_as != "server_reply":
         return writer
-    from webench.vendors.server_reply import server_reply_sha256  # it loads WebRouter's server: only when needed
+    from web_router.constants import MCP_TOOL_SEARCH  # these load WebRouter's server: only when needed
+    from web_router.mcp.shaping import result_budget
 
+    from webench.vendors.server_reply import server_reply_sha256
+
+    if (longest := result_budget(MCP_TOOL_SEARCH)) > writer.results_chars:
+        raise ValueError(
+            f"[answer_writer] results_chars is {writer.results_chars}, but WebRouter's server replies with up to "
+            f"{longest} characters: raise results_chars, or lower WEB_ROUTER_MCP_MAX_CHARS"
+        )
     return writer.model_copy(update={"server_reply_sha256": asyncio.run(server_reply_sha256())})
 
 

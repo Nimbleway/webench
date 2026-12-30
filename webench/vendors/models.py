@@ -13,6 +13,8 @@ class SearchResult(Record):
     title: str
     url: str
     content: str
+    published_date: str | None = None
+    """Set for a vendor webench calls itself; WebRouter's own response keeps its dates in ``server_reply``."""
 
 
 class VendorOutput(Record):

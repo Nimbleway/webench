@@ -24,10 +24,10 @@ def results_text(output: VendorOutput) -> str:
 
 
 def _read_urls(output: VendorOutput) -> list[str]:
-    """The address of each result in ``results_text``: the server leaves whole results out of a reply over budget."""
-    if output.server_reply is None:
-        return [result.url for result in output.results if result.url]
-    return [result["url"] for result in json.loads(output.server_reply)["results"] if "url" in result]
+    """The address of each result in ``results_text``: the server drops whole results from the end of a reply over
+    budget. The reply says only how many it kept, since the server may mask part of an address in it."""
+    kept = len(output.results) if output.server_reply is None else len(json.loads(output.server_reply)["results"])
+    return [result.url for result in output.results[:kept] if result.url]
 
 
 class SearchTool:

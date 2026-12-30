@@ -25,14 +25,16 @@ vendors write their own answers, except configs marked as using the answer write
 - `page_starts` (the default): each result's title, address and first 2,500 characters.
 - `server_reply`: the reply an assistant gets from the `search` tool of WebRouter's MCP server. The installed server's
   own code makes it from the vendor's response, so it is cut, and gives a date or a written answer, exactly as the
-  server does. A vendor WebRouter doesn't serve is put through the same code. One part is left out for every vendor:
-  the data APIs WebRouter lists beside its own searches, which depend on the keys the machine holds. A `WEB_ROUTER_*`
-  setting changes the reply only when the shell sets it, not from an env file. An answer cites only the results the
-  server kept in the reply.
+  server does. A vendor webench calls directly (Bright Data, Firecrawl, Jina, Oxylabs) is put through the same code,
+  with the dates Jina gives. One part is left out for every vendor: the data APIs WebRouter lists beside its own
+  searches, which depend on the keys the machine holds. A `WEB_ROUTER_*` setting changes the reply only when the shell
+  sets it, not from an env file. An answer cites only the results the server kept in the reply. A `results_chars`
+  below the server's size limit for a reply is refused before any call.
 
-The two ways never share a run folder or a config hash. Neither do two servers that reply differently to webench's
-fixed sample searches: long pages, a written answer, more results than fit, short pages, and pages with no score or
-date. A difference none of these shows keeps the hash; `run.json` records the WebRouter version.
+The two ways never share a run folder, nor the hash of a config the answer writer answers for; a research config that
+writes its own answers keeps its hash. The same holds for two servers that reply differently to webench's fixed sample
+searches: long pages, a written answer, more results than fit, short pages, and pages with no score or date. A
+difference none of these shows keeps the hash; `run.json` records the WebRouter version.
 
 The server's reply also shows the answer writer the vendor's name, cost and time, which `page_starts` doesn't. That
 could affect the answer, so keep it in mind when comparing the two. `server_reply` hasn't been measured yet: there are

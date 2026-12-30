@@ -112,18 +112,22 @@ def test_a_benchmark_asks_judges_and_boards_every_vendor_config_and_writes_its_s
     assert (out.out / "estimate.json").is_file()
 
 
-def test_a_benchmark_can_have_its_answers_written_from_the_servers_reply(root: Path) -> None:
-    before = api.plan_benchmark(root, _request(max_usd=50), ENV)
-    configs = root / "vendor_configs.toml"
-    configs.write_text(configs.read_text().replace('results_as = "page_starts"', 'results_as = "server_reply"'))
-    found = SearchResponse(
+def _found() -> SearchResponse:
+    """Router fakes' ``search_response`` as WebRouter's own model, which its server needs to reply with."""
+    return SearchResponse(
         provider="exa",
         query="Who won?",
         results=[SearchResult(url="https://e.com/1", title="T1", content="X won. " * 2000)],
         cost_usd=VENDOR_USD,
         cost_source="reported",
     )
-    out = api.benchmark(root, _request(max_usd=50), ENV, _runtime(FakeRouter(search_returns=found)))
+
+
+def test_a_benchmark_can_have_its_answers_written_from_the_servers_reply(root: Path) -> None:
+    before = api.plan_benchmark(root, _request(max_usd=50), ENV)
+    configs = root / "vendor_configs.toml"
+    configs.write_text(configs.read_text().replace('results_as = "page_starts"', 'results_as = "server_reply"'))
+    out = api.benchmark(root, _request(max_usd=50), ENV, _runtime(FakeRouter(search_returns=_found())))
     assert out.result.result == "complete"
     run_dir = out.out / out.cost.tools["search"].run
     assert run_dir.name != Path(before.estimate.tools["search"].run).name
@@ -132,6 +136,21 @@ def test_a_benchmark_can_have_its_answers_written_from_the_servers_reply(root: P
     raw = [json.loads(line) for path in (run_dir / "raw").glob("*.jsonl") for line in path.read_text().splitlines()]
     assert len(raw) == QUESTIONS * len(CONFIGS)
     assert "reads results as server_reply" in (run_dir / "summary.md").read_text()
+
+
+def test_a_folder_whose_server_replies_differently_now_is_refused_naming_that_cause(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    configs = root / "vendor_configs.toml"
+    configs.write_text(configs.read_text().replace('results_as = "page_starts"', 'results_as = "server_reply"'))
+    api.benchmark(root, _request(max_usd=50), ENV, _runtime(FakeRouter(search_returns=_found())))
+    monkeypatch.setenv("WEB_ROUTER_MCP_MAX_CHARS", "4000")
+    router = FakeRouter(search_returns=_found())
+
+    with pytest.raises(BenchmarkNotReady, match="run folder: .*WebRouter version or WEB_ROUTER_"):
+        api.benchmark(root, _request(max_usd=50), ENV, _runtime(router))
+
+    assert router.calls == []
 
 
 def test_a_benchmark_whose_estimate_and_reserve_dont_fit_the_cap_asks_nothing(root: Path) -> None:

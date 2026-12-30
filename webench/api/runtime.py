@@ -74,15 +74,16 @@ def _search_timeouts(configs: config.VendorConfigs) -> dict[str, dict[str, Any]]
 
 async def _check_server_reply(writer: AnswerWriterConfig) -> None:
     """ServerReplyChanged when the server, under the environment just exported, no longer replies as the run's hash
-    says it does."""
+    says it does: the server masks each credential's value, so one an env file sets to a word of webench's samples
+    changes them."""
     if writer.results_as != "server_reply":
         return
     from webench.vendors.server_reply import server_reply_sha256  # it loads WebRouter's server: only when needed
 
     if (now := await server_reply_sha256()) != writer.server_reply_sha256:
         raise ServerReplyChanged(
-            f"WebRouter's search reply is {now}, but the run's is {writer.server_reply_sha256}: run the command again, "
-            "with the same WebRouter and the same WEB_ROUTER_* settings throughout"
+            f"WebRouter's search reply is {now}, but the run's is {writer.server_reply_sha256}: a credential in an env "
+            "file is an ordinary word, which the server masks. Set it in the shell too, and run the command again"
         )
 
 

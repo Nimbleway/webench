@@ -156,9 +156,19 @@ class AnswerWriter:
         self._is_retryable = is_retryable or llm.is_retryable
 
     async def write(self, prompt: Prompt, results_text: str) -> WrittenAnswer:
-        """One completion. Raises ``VendorFailure``: ``retryable`` for errors litellm marks retryable and for a blank
-        completion, ``ours``/``empty`` for a blank one cut off by ``max_tokens``, ``ours``/``credit`` when out of
-        credit, else ``ours``/``rejected``."""
+        """One completion. A reply of the server's longer than ``results_chars`` is ``ours``/``config`` before any call:
+        cut, the answer would cite pages the writer never read. Else raises ``VendorFailure``: ``retryable`` for
+        errors litellm marks retryable and for a blank completion, ``ours``/``empty`` for a blank one cut off by
+        ``max_tokens``, ``ours``/``credit`` when out of credit, else ``ours``/``rejected``."""
+        if self.config.results_as == "server_reply" and len(results_text) > self.config.results_chars:
+            raise VendorFailure(
+                "ours",
+                "config",
+                message=(
+                    f"the server's reply is {len(results_text)} characters, more than [answer_writer] results_chars "
+                    f"({self.config.results_chars}): raise results_chars"
+                ),
+            )
         content = self.template.format(question=prompt.asked_text(), results=results_text[: self.config.results_chars])
         started = time.monotonic()
         try:

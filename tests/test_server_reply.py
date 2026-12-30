@@ -1,5 +1,6 @@
 """``results_as = "server_reply"``: the answer writer reads the reply WebRouter's own MCP server gives an assistant."""
 
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -15,7 +16,18 @@ from web_router.types import SearchResponse, SearchResult
 from web_router.types_data_api import DataApiMatch
 
 from tests.fixtures import WRITER, FakeWriter
-from tests.vendor_fakes import EXA_HIGH, JINA, SEARCH_PROMPT, VENDOR_CONFIGS, FakeRouter, ctx
+from tests.vendor_fakes import (
+    EXA_HIGH,
+    JINA,
+    SEARCH_PROMPT,
+    VENDOR_CONFIGS,
+    FakeCompletion,
+    FakeHttp,
+    FakeHttpResponse,
+    FakeRouter,
+    ctx,
+)
+from webench.answer_writer import AnswerWriter
 from webench.api.checks import checks
 from webench.api.models import RunRequest
 from webench.api.runtime import _check_server_reply, _export
@@ -54,11 +66,11 @@ def _response(pages: int = 10, answer: str | None = None) -> SearchResponse:
     )
 
 
-def _configs(tmp_path: Path, results_as: str) -> VendorConfigs:
+def _configs(tmp_path: Path, results_as: str, results_chars: int = 30000) -> VendorConfigs:
     path = tmp_path / "vendor_configs.toml"
     path.write_text(
         VENDOR_CONFIGS.read_text().replace(
-            "results_chars = 30000", f'results_chars = 30000\nresults_as = "{results_as}"'
+            "results_chars = 30000", f'results_chars = {results_chars}\nresults_as = "{results_as}"'
         )
     )
     return load_vendor_configs(path)
@@ -133,6 +145,47 @@ async def test_a_vendor_webrouter_doesnt_serve_is_read_through_the_same_reply(mo
     assert [result["url"] for result in shown["results"]] == [result.url for result in output.results]
 
 
+async def test_the_reply_gives_the_date_jina_gives(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("JINA_API_KEY", "jina-secret")
+    rows = [
+        {"title": "J1", "url": "https://j.com/1", "description": "jd1", "date": "Nov 3, 2026"},
+        {"title": "J2", "url": "https://j.com/2", "description": "jd2"},
+        {"title": "J3", "url": "https://j.com/3", "description": "jd3", "date": 2026},
+    ]
+    writer, http = FakeWriter(), FakeHttp(FakeHttpResponse(200, {"data": rows}))
+    tool = SearchTool(ctx(http=http, writer=writer, results_as="server_reply"))
+    await tool.response(await tool.call(JINA, SEARCH_PROMPT), SEARCH_PROMPT)
+    shown = json.loads(writer.calls[0])["results"]
+    assert [result.get("published_date") for result in shown] == ["Nov 3, 2026", None, None]
+
+
+async def test_a_page_is_cited_by_its_own_address_when_the_server_masks_a_word_in_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The server masks the value of every credential, and Bright Data's zone can be an ordinary word."""
+    monkeypatch.setenv("BRIGHTDATA_ZONE", "serp")
+    response, writer = _response(pages=1), FakeWriter()
+    response.results[0].url = "https://e.com/serp/pricing"
+    tool = SearchTool(ctx(router=FakeRouter(search_returns=response), writer=writer, results_as="server_reply"))
+    draft = await tool.response(await tool.call(EXA_HIGH, SEARCH_PROMPT), SEARCH_PROMPT)
+    assert "https://e.com/***/pricing" in writer.calls[0]
+    assert draft.citations == ["https://e.com/serp/pricing"]
+
+
+def test_a_reply_longer_than_the_answer_writer_reads_is_refused_before_it_writes(tmp_path: Path) -> None:
+    """The server's budget doesn't bound a reply whose titles alone are longer: it cuts only page text."""
+    response = _response(pages=1)
+    response.results[0].title = "T" * 31000
+    completion = FakeCompletion()
+    config = _configs(tmp_path, "server_reply").answer_writer
+    writer = AnswerWriter(config, completion=completion, cost=lambda _: 0.001)
+    reply = asyncio.run(server_reply(response))
+    with pytest.raises(VendorFailure, match="results_chars") as caught:
+        asyncio.run(writer.write(SEARCH_PROMPT, reply))
+    assert (caught.value.error_class, caught.value.kind) == ("ours", "config")
+    assert completion.calls == []
+
+
 async def test_results_saved_for_a_failed_answer_writer_keep_their_reply() -> None:
     writer = FakeWriter()
     tool = SearchTool(ctx(router=FakeRouter(search_returns=_response()), writer=writer, results_as="server_reply"))
@@ -165,6 +218,18 @@ def test_the_dry_run_says_no_to_a_setting_the_server_refuses(tmp_path: Path, mon
     vendor_keys = checks(tmp_path, RunRequest(tool="search", suite="v2"), {})[0]
     assert (vendor_keys.name, vendor_keys.ok) == ("vendor keys", False)
     assert "WEB_ROUTER_MCP_PROFILE='abc'" in vendor_keys.detail
+
+
+@pytest.mark.parametrize(("results_chars", "server_chars"), [(SERVER_CHARS - 1, None), (30000, "30001")])
+def test_a_server_that_may_reply_with_more_than_the_answer_writer_reads_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, results_chars: int, server_chars: str | None
+) -> None:
+    """Else the writer reads a cut reply, and its answer cites pages it never saw."""
+    if server_chars:
+        monkeypatch.setenv(MAX_CHARS_ENV, server_chars)
+    with pytest.raises(InvalidVendorConfigs, match=f"results_chars is {results_chars}"):
+        _configs(tmp_path, "server_reply", results_chars)
+    _configs(tmp_path, "page_starts", results_chars)
 
 
 def test_naming_page_starts_changes_no_hash(tmp_path: Path) -> None:
@@ -222,4 +287,17 @@ async def test_a_run_whose_server_changed_since_it_was_planned_stops_before_any_
     await _check_server_reply(planned)
     monkeypatch.setenv(MAX_CHARS_ENV, "4000")
     with pytest.raises(ServerReplyChanged):
+        await _check_server_reply(planned)
+
+
+async def test_a_run_whose_env_file_holds_a_credential_that_masks_the_reply_stops_before_any_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(os, "environ", {**os.environ})
+    monkeypatch.delenv("BRIGHTDATA_ZONE", raising=False)
+    planned = WRITER.model_copy(
+        update={"results_as": "server_reply", "server_reply_sha256": await server_reply_sha256()}
+    )
+    _export({"BRIGHTDATA_ZONE": "bridge"})
+    with pytest.raises(ServerReplyChanged, match="credential"):
         await _check_server_reply(planned)

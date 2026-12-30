@@ -284,7 +284,10 @@ def plan_benchmark(root: Path, request: BenchmarkRequest, env: Env, runtime: Run
             Check(
                 name="run folder",
                 ok=False,
-                detail="the folder was started with another answer writer or suite: put it back, or use a new --out",
+                detail=(
+                    "the folder was started with another answer writer or suite, or, where results_as is server_reply, "
+                    "another WebRouter version or WEB_ROUTER_* shell setting: put it back, or use a new --out"
+                ),
             )
         )
     return BenchmarkPlan(

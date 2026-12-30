@@ -50,7 +50,10 @@ def as_response(output: VendorOutput, query: str) -> SearchResponse:
     return SearchResponse(
         provider=output.vendor,
         query=query,
-        results=[SearchResult(url=page.url, title=page.title, content=page.content) for page in output.results],
+        results=[
+            SearchResult(url=page.url, title=page.title, content=page.content, published_date=page.published_date)
+            for page in output.results
+        ],
         elapsed_s=output.latency_s,
         cost_usd=output.cost_usd,
         cost_source=output.cost_source,
@@ -69,7 +72,7 @@ async def server_reply_sha256() -> str:
 def _samples() -> list[SearchResponse]:
     """Pages far longer than a reply, each with the words asked for at another depth; the same with a written answer;
     more pages than a reply has room for, so the server drops some; pages short enough to show whole; and those with
-    no score or date, as from a vendor WebRouter doesn't serve."""
+    no score or date, as from a vendor that gives none."""
     long = [_page(number, paragraphs=60, match_at=number * 5 + 3) for number in range(10)]
     many = [_page(number, paragraphs=60, match_at=number) for number in range(40)]
     short = [_page(number, paragraphs=1, match_at=0) for number in range(3)]
