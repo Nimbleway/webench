@@ -26,7 +26,14 @@ Use = Literal["built", "tested", "read", "closed"]
 WORD_HASH_CHARS = 8  # 32 bits: two of a hundred thousand different words share a hash about once
 # Up to the next address, or a backslash: JSON writes a line break or a quote with one.
 _ADDRESS = re.compile(r"https?://(?:(?!https?://)[^\s\"'<>)\]\\])+")
-_WORD = re.compile(r"\w{3,}")
+# Chinese, Japanese, Thai, Lao, Burmese and Khmer: scripts that put no space between words.
+_UNSPACED = (
+    "\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3005-\u3007\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\U00020000-\U0003ffff"
+)
+_WORD = re.compile(rf"(?P<unspaced>[{_UNSPACED}]+)|[^\s{_UNSPACED}]+")
+
+# What a mailing, an ad or a share adds to a page's address.
+_TRACKING = re.compile(r"(utm_\w+|gclid|fbclid|msclkid|mc_[ce]id|igshid|ref_src)(=|$)")
 
 Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
@@ -52,14 +59,16 @@ class Question(BaseModel):
     required_sources: object = None
 
 
+_PAGE_FIELDS = frozenset({"source_url", "linked_urls", "url", "source_urls", "sources", "required_sources"})
+
+
 class RegisteredQuestion(Record):
     id: str
     wording_sha256: tuple[Sha256, ...] = Field(min_length=1)
     """Of the whole question and, for a job, of its task alone."""
     words: tuple[str, ...]
     page_sha256: tuple[Sha256, ...]
-    """Two for an address with a query. Empty when the question's row names no page: then nothing can be said about a
-    shared one."""
+    """Empty when the question's row names no page: then nothing can be said about a shared one."""
 
 
 class QuestionUse(Record):
@@ -81,27 +90,37 @@ class QuestionUse(Record):
 
 def _normalized(text: str) -> str:
     """What two wordings share when they differ in letter case, spacing or punctuation alone."""
-    # NFC: an accent can be one character or two, and the second would split its word.
-    return re.sub(r"\W+", " ", unicodedata.normalize("NFC", text).lower()).strip()
+    # NFKC: an accent can be one character or two, and Japanese writes Q1 at two widths.
+    folded = unicodedata.normalize("NFKC", text).lower()
+    # A mark is no letter to ``\w``, but Thai and Hindi write vowels as marks.
+    return " ".join("".join(c if c.isalnum() or unicodedata.category(c)[0] == "M" else " " for c in folded).split())
 
 
-def page_sha256(address: str) -> set[str]:
-    """The hash two addresses share when they differ in scheme, ``www.``, query, fragment or a last slash alone; and
-    one with the query, which can be all that tells one item of a site from the next."""
+def _words(wording: str) -> set[str]:
+    """Every word of a normalized wording, however short. Where a script puts no space between words, each pair of
+    neighbouring characters instead."""
+    words: set[str] = set()
+    for run in _WORD.finditer(wording):
+        text = run.group()
+        words |= {text[i : i + 2] for i in range(len(text) - 1)} if run["unspaced"] and len(text) > 1 else {text}
+    return words
+
+
+def page_sha256(address: str) -> str:
+    """The hash two addresses share when they differ in scheme, ``www.``, tracking tags, fragment or a last slash
+    alone. The rest of the query counts: it can be all that tells one item of a site from the next."""
     whole = re.sub(r"^https?://(www\.)?|#.*$", "", address.lower())
     page, _, query = whole.partition("?")
-    page = page.rstrip("/")
-    return {sha256_hex(name.encode()) for name in ((page, f"{page}?{query}") if query else (page,))}
+    kept = sorted(part for part in query.split("&") if part and not _TRACKING.match(part))
+    return sha256_hex("?".join([page.rstrip("/"), *(["&".join(kept)] if kept else [])]).encode())
 
 
 def registered(question: Question) -> RegisteredQuestion:
     whole, task = _normalized(question.query), _normalized(question.task or "")
     asks = task if question.instructions and task and task in whole else whole
-    row = json.dumps(
-        question.model_dump(mode="json", exclude={"id", "query", "instructions", "task", "split"}), ensure_ascii=False
-    )
-    pages = {sha for address in _ADDRESS.findall(row) for sha in page_sha256(address.rstrip(".,;"))}
-    words = {sha256_hex(word.encode())[:WORD_HASH_CHARS] for word in _WORD.findall(asks)}
+    row = json.dumps(question.model_dump(mode="json", include=set(_PAGE_FIELDS)), ensure_ascii=False)
+    pages = {page_sha256(address.rstrip(".,;")) for address in _ADDRESS.findall(row)}
+    words = {sha256_hex(word.encode())[:WORD_HASH_CHARS] for word in _words(asks)}
     return RegisteredQuestion(
         id=question.id,
         wording_sha256=tuple(sorted({sha256_hex(wording.encode()) for wording in (whole, asks)})),

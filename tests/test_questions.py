@@ -124,7 +124,7 @@ def test_a_near_copy_is_found_in_any_batch(register: Path, tmp_path: Path) -> No
     closed = [prompt("cfo", text="Who is the current chief financial officer of Kellmark Foods?"), prompt("free")]
     file = question_file(tmp_path / "more.jsonl", closed)
     assert webench("record", "--register", register, "--use", "closed", "--subject", "x", "--questions", file) == 0
-    copy = prompt("copy", text="Name the chief financial officer Kellmark Foods currently has.")
+    copy = prompt("copy", text="Name the chief financial officer of Kellmark Foods.")
     batch = [prompt(f"b{i}", text=f"What did Kellmark Foods tell its chief officer on day {i}?") for i in range(30)]
     alone, among = checked(register, [copy]), checked(register, [copy, *batch])
     assert alone.worst() == {"copy": "invalid"} and among.worst()["copy"] == "invalid"
@@ -166,6 +166,40 @@ def test_an_accent_written_another_way_is_the_same_wording(register: Path, tmp_p
     closed = question_file(tmp_path / "accents.jsonl", [prompt("nfc", text=text)])
     assert webench("record", "--register", register, "--use", "closed", "--subject", "x", "--questions", closed) == 0
     assert checked(register, [prompt("nfd", text=unicodedata.normalize("NFD", text))]).worst() == {"nfd": "invalid"}
+
+
+def test_two_questions_that_differ_in_a_short_name_are_not_the_same_question(tmp_path: Path) -> None:
+    offices = [prompt(f"o{i}", text=f"Who is the head{i} of the office{i} in town{i}?") for i in range(40)]
+    file = question_file(tmp_path / "ceo.jsonl", [prompt("gm", text="Who is the CEO of GM?"), *offices])
+    register = tmp_path / "register.jsonl"
+    assert webench("record", "--register", register, "--use", "closed", "--subject", "x", "--questions", file) == 0
+    asked = [prompt("bp", text="Who is the CEO of BP?"), prompt("copy", text="Who is GM's CEO?")]
+    worst = checked(register, asked, tests=()).worst()
+    assert worst["copy"] == "invalid" and worst.get("bp") != "invalid"
+
+
+@pytest.mark.parametrize(
+    ("closed", "copy", "other"),
+    [
+        ("富士山の高さは何メートルですか？", "富士山は何メートルの高さですか？", "最新の路面電車はどこを走りますか？"),
+        ("上海迪士尼乐园周日几点开门？", "周日上海迪士尼乐园几点开门？", "哪些城市有新的地铁线路？"),
+        ("พิพิธภัณฑ์แห่งชาติเปิดวันอาทิตย์กี่โมง", "วันอาทิตย์พิพิธภัณฑ์แห่งชาติเปิดกี่โมง", "ใครเป็นผู้ว่าการธนาคารกลางของลาว"),
+    ],
+    ids=["Japanese", "Chinese", "Thai"],
+)
+def test_a_reworded_copy_is_found_in_a_script_without_spaces(
+    register: Path, tmp_path: Path, closed: str, copy: str, other: str
+) -> None:
+    file = question_file(tmp_path / "unspaced.jsonl", [prompt("closed", text=closed)])
+    assert webench("record", "--register", register, "--use", "closed", "--subject", "x", "--questions", file) == 0
+    asked = [prompt("copy", text=copy), prompt("other", text=other)]
+    assert checked(register, asked, tests=()).worst() == {"copy": "invalid"}
+
+
+def test_thai_words_that_differ_in_a_vowel_mark_are_not_the_same_wording(register: Path, tmp_path: Path) -> None:
+    file = question_file(tmp_path / "thai.jsonl", [prompt("eat", text="กิน")])
+    assert webench("record", "--register", register, "--use", "closed", "--subject", "x", "--questions", file) == 0
+    assert checked(register, [prompt("prevent", text="กัน")], tests=()).overlaps == ()
 
 
 @pytest.mark.parametrize("between", ["\n", ", ", " ", "; ", ","])
@@ -228,6 +262,29 @@ def test_a_page_too_many_questions_name_is_a_feed(register: Path, tmp_path: Path
     assert webench("record", "--register", register, "--use", "built", "--subject", TABLE, "--questions", built) == 0
     report = checked(register, [prompt("new", text="Who opened the ferry line?", source_url=feed)])
     assert (report.overlaps, report.feeds) == ((), 1)
+
+
+def test_copies_of_a_question_do_not_make_its_page_a_feed(register: Path, tmp_path: Path) -> None:
+    copies = [
+        prompt(f"q{i}-copy{n}", text=f"question number{i} about topic{i}", source_url="https://example.org/a")
+        for i in range(FEED_QUESTIONS // 2)
+        for n in range(3)
+    ]
+    built = question_file(tmp_path / "copies.jsonl", copies)
+    assert webench("record", "--register", register, "--use", "built", "--subject", TABLE, "--questions", built) == 0
+    asked = prompt("new", text="Who opened the ferry line?", source_url="https://example.org/a")
+    assert checked(register, [asked]).worst() == {"new": "weaker"}
+
+
+def test_two_items_of_one_site_are_not_one_page(register: Path, tmp_path: Path) -> None:
+    video = "https://example.org/watch?v="
+    built = question_file(tmp_path / "video.jsonl", [prompt("a", text="Who sings?", source_url=f"{video}A&t=3")])
+    assert webench("record", "--register", register, "--use", "built", "--subject", TABLE, "--questions", built) == 0
+    asked = [
+        prompt("same", text="Why?", source_url=f"{video}A&t=3&utm_source=x"),
+        prompt("new", text="How?", source_url=f"{video}B"),
+    ]
+    assert checked(register, asked).worst() == {"same": "weaker"}
 
 
 def test_one_item_of_a_feed_is_a_page_of_its_own(register: Path, tmp_path: Path) -> None:

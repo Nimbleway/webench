@@ -24,7 +24,10 @@ SAME_QUESTION: frozenset[MatchKind] = frozenset({"id", "same wording", "close wo
 CLOSE = 0.6
 SIMILAR = 0.45
 """How alike two wordings are, from 0 to 1 (``_Earlier.likenesses``), to count as the same question, or as the same
-topic. Starting values: each match records its likeness, so a report shows how near the line it was."""
+topic. On made-up pairs, most reworded copies reach CLOSE and nearly all reach SIMILAR; unrelated questions reach
+neither. No limit tells a copy from a question on the same frame that asks for another name or period (Q1, Q2): many of
+those reach CLOSE too, most of all in a small register, where no word is known to be common. Each match records its
+likeness, so a report shows how near the line it was."""
 FEED_QUESTIONS = 30
 """A page that more of the register's questions than this were written from is a feed or a dataset's own page, not a
 shared source."""
@@ -76,15 +79,18 @@ class _Known:
     """What the register's questions say of a word, how rare it is, and of a page, whether it's a feed. The questions
     checked have no say in it: the same question must get the same verdict in any batch."""
 
-    def __init__(self, questions: Iterable[RegisteredQuestion]) -> None:
-        distinct = {(question.id, question.wording_sha256): question for question in questions}
-        wordings = {question.wording_sha256: question.words for question in distinct.values()}
+    def __init__(self, questions: Sequence[RegisteredQuestion]) -> None:
+        wordings = {question.wording_sha256: question.words for question in questions}
         holding = Counter(word for words in wordings.values() for word in words)
         # 1 + n/count, not n/count: in a small register a word that every question holds would weigh nothing, and two
         # near-copies would look unlike.
         self.weights = {word: math.log(1 + len(wordings) / count) ** 2 for word, count in holding.items()}
         self.new_word = math.log(1 + len(wordings)) ** 2
-        named = Counter(page for question in distinct.values() for page in question.page_sha256)
+        # By wording, not id: a check's planted copies of a question carry new ids.
+        named = Counter(
+            page
+            for page, _ in {(page, question.wording_sha256) for question in questions for page in question.page_sha256}
+        )
         self.feeds = frozenset(page for page, count in named.items() if count > FEED_QUESTIONS)
 
     def length(self, question: RegisteredQuestion) -> float:
