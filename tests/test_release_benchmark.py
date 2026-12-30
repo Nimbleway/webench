@@ -6,82 +6,38 @@ import json
 import shutil
 import subprocess
 import sys
-from collections.abc import AsyncIterator, Mapping
-from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
 
-from tests.fixtures import FakeClock, FakeSleeper
-from tests.judge_fakes import FakeJudge, scorer
+from tests.benchmark_fakes import ENV, benchmark_runtime, write_settings
 from tests.v2_root import SUITES, install_v2, v2_rows
-from tests.vendor_fakes import (
-    JINA_BODY,
-    FakeCompletion,
-    FakeHttp,
-    FakeHttpResponse,
-    FakeProviderError,
-    FakeRouter,
-    research_response,
-    search_response,
-)
+from tests.vendor_fakes import FakeProviderError, FakeRouter, research_response, search_response
 from webench import api
-from webench.answer_writer import AnswerWriter
 from webench.api.release_benchmark import BenchmarkPlan
-from webench.config import VendorConfig, VendorConfigs
 from webench.errors import BenchmarkNotReady, BenchmarkOverCap, UnknownVendorConfig
-from webench.models import Vertical
-from webench.tools import CallContext, ToolAdapter, build_tools
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = ("exa.search@low", "exa.search@high")
 ROWS = 63
 QUESTIONS = ROWS * len(SUITES["v2-search"])
-ENV = {
-    "EXA_API_KEY": "exa-secret-value-123456",
-    "ANTHROPIC_API_KEY": "anthropic-secret-value-123456",
-    "VALAR_API_KEY": "valar-secret-value-123456",
-    "NIMBLE_API_KEY": "nimble-secret-value-123456",
-    "PARALLEL_API_KEY": "parallel-secret-value-123456",
-}
 VENDOR_USD = search_response().cost_usd
 WRITER_USD = 0.001
 
 
 def _runtime(router: FakeRouter) -> api.Runtime:
-    @asynccontextmanager
-    async def tools(env: Mapping[str, str], configs: VendorConfigs) -> AsyncIterator[Mapping[Vertical, ToolAdapter]]:
-        writer = AnswerWriter(configs.answer_writer, completion=FakeCompletion(), cost=lambda _: WRITER_USD)
-        http = FakeHttp(FakeHttpResponse(200, JINA_BODY))
-        yield build_tools(CallContext(router=router, http=http, answer_writer=writer, price_for=lambda _: None))
-
-    @asynccontextmanager
-    async def searcher(env: Mapping[str, str], configs: VendorConfigs) -> AsyncIterator[api.Search]:
-        async def search(config: VendorConfig, query: str) -> object:
-            return await router.search(query, provider=config.vendor, **config.params)
-
-        yield search
-
-    return api.Runtime(
-        tools=tools,
-        searcher=searcher,
-        scorer=lambda env, policy: scorer(FakeJudge(), policy=policy),
-        clock=FakeClock(),
-        sleeper=FakeSleeper(),
-        versions=lambda: {"webench": "test"},
-    )
+    return benchmark_runtime(router, writer_usd=WRITER_USD)
 
 
 def _repo(tmp_path: Path, vendors: tuple[str, ...]) -> Path:
     shutil.copytree(ROOT / "data_sets", tmp_path / "data_sets")
     install_v2(tmp_path / "data_sets", ROWS)
-    head, *blocks = (ROOT / "vendor_configs.toml").read_text().split("[[vendor_config]]")
-    kept = [block for block in blocks if any(f'vendor = "{vendor}"' in block for vendor in vendors)]
-    kept = [block for block in kept if 'tool = "search"' in block and "opt_in" not in block]
-    (tmp_path / "vendor_configs.toml").write_text("[[vendor_config]]".join([head, *kept]))
-    (tmp_path / "release.toml").write_text(
-        '[benchmark]\nsuites = { search = "v2-search" }\njudge_estimate_usd = 0.03\n'
-    )
+
+    def keep(block: str) -> bool:
+        ours = any(f'vendor = "{vendor}"' in block for vendor in vendors)
+        return ours and 'tool = "search"' in block and "opt_in" not in block
+
+    write_settings(tmp_path, keep, 'suites = { search = "v2-search" }\njudge_estimate_usd = 0.03')
     return tmp_path
 
 
