@@ -59,6 +59,17 @@ class BuiltTable:
     carried_arms: tuple[str, ...]
 
 
+def _all_or_none_have_arrivals(rows: list[dict[str, Any]]) -> None:
+    """MethodTableRefused naming the tiers to measure again when only some of a tool's rows have arrival times: the
+    router can't rank them together."""
+    timed = {row["method"] for row in rows if "arrivals_s" in row}
+    if untimed := [row["arm"] for row in rows if row["method"] in timed and "arrivals_s" not in row]:
+        raise MethodTableRefused(
+            f"the boards give no arrival times for {', '.join(untimed)}, but do for other tiers of the same tool; "
+            "regenerate their boards with `webench board`"
+        )
+
+
 def method_table(
     release: MethodTableRelease, configs: VendorConfigs, measured: Measurements, previous: PreviousTable
 ) -> BuiltTable:
@@ -80,6 +91,7 @@ def method_table(
             )
             | ({"arrivals_s": list(point.arrivals_s)} if point.arrivals_s else {})
         )
+    _all_or_none_have_arrivals(rows)
     carried = [row for row in previous.rows if row["method"] in release.carried_tools]
     counts = Counter(row["method"] for row in carried)
     if missing := set(release.carried_tools) - counts.keys():

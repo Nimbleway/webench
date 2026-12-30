@@ -14,19 +14,19 @@ from webrouter_data_driven.wire import Budget, Candidate, Prefer, Request
 
 
 def _row(provider: str, quality: float, cost: float, seconds: list[float | None], **changes: Any) -> dict[str, Any]:
-    """A research row whose twenty arrival times are ``seconds``, each held for an equal part of them."""
-    times = [second for second in seconds for _ in range(20 // len(seconds))]
-    came = [second for second in times if second is not None]
+    """A research row whose questions took ``seconds``."""
+    came = [second for second in seconds if second is not None]
     row = {"arm": f"{provider}.research@high", "method": "research", "provider": provider, "effort": "high"}
-    measured = {"mode": None, "quality": quality, "cost": cost, "latency": came[len(came) // 2], "arrivals_s": times}
+    measured = {"mode": None, "quality": quality, "cost": cost, "latency": came[len(came) // 2], "arrivals_s": seconds}
     return row | measured | changes
 
 
 BEST = _row("best", 0.90, 0.5, [100])
 NEAR = _row("near", 0.885, 0.1, [90])
 CHEAP = _row("cheap", 0.86, 0.01, [40])
+QUICK = _row("quick", 0.855, 0.3, [20])
 WEAK = _row("weak", 0.60, 0.001, [5])
-ROWS = checked_rows([BEST, NEAR, CHEAP, WEAK])
+ROWS = checked_rows([BEST, NEAR, CHEAP, QUICK, WEAK])
 
 
 def _request(prefer: Prefer | None = None, *, usd: float | None = None, seconds: float | None = None) -> Request:
@@ -44,7 +44,7 @@ def _order(rows: tuple[MethodRow, ...], prefer: Prefer | None = None, **budget: 
 
 
 @pytest.mark.parametrize(
-    ("prefer", "first"), [(None, "near"), ("accurate", "best"), ("cheap", "cheap"), ("fast", "cheap")]
+    ("prefer", "first"), [(None, "near"), ("accurate", "best"), ("cheap", "cheap"), ("fast", "quick")]
 )
 def test_the_margin_of_the_preference_decides_what_counts_as_good_as_the_best(
     prefer: Prefer | None, first: str
@@ -53,7 +53,7 @@ def test_the_margin_of_the_preference_decides_what_counts_as_good_as_the_best(
 
 
 def test_the_rest_follow_by_quality() -> None:
-    assert _order(ROWS) == ["near", "best", "cheap", "weak"]
+    assert _order(ROWS) == ["near", "best", "cheap", "quick", "weak"]
 
 
 def test_late_answers_count_as_none() -> None:
@@ -67,6 +67,16 @@ def test_questions_never_answered_count_as_none_without_a_limit() -> None:
     assert _order(checked_rows([_row("best", 0.95, 0.5, [50, 60, 70, None]), CHEAP]))[0] == "cheap"
 
 
+def test_an_answer_on_the_limit_is_in_time() -> None:
+    on_time = checked_rows([_row("best", 0.90, 0.5, [60]), CHEAP])
+    assert _order(on_time, seconds=60)[0] == "best"
+
+
+def test_one_failure_in_a_hundred_costs_one_part_in_a_hundred() -> None:
+    once_failed = _row("near", 0.90, 0.01, [*[10.0] * 99, None])
+    assert _order(checked_rows([once_failed, _row("best", 0.88, 0.5, [10])]))[0] == "near"
+
+
 def test_a_cost_budget_only_limits() -> None:
     assert _order(ROWS, usd=1.0)[0] == _order(ROWS)[0] == "near"
     assert _order(ROWS, usd=0.05) == ["cheap", "weak"]
@@ -76,11 +86,11 @@ def test_the_reason_names_the_order() -> None:
     router = DataDrivenRouter()
     router.methods = MethodTable("WebBench", ROWS)
     decision = router.decide(_request(usd=1.0))
-    assert decision.providers == {"research": ["near", "best", "cheap", "weak"]}
+    assert decision.providers == {"research": ["near", "best", "cheap", "quick", "weak"]}
     assert "the quality that arrives in time" in (decision.reason or "")
 
 
-@pytest.mark.parametrize("times", [[1.0] * 19, [2.0, 1.0] * 10, [None] * 10 + [1.0] * 10, [-1.0] * 20, "soon", {}])
+@pytest.mark.parametrize("times", [[], [2.0, 1.0], [None, 1.0], [-1.0], "soon", {}])
 def test_arrival_times_this_version_cannot_use_are_refused(times: object) -> None:
     with pytest.raises(ReleaseError, match="arrivals_s"):
         checked_rows([BEST | {"arrivals_s": times}])

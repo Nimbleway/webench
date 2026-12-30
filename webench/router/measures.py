@@ -57,7 +57,8 @@ class Measure:
     cost: float
     latency: float
     arrivals_s: tuple[float | None, ...] | None
-    """When each twentieth of its questions was answered; ``None`` from a board written without them."""
+    """How many seconds each of its questions took; ``None`` from a board written without them, and for a tool whose
+    quality already counts a question never answered as 0."""
 
 
 def _measure(row: VendorConfigResult, tool: Vertical, total: int, release: MethodTableRelease) -> Measure:
@@ -80,11 +81,14 @@ def _measure(row: VendorConfigResult, tool: Vertical, total: int, release: Metho
     # The quality is the mean over the judged answers alone, so a few verdicts must not stand for the whole tier.
     if not row.n_answered or judged / row.n_answered < release.min_judged_share:
         raise ValueError(f"judged {judged}/{row.n_answered} answers (need at least {release.min_judged_share:.0%})")
-    quality = row.quality_scored if tool in {"search", "research"} else row.quality
+    judged_only = tool in {"search", "research"}
+    quality = row.quality_scored if judged_only else row.quality
     if quality is None or row.cost_per_query_usd is None or row.latency is None:
         fields = {"quality": quality, "cost": row.cost_per_query_usd, "latency": row.latency}
         raise ValueError(f"missing {', '.join(name for name, value in fields.items() if value is None)}")
-    return Measure(quality.mean, round(row.cost_per_query_usd, 5), row.latency.p50_s, row.arrivals_s)
+    return Measure(
+        quality.mean, round(row.cost_per_query_usd, 5), row.latency.p50_s, row.arrivals_s if judged_only else None
+    )
 
 
 @dataclass(frozen=True)

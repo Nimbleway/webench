@@ -13,6 +13,8 @@ good and cheaper, or faster.
 - ``accurate``, or no preference, under a budget walks the cost line from its best point that fits down, with no
   knee: the call spends what it was given on quality. Points over the budget left are never tried.
 
+A method whose rows all have arrival times is ordered by :mod:`.in_time` instead, with a budget or without one.
+
 A failed attempt moves to the next point of the same line, never to the other line. After the line, every other
 backend runs at its default mode, in ``auto``'s order; one tried in a measured mode is not tried again at its default.
 """

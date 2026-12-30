@@ -3,7 +3,7 @@
 A tier is worth its measured quality times the share of its answers that arrive within the call's time limit, so a
 late answer counts as none. Tiers worth nearly as much as the best that fits, within a margin set by what the call
 prefers, count as equal, and the cheapest of them runs first, or the fastest for a call that prefers speed. The rest
-follow by worth. A cost budget only limits: it never makes a call dearer.
+follow by worth. A cost budget leaves out the tiers over it and changes nothing else.
 """
 
 from __future__ import annotations

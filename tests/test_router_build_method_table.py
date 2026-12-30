@@ -16,8 +16,9 @@ from tests.storage_fakes import MemoryStore
 from webench import api
 from webench.cli.__main__ import run
 from webench.config import load_vendor_configs
+from webench.errors import MethodTableRefused
 from webench.hashing import file_sha256
-from webench.router.method_table import METHOD_TABLE_FILE
+from webench.router.method_table import METHOD_TABLE_FILE, _all_or_none_have_arrivals
 from webench.router.modes import DEFAULT_DROPS_DEPTH, tier_of
 
 
@@ -95,6 +96,15 @@ def test_a_boards_arrival_times_become_the_rows(request_files: api.BuildMethodTa
     rows = {row["arm"]: row for row in json.loads((request_files.out / METHOD_TABLE_FILE).read_bytes())["rows"]}
     assert rows[SEARCH]["arrivals_s"] == times
     assert "arrivals_s" not in rows[RESEARCH]
+
+
+def test_arrival_times_on_only_some_of_a_tools_rows_are_refused_naming_the_rest() -> None:
+    rows: list[dict[str, Any]] = [
+        {"arm": "new", "method": "search", "arrivals_s": [1.0]},
+        {"arm": "old", "method": "search"},
+    ]
+    with pytest.raises(MethodTableRefused, match="no arrival times for old"):
+        _all_or_none_have_arrivals([*rows, {"arm": "other", "method": "research"}])
 
 
 @pytest.mark.parametrize(

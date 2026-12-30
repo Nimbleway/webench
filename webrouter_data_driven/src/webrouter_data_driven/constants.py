@@ -85,9 +85,6 @@ DATA_DRIVEN_MARGINS: Mapping[str | None, float] = MappingProxyType(
 """By the preference: how many quality points below the best a tier may be and still count as its equal, for rows with
 arrival times. A call that prefers ``accurate`` has none: it asked for the best."""
 
-DATA_DRIVEN_ARRIVALS = 20
-"""How many arrival times a row carries: the seconds by which each twentieth of its questions was answered."""
-
 DATA_DRIVEN_IN_TIME_ORDERS: Mapping[str | None, str] = MappingProxyType(
     {
         None: "by the quality that arrives in time, the cheapest of the near-best first",
@@ -126,8 +123,8 @@ MSG_DATA_DRIVEN_METHOD_ROW = (
     "90th-percentile cost per run, at or above its cost, and no other row may have one"
 )
 MSG_DATA_DRIVEN_ARRIVALS = (
-    "the row {arm!r} needs {count} arrivals_s in rising order, each a finite number of 0 or more, or null for the "
-    "questions it never answered"
+    "the row {arm!r} needs arrivals_s in rising order, one for each question it was asked: a finite number of 0 or "
+    "more, or null for a question it never answered"
 )
 MSG_DATA_DRIVEN_SOME_ARRIVALS = (
     "only some of its {method} rows have arrivals_s; a method's rows all have them or none do"

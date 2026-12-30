@@ -16,7 +16,6 @@ from functools import lru_cache
 from typing import Any
 
 from webrouter_data_driven.constants import (
-    DATA_DRIVEN_ARRIVALS,
     DATA_DRIVEN_CI95,
     DATA_DRIVEN_MANIFEST_FILE,
     DATA_DRIVEN_MODE_TIERED,
@@ -55,8 +54,8 @@ class MethodRow:
     cost_p90: float | None = None
     """The 90th percentile of the measured cost per run, in US dollars: every browse row's; ``None`` for the rest."""
     arrivals_s: tuple[float | None, ...] = ()
-    """The seconds by which each twentieth of the questions was answered, ``None`` from where none was; empty for a row
-    measured without them. :mod:`.in_time` ranks a method whose rows have them."""
+    """How many seconds each question's answer took, in rising order, ``None`` for a question never answered; empty for
+    a row measured without them. :mod:`.in_time` ranks a method whose rows have them."""
 
     @property
     def budget_cost(self) -> float:
@@ -116,12 +115,12 @@ def _checked_arrivals(row: Mapping[str, Any]) -> tuple[float | None, ...]:
     came = [s for s in times if s is not None] if isinstance(times, list) else []
     usable = (
         isinstance(times, list)
-        and len(times) == DATA_DRIVEN_ARRIVALS
+        and bool(times)
         and all(map(is_measure, came))
         and times == [*sorted(came), *[None] * (len(times) - len(came))]
     )
     if not usable:
-        why = MSG_DATA_DRIVEN_ARRIVALS.format(arm=row.get("arm"), count=DATA_DRIVEN_ARRIVALS)
+        why = MSG_DATA_DRIVEN_ARRIVALS.format(arm=row.get("arm"))
         raise ReleaseError(MSG_DATA_DRIVEN_METHOD_TABLE.format(why=why))
     return tuple(times)
 

@@ -164,20 +164,15 @@ def _latency(steps: Sequence[Step]) -> Latency | None:
     return Latency(p50_s=round(statistics.median(values), 2), p95_s=round(nearest_rank(values, 0.95), 2))
 
 
-ARRIVALS = 20
-"""How many arrival times a config's result holds."""
-
-
 def _arrivals(asked: Sequence[Response]) -> tuple[float | None, ...] | None:
-    """When each twentieth of ``asked`` was answered by nearest rank, a question with no answer last of all."""
+    """How many seconds each of ``asked`` took the vendor, in rising order; None, last, for one it never answered."""
     if not asked:
         return None
     seconds = sorted(
         sum(step.latency_s for step in answer.steps if step.kind == "vendor") if answer.status == "ok" else math.inf
         for answer in asked
     )
-    ranks = [nearest_rank(seconds, k / ARRIVALS) for k in range(1, ARRIVALS + 1)]
-    return tuple(None if math.isinf(rank) else round(rank, 2) for rank in ranks)
+    return tuple(None if math.isinf(took) else round(took, 2) for took in seconds)
 
 
 def _cost(steps: Sequence[Step]) -> float | None:

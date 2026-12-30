@@ -230,8 +230,8 @@ It counts all questions per tool in the reported split (`n_prompts`). Filtering 
 on the original run folder to regenerate a full-split board for a provider build.
 Each listed tier must match the current vendor config hash and have attempted at least 90% of the full split’s
 questions for its tool, with at least 90% of its answers judged. Search and Research take the mean over
-judged successes, the vendor's mean cost and its median latency. They also take `arrivals_s`: the seconds by which each
-twentieth of the questions was answered (`null` from where none was). A method whose rows have them is ordered by the
+judged successes, the vendor's mean cost and its median latency. They also take `arrivals_s`: how many seconds
+each question took, in rising order (`null` for one never answered). A method whose rows have them is ordered by the
 quality that arrives within a call's time limit (`webrouter_data_driven.in_time`); a board written before the field
 gives rows without it, ordered as before. A method's rows all have it or none do: regenerate older boards with
 `webench board`. All boards must use the test split and one scorer,

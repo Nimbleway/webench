@@ -110,8 +110,9 @@ class DataDrivenRouter:
             prefer: The older name of ``optimize_for``: ``cheap``, ``fast`` or ``accurate``.
             optimize_for: How measured backends are ordered: ``cost``, ``speed``, ``quality`` or ``balanced``. It wins
                 over ``prefer``. Unset or ``balanced``, a request's own ``prefer`` is used; with neither, the best
-                quality for its cost goes first, or under a budget the best quality that fits it. A request that
-                carries its own ``optimize_for`` is ordered by that instead.
+                quality for its cost goes first, or under a budget the best quality that fits it (:mod:`.in_time`
+                orders tiers measured with arrival times). A request that carries its own ``optimize_for`` is ordered
+                by that instead.
 
         Raises:
             RouterConfigError: for a ``browse`` that is not a bool, or an unknown goal or preference.
