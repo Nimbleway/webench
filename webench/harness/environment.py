@@ -44,8 +44,8 @@ def _python(environment: Path) -> Path:
 
 def programs(root: Path, environment: Path) -> Programs:
     """Our proxy, WebRouter's MCP server and the nimble-only launcher, run from ``environment`` with this repo's
-    ``src`` on the path."""
-    on_path = ("env", f"PYTHONPATH={root / 'src'}")
+    root on the path."""
+    on_path = ("env", f"PYTHONPATH={root}")
     python = str(_python(environment))
     return Programs(
         proxy=(*on_path, python, "-m", "webench.harness.proxy"),
@@ -63,7 +63,7 @@ class UvEnvironment:
         self._inherited = inherited_env(env)
 
     def _run(self, argv: Sequence[str], *, timeout_s: float, what: str) -> str:
-        """``argv``'s stdout, with this repo's ``src`` on the path; its stderr shows as it runs."""
+        """``argv``'s stdout, with this repo's root on the path; its stderr shows as it runs."""
         on_path = {**self._inherited, "PYTHONPATH": str(self._root)}
         try:
             done = subprocess.run(argv, env=on_path, stdout=subprocess.PIPE, text=True, timeout=timeout_s, check=False)

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import threading
+import unicodedata
 from bisect import bisect_left, bisect_right
 from concurrent.futures import Future
 from dataclasses import dataclass
@@ -22,10 +23,24 @@ _MAX_PASSAGES = 4
 
 _OPENED_WITHOUT_TEXT = "{url} opened, but no text could be read from it. That says nothing about what the page states."
 
+# Lao, Thai, Burmese, Khmer, Japanese and Chinese put no spaces between words, so each of their letters is a word: a
+# word of theirs is then found inside a sentence.
+_UNSPACED = (
+    "\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3005-\u3007\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff"
+    "\uf900-\ufaff\uff66-\uff9f\U00020000-\U000323af"
+)
+# Accents and vowel signs written as characters of their own, part of the letter before them. The variation selectors
+# (U+FE00 to U+FE0F) only choose how a letter is drawn.
+_MARKS = "".join(
+    chr(code)
+    for code in range(0x20000)
+    if unicodedata.category(chr(code)).startswith("M") and not 0xFE00 <= code <= 0xFE0F
+)
+
 # A number with its thousands separators and decimal point, or a run of letters: "$130.5B" is two words, so the number
-# is found without its unit. All patterns must take linear time on any page, hence the possessive ``\d++``.
+# is found without its unit. All patterns must take linear time on any page, hence the possessive ``++`` and ``*+``.
 _NUMBER = r"\d+(?:(?:(?<!\d{4}),(?=\d{3}(?!\d))|\.(?=\d))\d+)*"
-_WORD = re.compile(rf"{_NUMBER}|[^\W\d_]+")
+_WORD = re.compile(rf"{_NUMBER}|(?:[^\W\d_{_UNSPACED}]++[{_MARKS}]*+)++|[^\W\d_][{_MARKS}]*+")
 # A date or a release number, whose dots are punctuation.
 _DOTTED = re.compile(r"(?<!\d)\d++(?:\.\d++){2,}")
 # A number, and its unit when one directly follows it (optional, so that a number without one is read only once).
@@ -34,7 +49,7 @@ _FIGURE = re.compile(rf"({_NUMBER})(?: ?([KMBT]|[BMT]N|thousand|million|billion|
 
 @dataclass(frozen=True)
 class _Words:
-    """A text's words as they are compared (lowercase, no thousands separators), and where each stands in the text."""
+    """A text's words as they are compared (``_compared``), and where each stands in the text."""
 
     words: list[str]
     starts: list[int]
@@ -50,15 +65,24 @@ class _Passage:
     stop: int
 
 
+def _page_of(url: str) -> str:
+    """``url`` without its fragment, which names a place in the page, unless it is a route (``#/reports``,
+    ``#!/reports``): a single-page app shows another page for each."""
+    page, _, fragment = url.partition("#")
+    return url if fragment.startswith(("/", "!")) else page
+
+
 class Pages:
     """The pages of one fact-check, read with ``tools``. Safe to call from several threads: calls for one page wait for
-    its one read, and different pages are read at the same time. URLs that differ only after a ``#`` are one page, read
-    by the first of them asked for, as given: some sites choose the page by what follows the ``#``."""
+    its one read, and different pages are read at the same time. URLs of one page (``_page_of``) are
+    read by the first of them asked for, as given."""
 
-    def __init__(self, tools: EvidenceTools, *, shown_chars: int, whole_chars: int) -> None:
+    def __init__(self, tools: EvidenceTools, *, shown_chars: int, whole_chars: int, searchable: bool) -> None:
+        """``searchable``: the verifier is offered ``find_in_page``, so a page shown in part names it."""
         self._tools = tools
         self._shown_chars = shown_chars
         self._whole_chars = whole_chars
+        self._search_hint = " Use find_in_page to search the whole page." if searchable else ""
         self._texts: dict[str, Future[str]] = {}
         self._lock = threading.Lock()
         self.reads: list[PageRead] = []  # every read, in the order they ended
@@ -71,8 +95,8 @@ class Pages:
         if len(text) <= self._shown_chars:
             return f"{text}\n\n[End of the page: all of it is shown.]"
         return (
-            f"{text[: self._shown_chars]}\n\n[Only the first {self._shown_chars:,} of {self._length(text)} are shown. "
-            "Use find_in_page to search the whole page.]"
+            f"{text[: self._shown_chars]}\n\n[Only the first {self._shown_chars:,} of {self._length(text)} are shown."
+            f"{self._search_hint}]"
         )
 
     def find(self, url: str, wanted: str) -> str:
@@ -88,7 +112,7 @@ class Pages:
 
     def _text(self, url: str) -> str:
         """The page's text, empty when it has none. A read that failed is not kept, so the next call reads again."""
-        page = url.partition("#")[0]
+        page = _page_of(url)
         own: Future[str] = Future()
         with self._lock:
             read = self._texts.setdefault(page, own)
@@ -118,11 +142,16 @@ def words_in(text: str) -> list[str]:
     return _words(text).words
 
 
+def _compared(word: str) -> str:
+    """``word`` in lowercase, without thousands separators, each accent joined to its letter where it can be."""
+    return unicodedata.normalize("NFC", word.replace(",", "").casefold())
+
+
 def _words(text: str) -> _Words:
     # The dots are replaced one for one, so the words' places are still the text's.
     found = list(_WORD.finditer(_DOTTED.sub(lambda dotted: dotted.group().replace(".", " "), text)))
     return _Words(
-        words=[word.group().replace(",", "").casefold() for word in found],
+        words=[_compared(word.group()) for word in found],
         starts=[word.start() for word in found],
         ends=[word.end() for word in found],
     )

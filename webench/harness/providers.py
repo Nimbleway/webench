@@ -4,6 +4,7 @@ known-fail list stops the run. ``python -m webench.harness.providers`` runs it i
 ``--key-names`` prints the env names of those backends' keys, read from that build's own tables."""
 
 import argparse
+import importlib
 import os
 import sys
 import time
@@ -11,7 +12,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Protocol
 
 import web_router
 from pydantic import TypeAdapter
@@ -23,7 +24,6 @@ from web_router.constants import (
 )
 from web_router.constants_live_data import EXTRACT_ALT_ENV_BY_PROVIDER
 from web_router.prices import estimate as list_price
-from web_router.routing.data_driven.methods import MethodRow, shipped_methods
 
 from webench.harness.proxy.pricing import Estimate
 from webench.harness.settings import ProviderCheckSettings, load_harness_settings
@@ -35,6 +35,33 @@ NOTE_MAX_CHARS = 160
 BROWSE_TASK = "Open the page and report its title."
 NOT_SERVED = "ProviderNotFoundError"  # WebRouter's error for a provider it serves under no such name for that method
 RETRIED = frozenset({"search", "extract"})  # a research or browse submission may be billed: it is never sent again
+
+
+METHOD_TABLES = ("webrouter_data_driven.methods", "web_router.routing.data_driven.methods")
+"""The modules that ship a build's method table: from WebRouter 0.20 a package of its own, before it WebRouter."""
+
+
+class Backend(Protocol):
+    """A row of a build's method table, as far as this check reads it."""
+
+    @property
+    def method(self) -> str: ...
+
+    @property
+    def provider(self) -> str: ...
+
+
+def installed_backends() -> Sequence[Backend]:
+    """The installed build's method table."""
+    newest, before = METHOD_TABLES
+    try:
+        module = importlib.import_module(newest)
+    except ModuleNotFoundError as error:
+        if error.name not in (newest, newest.partition(".")[0]):
+            raise
+        module = importlib.import_module(before)
+    rows: Sequence[Backend] = module.shipped_methods().rows
+    return rows
 
 
 _ENV_BY_PROVIDER: tuple[Mapping[str, Sequence[str]], ...] = (
@@ -50,7 +77,7 @@ _ENV_BY_PROVIDER: tuple[Mapping[str, Sequence[str]], ...] = (
 def key_names_of_installed_build() -> list[str]:
     """Every env name the installed WebRouter's credential tables give a backend of its method table, sorted: what
     the WebRouter arm's server and the provider check get, so every backend its router can pick can be called."""
-    providers = {row.provider for row in shipped_methods().rows}
+    providers = {row.provider for row in installed_backends()}
     return sorted({name for table in _ENV_BY_PROVIDER for p in providers for name in table.get(p, ())})
 
 
@@ -102,7 +129,7 @@ CALLS: Mapping[str, Callable[[Any, str, ProviderCheckSettings], _Outcome]] = Map
 
 
 def provider_table(
-    rows: Iterable[MethodRow], settings: ProviderCheckSettings, *, only: str | None = None
+    rows: Iterable[Backend], settings: ProviderCheckSettings, *, only: str | None = None
 ) -> dict[str, list[str]]:
     """``{method: sorted providers}`` from a router build's method table rows, plus the extra search routes; with
     ``only``, that provider's methods alone."""
@@ -216,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
     settings = load_harness_settings(args.settings).provider_check
     results = check_providers(
         web_router.WebRouter(),
-        provider_table(shipped_methods().rows, settings, only=args.only),
+        provider_table(installed_backends(), settings, only=args.only),
         settings,
         redact=redactor(secret_values(os.environ)),
         sleep=time.sleep,

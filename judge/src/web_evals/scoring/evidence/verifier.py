@@ -215,7 +215,10 @@ def verify_loop(
         JudgeError: its reply was unusable, or it ran past its budget; with the web calls it made (``tool_calls``).
     """
     shown, whole = cfg.budgets.page_chars, cfg.budgets.whole_page_chars
-    ledger = Ledger(pages=None if whole is None else Pages(tools, shown_chars=shown, whole_chars=whole))
+    searchable = any(tool.name == "find_in_page" for tool in cfg.tools)
+    ledger = Ledger(
+        pages=None if whole is None else Pages(tools, shown_chars=shown, whole_chars=whole, searchable=searchable)
+    )
     try:
         return _verify(verifier, tools, system, context, cfg, ledger)
     except JudgeError as error:
