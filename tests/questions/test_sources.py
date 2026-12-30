@@ -9,6 +9,7 @@ import pytest
 from tests.fixtures import prompt
 from tests.questions.helpers import BUDGET, LIGHTHOUSE, ROOT, question_file, run_folder, webench
 from tests.v2_root import V2_ROOT, v2_rows
+from webench.api import questions as questions_api
 from webench.api.questions import QuestionSelection, check_questions, record_questions
 from webench.hashing import sha256_hex
 from webench.questions.register import read_register
@@ -36,7 +37,7 @@ def test_a_suite_given_as_two_runs_counts_each_question_once(register: Path, tmp
     runs = [run_folder(tmp_path / name, [prompt("a"), prompt("b")], ["a", "b"]) for name in ("one", "two")]
     selection = QuestionSelection(refs=tuple(map(str, runs)), data_sets=ROOT / "data_sets")
     assert len(record_questions(register, selection, use="read", subjects=["x"], repo=ROOT).questions) == 2
-    report = check_questions(register, selection)
+    report = check_questions(register, selection, repo=ROOT)
     assert (report.question_ids, report.page_unknown) == (("a", "b"), 2)
 
 
@@ -100,12 +101,8 @@ def test_a_dataset_row_or_a_response_that_cannot_be_read_is_not_quoted(
 ) -> None:
     run = run_folder(tmp_path / "run", [prompt("budget", text=BUDGET)], [])
     RunFolder(run).responses.write_text(json.dumps({"id": "budget", "text": BUDGET}) + "\n")
-    dataset = tmp_path / "dataset"
-    dataset.mkdir()
     row = json.dumps({"id": "budget", "query": BUDGET, "split": "test"}).encode() + b"\n"
-    (dataset / "q.jsonl").write_bytes(row)
-    file = f'name = "q.jsonl"\nsha256 = "{sha256_hex(row)}"\nsource = "x"\nlicense = "x"\ntools = ["research"]\n'
-    (dataset / "manifest.toml").write_text(f"[[files]]\n{file}")
+    dataset = dataset_of(tmp_path / "dataset", row)
     for source, reason in ((run, "prompt_id: Field required"), (dataset, "tool: Field required")):
         assert webench("check", "--register", register, "--questions", source) == 2
         said = capsys.readouterr().err
@@ -118,6 +115,68 @@ def test_a_file_that_is_not_utf_8_is_named_as_such(
     (tmp_path / "asked.jsonl").write_bytes(b'{"id": "q1", "query": "Which h\xf4tel?"}\n')
     assert webench("check", "--register", register, "--questions", tmp_path / "asked.jsonl") == 2
     assert "not UTF-8" in capsys.readouterr().err
+
+
+def dataset_of(folder: Path, rows: bytes) -> Path:
+    folder.mkdir()
+    (folder / "q.jsonl").write_bytes(rows)
+    file = f'name = "q.jsonl"\nsha256 = "{sha256_hex(rows)}"\nsource = "x"\nlicense = "x"\ntools = ["research"]\n'
+    (folder / "manifest.toml").write_text(f"[[files]]\n{file}")
+    return folder
+
+
+@pytest.mark.parametrize(
+    ("fields", "reason"),
+    [
+        ({"id": ""}, "id: "),
+        ({"query": "?!"}, "query: "),
+        ({"query": "___"}, "query: "),
+        ({"query": "(Asked as of 2026-11-20.)"}, "query: "),
+    ],
+)
+@pytest.mark.parametrize("held_by", ["file", "dataset"])
+def test_a_question_without_an_id_or_a_word_is_refused_not_called_invalid(
+    register: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    fields: dict[str, str],
+    reason: str,
+    held_by: str,
+) -> None:
+    row = {"id": "q1", "query": "Why?", "tool": "research", "split": "test"} | fields
+    data = json.dumps(row).encode() + b"\n"
+    source = tmp_path / "asked.jsonl"
+    source.write_bytes(data)
+    if held_by == "dataset":
+        source = dataset_of(tmp_path / "dataset", data)
+    assert webench("check", "--register", register, "--questions", source) == 2
+    said = capsys.readouterr().err
+    assert f"question 1: not a question ({reason}" in said or f"line 1: not a question ({reason}" in said
+
+
+def test_an_ids_file_or_a_dataset_that_is_not_utf_8_is_named_as_such(
+    register: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    asked = question_file(tmp_path / "asked.jsonl", [prompt("new")])
+    (ids := tmp_path / "ids.csv").write_bytes(b"id,note\nnew,h\xf4tel\n")
+    assert webench("check", "--register", register, "--questions", asked, "--ids", ids) == 2
+    said = capsys.readouterr().err
+    assert "ids.csv" in said and "not UTF-8" in said
+    row = b'{"id": "q1", "query": "Which h\xf4tel?", "tool": "research", "split": "test"}\n'
+    assert webench("check", "--register", register, "--questions", dataset_of(tmp_path / "dataset", row)) == 2
+    said = capsys.readouterr().err
+    assert "q.jsonl" in said and "not UTF-8" in said
+
+
+def test_an_error_nobody_foresaw_does_not_say_a_question_is_invalid(
+    register: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unreadable(*args: object, **given: object) -> None:
+        raise PermissionError("no access")
+
+    monkeypatch.setattr(questions_api, "read_questions", unreadable)
+    asked = question_file(tmp_path / "asked.jsonl", [prompt("new")])
+    assert webench("check", "--register", register, "--questions", asked) == 2
 
 
 def test_only_the_named_split_of_a_suite_is_recorded(tmp_path: Path) -> None:

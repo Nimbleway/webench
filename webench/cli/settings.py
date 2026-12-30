@@ -3,6 +3,7 @@
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal, get_args
+from urllib.parse import unquote
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic.fields import FieldInfo
@@ -728,6 +729,12 @@ class QuestionSource(BaseModel):
     )
     split: str | None = Field(default=None, description="Only the questions of this split.")
     ids: list[Path] | None = Field(default=None, description="Only the question ids in these CSVs (an id column).")
+
+    @field_validator("subject", "tests", check_fields=False)
+    @classmethod
+    def decoded(cls, given: list[str] | None) -> list[str] | None:
+        """Each name as it was typed: the command line percent-encodes them (``join_lists``)."""
+        return given and [unquote(name).strip() for name in given]
 
     @field_validator("questions", "subject", "tests", check_fields=False)
     @classmethod

@@ -82,8 +82,12 @@ class IdsFileWithoutIdColumn(WebenchError):
     """An ids file (a suite's, or ``--ids``) has no ``id`` column."""
 
 
+class IdsFileNotUtf8(WebenchError):
+    """An ids file (a suite's, or ``--ids``) isn't UTF-8 text."""
+
+
 class InvalidPrompt(WebenchError):
-    """A prompt file's line isn't valid JSON or isn't a valid prompt."""
+    """A prompt file isn't UTF-8, or a line of it isn't valid JSON or isn't a valid prompt."""
 
 
 class PromptWithoutSplit(WebenchError):
@@ -132,8 +136,9 @@ class NotALocalFile(WebenchError):
     """An ``s3://`` location or a folder where ``webench questions`` reads or writes a local file."""
 
 
-class RegisterInRepo(WebenchError):
-    """``questions record`` was given a register inside this public repo, where a commit could publish it."""
+class PrivateFileInRepo(WebenchError):
+    """``webench questions`` was told to write a register or a report inside this public repo, where a commit could
+    publish which questions are closed."""
 
 
 class NothingBuiltTheSubject(WebenchError):

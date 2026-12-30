@@ -9,7 +9,8 @@ from typing import Any
 from pydantic import ValidationError
 
 from webench.errors import CorruptRecord
-from webench.models import Record, Response, invalid_fields
+from webench.field_errors import invalid_fields
+from webench.models import Record, Response
 from webench.rules import Key
 from webench.store.files import append_jsonl, read_jsonl
 from webench.store.folder import RunFolder

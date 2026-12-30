@@ -4,6 +4,7 @@ import sys
 from itertools import pairwise
 from pathlib import Path
 from typing import get_args, get_origin
+from urllib.parse import quote
 
 from pydantic import BaseModel, ValidationError
 from pydantic_settings import get_subcommand
@@ -46,22 +47,30 @@ LIST_FLAGS = _list_flags(
 # Apart, because ``--ids`` and ``--run`` take one value elsewhere, and ``webench run --ids x.csv search`` has its tool
 # after it.
 QUESTIONS_LIST_FLAGS = _list_flags(QuestionsRecord, QuestionsCheck, QuestionsAnswers)
+# Lists of names, in which a comma is part of the name. ``QuestionSource`` decodes what ``join_lists`` encodes.
+SUBJECT_FLAGS = ("--subject", "--tests")
 
 
 def join_lists(argv: list[str]) -> list[str]:
-    """``--labels a b`` -> ``--labels a,b``: the parser takes a list as one comma-joined value."""
-    flags = QUESTIONS_LIST_FLAGS if argv[:1] == ["questions"] else LIST_FLAGS
+    """``--labels a b`` -> ``--labels a,b``: the parser takes a list as one comma-joined value, so a comma inside a
+    subject is percent-encoded."""
+    is_questions = argv[:1] == ["questions"]
+    flags = QUESTIONS_LIST_FLAGS if is_questions else LIST_FLAGS
+    if is_questions:
+        subject_values = tuple(f"{flag}=" for flag in SUBJECT_FLAGS)
+        argv = [part for word in argv for part in (word.split("=", 1) if word.startswith(subject_values) else [word])]
     out: list[str] = []
     i = 0
     while i < len(argv):
         out.append(argv[i])
-        if argv[i] in flags:
+        if (flag := argv[i]) in flags:
             values = []
             while i + 1 < len(argv) and not argv[i + 1].startswith("-"):
                 i += 1
                 values.append(argv[i])
             if values:
-                out.append(",".join(values))
+                encoded = is_questions and flag in SUBJECT_FLAGS
+                out.append(",".join(quote(value, safe="") if encoded else value for value in values))
         i += 1
     return out
 

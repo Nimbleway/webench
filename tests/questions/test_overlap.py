@@ -18,7 +18,8 @@ from tests.questions.helpers import (
 )
 from webench.api.questions import exit_code_for_questions
 from webench.models import Prompt
-from webench.questions.overlap import FEED_QUESTIONS
+from webench.questions.matching import FEED_QUESTIONS
+from webench.questions.register import Question, registered
 
 
 @pytest.mark.parametrize(
@@ -134,6 +135,54 @@ def test_two_questions_that_differ_in_a_short_name_are_not_the_same_question(tmp
     asked = [prompt("bp", text="Who is the CEO of BP?"), prompt("copy", text="Who is GM's CEO?")]
     worst = checked(register, asked, tests=()).worst()
     assert worst["copy"] == "invalid" and worst.get("bp") != "invalid"
+
+
+def closed_among_others(tmp_path: Path, text: str) -> Path:
+    """A register that closes ``text`` among enough others for its common words to weigh little."""
+    others = [prompt(f"o{i}", text=f"Which is the best tool{i} for a beginner to learn in town{i}?") for i in range(40)]
+    file = question_file(tmp_path / "closed.jsonl", [prompt("closed", text=text), *others])
+    register = tmp_path / "register.jsonl"
+    assert webench("record", "--register", register, "--use", "closed", "--subject", "x", "--questions", file) == 0
+    return register
+
+
+@pytest.mark.parametrize("other", ["C#", "C"])
+def test_two_questions_that_differ_in_a_names_symbol_are_not_the_same_question(tmp_path: Path, other: str) -> None:
+    text = "Which is the best {} tool for a beginner to learn?"
+    register = closed_among_others(tmp_path, text.format("C++"))
+    asked = [prompt("other", text=text.format(other)), prompt("copy", text=text.format("c ++"))]
+    worst = checked(register, asked, tests=()).worst()
+    assert worst["copy"] == "invalid" and worst.get("other") != "invalid"
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("Is C++ fast?", "Is C# fast?"),
+        ("Is C++ fast?", "Is C fast?"),
+        ("Who sold it for $5?", "Who sold it for \u20ac5?"),
+        ("Did rents rise by 5%?", "Did rents rise by 5?"),
+        ("Which firms have >50 staff?", "Which firms have <50 staff?"),
+    ],
+)
+def test_a_symbol_with_a_meaning_is_part_of_the_wording(one: str, other: str) -> None:
+    first, second = (registered(Question(id="q", query=text)) for text in (one, other))
+    assert first.wording_sha256 != second.wording_sha256
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("Is C++ fast?", "is  c ++ FAST"),
+        ("Who sold it for 5%, and why?", "who sold it for 5 % - and why"),
+        ("# Task\n\n> Who runs `Kellmark`?", "Task: who runs **Kellmark**?"),
+        ('Who runs R&D at "Kellmark"?', "Who runs R & D at Kellmark?"),
+        ("Who runs Kellmark\uff1f", "who runs kellmark"),
+    ],
+)
+def test_case_spacing_and_ordinary_punctuation_are_no_part_of_the_wording(one: str, other: str) -> None:
+    first, second = (registered(Question(id="q", query=text)) for text in (one, other))
+    assert (first.wording_sha256, first.words) == (second.wording_sha256, second.words)
 
 
 @pytest.mark.parametrize(
@@ -252,6 +301,62 @@ def test_pages_whose_addresses_hold_brackets_or_quotes_are_told_apart(
         prompt("new", text="How?", sources=written.format(other)),
     ]
     assert checked(register, asked).worst() == {"same": "weaker"}
+
+
+def pages(named: object) -> set[str]:
+    return set(registered(Question(id="q", query="Why?", source_url=named)).page_sha256)
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("https://example.org/caf\u00e9/a(b)", "https://example.org/caf%C3%A9/a%28b%29"),
+        ("https://example.org/a%c3%a9", "https://example.org/a%C3%A9"),
+        ("https://example.org/find?q=new+york", "https://example.org/find?q=new%20york"),
+        ("https://example.org/go?to=https://a.org/1", "https://example.org/go?to=https%3A%2F%2Fa.org%2F1"),
+        ("https://example.org/a", "https://example.org:443/a"),
+        ("http://example.org/a", "http://example.org:80/a"),
+        ("https://example.org/a", "HTTPS://WWW.Example.ORG/a"),
+    ],
+)
+def test_one_page_written_two_ways_is_one_page(one: str, other: str) -> None:
+    assert pages(one) & pages(other)
+
+
+@pytest.mark.parametrize(
+    "text", ["| {} |", "|{}|Title|", "`{}`", "See {}: it says why.", "{}|https://example.org/b", "**{}**", "Read {}!"]
+)
+def test_what_follows_an_address_in_a_text_is_no_part_of_it(text: str) -> None:
+    assert pages(REPORT_PAGE) <= pages(text.format(REPORT_PAGE))
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("https://r.example/url?q=https://a.org/1", "https://r.example/url?q=https://b.org/2"),
+        ("https://archive.example/2020/https://a.org/1", "https://archive.example/2020/https://b.org/2"),
+        ("https://example.org/watch?v=aBc", "https://example.org/watch?v=AbC"),
+        ("https://example.org/aBc", "https://example.org/AbC"),
+        ("https://example.org/a%2Fb", "https://example.org/a/b"),
+        ("https://example.org/f?a=1%26b=2", "https://example.org/f?a=1&b=2"),
+        ("https://example.org/f?q=c%2B%2B", "https://example.org/f?q=c++"),
+        ("https://example.org/caf%E9", "https://example.org/caf%E8"),
+        ("https://example.org/a", "https://example.org:8443/a"),
+        ("http://example.org/a", "http://example.org:443/a"),
+    ],
+)
+@pytest.mark.parametrize("written", ["{}", "Report: {}"])
+def test_different_pages_stay_different(one: str, other: str, written: str) -> None:
+    first, second = pages(written.format(one)), pages(written.format(other))
+    assert first and second and not first & second
+
+
+def test_a_link_that_leads_nowhere_names_only_itself() -> None:
+    assert not pages("https://a.example/?to=https://") & pages("https://b.example/?to=https://")
+
+
+def test_the_page_a_link_leads_to_counts_too() -> None:
+    assert pages(f"https://r.example/url?q={REPORT_PAGE}") > pages(REPORT_PAGE)
 
 
 def test_an_address_alone_in_its_field_is_never_cut(register: Path, tmp_path: Path) -> None:

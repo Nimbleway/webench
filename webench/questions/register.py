@@ -12,8 +12,9 @@ from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal, Self
+from urllib.parse import quote, unquote_to_bytes
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from webench.errors import CorruptRecord, RegisterMissing
 from webench.hashing import sha256_hex
@@ -24,23 +25,37 @@ Use = Literal["built", "tested", "read", "closed"]
 """What was done with the questions: they ``built`` a part of WebRouter or the judge (chose, fitted or tuned it),
 ``tested`` one, or their results were ``read``; or they are ``closed``: nobody may ask, count or tune on them."""
 WORD_HASH_CHARS = 8  # 32 bits: two of a hundred thousand different words share a hash about once
-_WHOLE_ADDRESS = re.compile(r"https?://(?:(?!https?://)\S)+")
-# In a text, up to the next address, a quote, a bracket the address didn't open, or a backslash (a list written as text
-# escapes with one).
-_IN_ADDRESS = r"[^\s\"'<>()\[\]\\]"
+_ADDRESS_START = re.compile(r"https?://(?=[\w\[])", re.IGNORECASE)
+# Where the next address of a list starts. One right after any of these marks is part of the address before it: a
+# redirect's target, or the page an archive copied.
+_NEXT_ADDRESS = r"(?<![=/?&+:])https?://"
+_WHOLE_ADDRESS = re.compile(rf"https?://(?:(?!{_NEXT_ADDRESS})\S)+", re.IGNORECASE)
+# In a text, up to the next address, a quote, a table's bar, a bracket the address didn't open, or a backslash (a list
+# written as text escapes with one).
+_IN_ADDRESS = r"[^\s\"'`|<>()\[\]\\]"
 _ADDRESS_IN_TEXT = re.compile(
-    rf"https?://(?:(?!https?://)(?:{_IN_ADDRESS}|\({_IN_ADDRESS}*\)|\[{_IN_ADDRESS}*\]|(?<=\w)'(?=\w)))+"
+    rf"https?://(?:(?!{_NEXT_ADDRESS})(?:{_IN_ADDRESS}|\({_IN_ADDRESS}*\)|\[{_IN_ADDRESS}*\]|(?<=\w)'(?=\w)))+",
+    re.IGNORECASE,
 )
+_PARTS = re.compile(
+    r"(?P<scheme>https?)://(?:www\.)?(?P<host>[^/?#]*)(?P<path>[^?#]*)(?:\?(?P<query>[^#]*))?", re.IGNORECASE
+)
+_DEFAULT_PORT = {"http": ":80", "https": ":443"}
 # What a run adds to a question's text (``Prompt.asked_text``).
 _ASKED_AS_OF = re.compile(r"\s*\(Asked as of \d{4}-\d{2}-\d{2}\.\)\s*$", re.IGNORECASE)
 # Chinese, Japanese, Thai, Lao, Burmese and Khmer: scripts that put no space between words.
 _UNSPACED = (
     "\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3005-\u3007\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\U00020000-\U0003ffff"
 )
-_WORD = re.compile(rf"(?P<unspaced>[{_UNSPACED}]+)|[^\s{_UNSPACED}]+")
+# A name keeps its symbols, so that C++ and C# are two words, not one word they share and a symbol.
+_WORD = re.compile(rf"(?P<unspaced>[{_UNSPACED}]+)|[^\s{_UNSPACED}]+(?: [+#](?= |$))*")
+# With every currency sign, the symbols that change what a question asks: C++ or C#, 5 or 5%, over or under 50.
+_SYMBOLS = frozenset("+#%\u2030\u00b0=<>\u2264\u2265\u2260\u00b1\u00d7\u00f7")
+# Markdown's heading, quote or list mark, which is none of those.
+_LINE_MARK = re.compile(r"^\s*[#>+]+\s", re.MULTILINE)
 
 # What a mailing, an ad or a share adds to a page's address.
-_TRACKING = re.compile(r"(utm_\w+|gclid|fbclid|msclkid|mc_[ce]id|igshid|ref_src)(=|$)")
+_TRACKING = re.compile(r"(utm_\w+|gclid|fbclid|msclkid|mc_[ce]id|igshid|ref_src)(=|$)", re.IGNORECASE)
 
 Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
@@ -51,7 +66,7 @@ class Question(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     id: str = Field(min_length=1)
-    query: str = Field(pattern=r"\w")
+    query: str
     instructions: str | None = None
     task: str | None = None
     """With ``instructions``: what a job asks, in a ``query`` that also holds instructions many jobs share. Without
@@ -64,6 +79,14 @@ class Question(BaseModel):
     source_urls: object = None
     sources: object = None
     required_sources: object = None
+
+    @field_validator("query")
+    @classmethod
+    def _asks_something(cls, query: str) -> str:
+        """Every question without a word would have the same wording."""
+        if not any(c.isalnum() for c in _normalized(query)):
+            raise ValueError("it holds no word")
+        return query
 
 
 _PAGE_FIELDS = frozenset({"source_url", "linked_urls", "url", "source_urls", "sources", "required_sources"})
@@ -99,11 +122,19 @@ class QuestionUse(Record):
 
 
 def _normalized(text: str) -> str:
-    """What two wordings share when they differ in letter case, spacing, punctuation or the date asked alone."""
+    """What two wordings share when they differ in letter case, spacing, ordinary punctuation or the date asked alone.
+    A symbol with a meaning stands as a word of its own, so the spacing around it doesn't count either."""
     # NFKC: an accent can be one character or two, and Japanese writes Q1 at two widths.
-    folded = unicodedata.normalize("NFKC", _ASKED_AS_OF.sub("", text)).lower()
-    # A mark is no letter to ``\w``, but Thai and Hindi write vowels as marks.
-    return " ".join("".join(c if c.isalnum() or unicodedata.category(c)[0] == "M" else " " for c in folded).split())
+    folded = unicodedata.normalize("NFKC", _LINE_MARK.sub("", _ASKED_AS_OF.sub("", text))).lower()
+    return " ".join("".join(map(_kept, folded)).split())
+
+
+def _kept(character: str) -> str:
+    category = unicodedata.category(character)
+    if character in _SYMBOLS or category == "Sc":
+        return f" {character} "
+    # A mark is no letter to ``isalnum``, but Thai and Hindi write vowels as marks.
+    return character if character.isalnum() or category[0] == "M" else " "
 
 
 def _word_hashes(wording: str) -> tuple[str, ...]:
@@ -117,8 +148,9 @@ def _word_hashes(wording: str) -> tuple[str, ...]:
 
 
 def _addresses(named: object) -> Iterator[str]:
-    """Every address in what a page field holds, at any depth. One that is a whole text is taken with every bracket and
-    quote in it: cut there, two pages would count as one."""
+    """Every address in what a page field holds, at any depth, and every address inside one: a link to a page, or an
+    archive's copy of it, names that page too. One that is a whole text is taken with every bracket and quote in it:
+    cut there, two pages would count as one."""
     if isinstance(named, dict):
         named = [*named, *named.values()]
     if isinstance(named, list):
@@ -126,23 +158,39 @@ def _addresses(named: object) -> Iterator[str]:
             yield from _addresses(part)
     elif isinstance(named, str):
         whole = _WHOLE_ADDRESS.fullmatch(named.strip())
-        yield from [whole.group()] if whole else _ADDRESS_IN_TEXT.findall(named)
+        for address in [whole.group()] if whole else _ADDRESS_IN_TEXT.findall(named):
+            yield from (address[start.start() :] for start in _ADDRESS_START.finditer(address))
 
 
 def page_sha256(address: str) -> str:
-    """The hash two addresses share when they differ in scheme, ``www.``, tracking tags, fragment or a last slash
-    alone. The rest of the query counts: it can be all that tells one item of a site from the next."""
-    whole = re.sub(r"^https?://(www\.)?|#.*$", "", address.lower())
-    page, _, query = whole.partition("?")
-    kept = sorted(part for part in query.split("&") if part and not _TRACKING.match(part))
-    return sha256_hex("?".join([page.rstrip("/"), *(["&".join(kept)] if kept else [])]).encode())
+    """The hash two addresses share when they differ in scheme, ``www.``, the host's letter case, a default port,
+    percent-encoding, tracking tags, fragment or a last slash alone. The rest of the query counts: it can be all that
+    tells one item of a site from the next."""
+    parts = _PARTS.match(address)
+    assert parts is not None  # ``_addresses`` finds only what starts with a scheme
+    host = parts["host"].lower().removesuffix(_DEFAULT_PORT[parts["scheme"].lower()])
+    path = "/".join(map(_one_encoding, parts["path"].rstrip("/").split("/")))
+    # In a query, unlike in a path, "+" is a space.
+    query = (parts["query"] or "").replace("+", " ")
+    kept = sorted(
+        "=".join(map(_one_encoding, part.split("=", 1)))
+        for part in query.split("&")
+        if part and not _TRACKING.match(part)
+    )
+    return sha256_hex("?".join([host + path, *(["&".join(kept)] if kept else [])]).encode())
+
+
+def _one_encoding(part: str) -> str:
+    """A piece of an address with everything percent-encoded that can be, however it was written. As bytes: an older
+    site's letters may not be UTF-8."""
+    return quote(unquote_to_bytes(part), safe="")
 
 
 def registered(question: Question) -> RegisteredQuestion:
     whole, task = _normalized(question.query), _normalized(question.task or "")
     is_job = bool(question.instructions and task and task in whole)
     named = question.model_dump(mode="json", include=set(_PAGE_FIELDS))
-    pages = {page_sha256(address.rstrip(".,;")) for address in _addresses(named)}
+    pages = {page_sha256(address.rstrip(".,;:!*")) for address in _addresses(named)}
     return RegisteredQuestion(
         id=question.id,
         wording_sha256=tuple(sorted({sha256_hex(wording.encode()) for wording in (whole, task if is_job else whole)})),

@@ -180,19 +180,23 @@ uv run webench questions answers --register <file> --run <folder> --run <folder>
   `query`; a job's `task` too, when it also has its `instructions`), or a suite or dataset location; `--split` and
   `--ids <csv>` narrow it. What a folder holds decides, never its name, so check a run folder before counting over it.
   A source with no question, or a run whose last response was cut short, is refused, and so is a flag with an empty
-  value. A question several sources hold counts once.
+  value. So is a row with no id or no word in its query, and a file that isn't UTF-8. A question several sources hold
+  counts once.
 - **Uses:** `built` (they chose, fitted or tuned the subject), `tested`, `read`, `closed`. A subject is any name, such
-  as a router file's. With no question behind it, say why: `--use built --subject stage2.json --none-because "..."`.
-  `--tests` with a subject nothing built is refused: a mistyped name would pass every question.
-- **Matches,** strongest first: `id`, `same wording` (but for case, punctuation and the `(Asked as of <date>.)` a run
-  adds), `close wording`, `source page`, `similar wording`. Two jobs are compared by their tasks; a job whose row has
+  as a router file's; several are set apart by spaces, and a comma is part of the name. With no question behind it, say
+  why: `--use built --subject stage2.json --none-because "..."`. `--tests` with a subject nothing built is refused: a
+  mistyped name would pass every question.
+- **Matches,** strongest first: `id`, `same wording` (but for case, spacing, ordinary punctuation and the `(Asked as of
+  <date>.)` a run adds; a symbol with a meaning counts: C++ isn't C#, nor 5% 5), `close wording`, `source page`,
+  `similar wording`. Two jobs are compared by their tasks alone, whatever their instructions say; a job whose row has
   no separate `task` and `instructions` is compared by its whole text, so give both fields where many jobs share their
   instructions. Every word counts, a rarer one more; Chinese, Japanese and Thai are compared by pairs of characters.
   Pages come from the row's `source_url`, `linked_urls`, `url`, `source_urls`, `sources` and `required_sources`; two
-  addresses that differ in their query are two pages, tracking tags aside. A page that more than 30 differently worded
-  questions of the register name is a feed and doesn't count. How rare a word is also comes from the register alone,
-  so a question gets the same verdict in any batch. Thresholds: `webench/questions/overlap.py`; the `--out` report
-  records them.
+  addresses that differ in their query, or in the letter case of their path or query, are two pages; percent-encoding,
+  a default port and tracking tags don't count. A link that holds another address names both pages. A page that more
+  than 30 differently worded questions of the register name is a feed and doesn't count. How rare a word is also comes
+  from the register alone, so a question gets the same verdict in any batch. Thresholds:
+  `webench/questions/matching.py`; the `--out` report records them.
 - **A question that differs from an earlier one only in a name or a period** (Q1, Q2) can count as `close wording`,
   most often in a register of a few questions. Read a refused question's `likeness` and `earlier_id` in `--out`.
 - **Verdicts:** `invalid` is the same question (one of the first three), when it built what `--tests` names or is
@@ -204,9 +208,10 @@ uv run webench questions answers --register <file> --run <folder> --run <folder>
   what was recorded under its own response id: a vendor's `output`, an agent's steps, and its `verdict`. An earlier
   try's log or score is never given in its place, so either can be missing. Two folders that share an answer are
   refused, and so are runs judged by different scorers.
-- **Keep the register outside this repo,** as a local file: an `s3://` one is refused, and `record` refuses one inside
-  this repo, where a bare file name can lead. It holds ids and hashes, no wording and no address, but someone who
-  guesses words can test them against it: treat a register of closed questions like the questions.
+- **Keep the register outside this repo,** as a local file: an `s3://` one is refused, and so is a register to `record`
+  to, or a `check --out` report (it names closed questions), inside this repo, where a bare file name can lead. It
+  holds ids and hashes, no wording and no address, but someone who guesses words can test them against it: treat a
+  register of closed questions like the questions.
 
 ## Building the router
 
