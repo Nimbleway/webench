@@ -102,6 +102,15 @@ def is_secret(name: str) -> bool:
     return name in SECRET_NAMES or name.endswith(SECRET_SUFFIXES)
 
 
+STORAGE_PREFIXES = ("AWS_", "AGENTCORE_")  # an access key id, a profile, a credentials file
+
+
+def without_keys(env: Mapping[str, str]) -> dict[str, str]:
+    """``env`` with every key (``is_secret``) and storage setting (``STORAGE_PREFIXES``) taken out, for a child process
+    that needs none."""
+    return {name: value for name, value in env.items() if not is_secret(name) and not name.startswith(STORAGE_PREFIXES)}
+
+
 def secret_values(env: Mapping[str, str]) -> list[str]:
     """Every key value in ``env`` worth redacting (``MIN_SECRET_CHARS`` or more), longest first: a vendor's every
     credential (``OXYLABS_USERNAME``, ``BRIGHTDATA_ZONE``), the judge's, and any ``*_API_KEY``/``_TOKEN``/... name."""

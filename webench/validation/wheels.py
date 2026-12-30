@@ -6,6 +6,7 @@ before anything is paid for. A WebRouter wheel loads them from ``web_router``; a
 needs nothing beyond the standard library, from ``webrouter_data_driven``.
 """
 
+import os
 import subprocess
 from collections.abc import Mapping
 from pathlib import Path
@@ -13,6 +14,7 @@ from types import MappingProxyType
 
 from webench.errors import CandidateBuildFailed
 from webench.validation.candidate_build import TABLES_PACKAGE, WEBROUTER_PACKAGE, Package
+from webench.vendors.keys import without_keys
 
 BUILD_TIMEOUT_S = 600
 SMOKE_TIMEOUT_S = 600
@@ -47,8 +49,11 @@ SMOKES = MappingProxyType(  # by the package the wheel is a build of
 
 
 def _run(command: list[str], timeout_s: int, what: str, *, env: Mapping[str, str] | None = None) -> str:
+    """``command``'s stdout, run in ``env``, else in this process's environment without its keys: a build runs the
+    code of packages it downloads."""
+    given = without_keys(os.environ) if env is None else env
     try:
-        done = subprocess.run(command, capture_output=True, text=True, check=False, timeout=timeout_s, env=env)
+        done = subprocess.run(command, capture_output=True, text=True, check=False, timeout=timeout_s, env=given)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise CandidateBuildFailed(f"{what}: {error}") from error
     if done.returncode != 0:

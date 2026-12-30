@@ -3,6 +3,7 @@ builder."""
 
 import importlib.resources
 import json
+import sys
 import tarfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -407,6 +408,15 @@ def test_wheel_smoke_loads_each_optional_table_the_release_names(loader: str, mo
     monkeypatch.setattr(f"web_router.routing.data_driven.{loader}", bad_model)
     with pytest.raises(ValueError, match="unusable table"):
         exec(wheels.SMOKES["webrouter"], {})  # noqa: S102 (the same constant script run in the isolated wheel)
+
+
+def test_building_a_candidate_shows_no_key_to_the_code_it_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A command exports the key files, and a wheel's build runs the code of packages it downloads."""
+    monkeypatch.setenv("EXA_API_KEY", "dummy-key-of-a-vendor")
+    monkeypatch.setenv("AWS_PROFILE", "a-profile")
+    monkeypatch.setenv("BUILD_FLAG", "kept")
+    script = "import os; print([os.environ.get(n) for n in ('EXA_API_KEY', 'AWS_PROFILE', 'BUILD_FLAG')])"
+    assert wheels._run([sys.executable, "-c", script], 60, "a build").strip() == "[None, None, 'kept']"
 
 
 def test_replay_wheel_smoke_guards_the_candidate_import(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
