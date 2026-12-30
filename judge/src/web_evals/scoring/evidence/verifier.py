@@ -13,9 +13,10 @@ from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
 from web_evals.clients.evidence.blocklist import PAGE_WITHHELD, is_blocked, withheld
+from web_evals.clients.evidence.providers import PAGE_WITHOUT_TEXT
 from web_evals.clients.models.calls import converse
 from web_evals.clients.models.payloads import ConverseReply
-from web_evals.errors import ErrorType, EvidenceAuthError, JudgeError
+from web_evals.errors import ErrorType, EvidenceAuthError, JudgeError, PageNotOpened
 from web_evals.observe import traced
 from web_evals.scoring.evidence.evidence_report import ReportVerification
 from web_evals.scoring.evidence.verdicts import url_key, urls_in
@@ -47,7 +48,10 @@ def _fetch_page(tools: EvidenceTools, args: dict[str, Any], budgets: Budgets) ->
     url = str(args.get("url") or "")
     if is_blocked(url):
         return PAGE_WITHHELD.format(url=url), 1
-    return tools.fetch(url, page_chars=budgets.page_chars), 0
+    try:
+        return tools.fetch(url, page_chars=budgets.page_chars), 0
+    except PageNotOpened:
+        return PAGE_WITHOUT_TEXT.format(url=url), 0
 
 
 # The code behind each tool a version may declare: called with the tool's input and the version's budgets, it returns

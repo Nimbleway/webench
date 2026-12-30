@@ -35,7 +35,7 @@ def test_a_stage_writes_its_outcome_with_its_cap_estimate_and_spend(root: Path) 
         15.0,
     )
     assert written["spend"]["answers_usd"] == 0.48 and written["estimate_usd"] == outcome.estimate_usd
-    assert outcome.estimate_usd == round(8 * 3 * (0.36 + 0.083) + 48 * 0.04, 6)
+    assert outcome.estimate_usd == round(8 * 3 * (0.36 + 0.083) + 48 * 0.08, 6)
 
 
 def test_the_next_attempt_reads_what_the_stage_spent_from_disk(root: Path) -> None:
@@ -72,7 +72,7 @@ def test_a_cap_counts_every_attempt_so_running_again_never_resets_it(root: Path)
 def test_the_estimate_is_the_stages_own_questions_on_every_attempt(root: Path) -> None:
     first = priced(root, Workers(cost=0.01), max_usd=0.5)
     second = priced(root, Workers(cost=0.01), max_usd=15.0)
-    assert first.estimate_usd == second.estimate_usd == round(8 * 3 * (0.36 + 0.083) + 48 * 0.04, 6)
+    assert first.estimate_usd == second.estimate_usd == round(8 * 3 * (0.36 + 0.083) + 48 * 0.08, 6)
 
 
 def test_half_pays_for_a_pilot_question_it_asks_again(root: Path) -> None:

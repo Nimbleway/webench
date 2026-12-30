@@ -37,6 +37,7 @@ class NimbleServer(Record):
     url: str
     bearer_env: str
     blocked_tools: list[str]
+    max_reply_bytes: int
     prices: NimblePrices
 
 
