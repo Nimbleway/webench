@@ -13,6 +13,7 @@ from webench import models
 from webench.errors import (
     DuplicatePrompt,
     EmptySuite,
+    IdsFileNotUtf8,
     IdsFileWithoutIdColumn,
     InvalidLabels,
     InvalidManifest,
@@ -24,8 +25,9 @@ from webench.errors import (
     UnknownLabel,
     UnreadableSuite,
 )
+from webench.field_errors import invalid_fields
 from webench.hashing import file_sha256, pinned_file
-from webench.models import Prompt, Record, Split, Tool, Vertical, invalid_fields
+from webench.models import Prompt, Record, Split, Tool, Vertical
 from webench.rules import select_prompts
 from webench.storage.dataset import MANIFEST, fetch_dataset
 from webench.storage.locations import S3Location, parse_location
@@ -243,10 +245,14 @@ def labelled_ids_in_run(
     return {label: suite_labels[label] & known_ids for label in wanted}
 
 
-def ids_in(text: str, where: str, *, tool: str | None = None) -> set[str]:
+def ids_in(data: bytes, where: str, *, tool: str | None = None) -> set[str]:
     """The ids in an ids CSV (a suite's ids file, or ``--ids``): its ``id`` column, and with ``tool`` only the rows
-    whose ``tool`` column, when it has one, is empty or that tool. IdsFileWithoutIdColumn, naming ``where``, when
-    it has no ``id`` column."""
+    whose ``tool`` column, when it has one, is empty or that tool. Naming ``where``: IdsFileNotUtf8, and
+    IdsFileWithoutIdColumn when it has no ``id`` column."""
+    try:
+        text = data.decode()
+    except UnicodeDecodeError as error:
+        raise IdsFileNotUtf8(f"{where} is not UTF-8 (byte {error.start}); save it as UTF-8") from error
     # A spreadsheet's "CSV UTF-8" export starts with a byte-order mark, which would read as part of the first
     # column's name.
     reader = csv.DictReader(text.removeprefix("\ufeff").splitlines())
@@ -257,7 +263,7 @@ def ids_in(text: str, where: str, *, tool: str | None = None) -> set[str]:
 
 def _ids_from_file(data_sets: Path, file: models.SuiteFile) -> set[str]:
     path = data_sets / file.path
-    return ids_in(pinned_file(path, sha256=file.sha256, pinned_by="the suite, as loaded,").decode(), str(path))
+    return ids_in(pinned_file(path, sha256=file.sha256, pinned_by="the suite, as loaded,"), str(path))
 
 
 def _prompt(line: str, where: str) -> Prompt:
@@ -273,13 +279,17 @@ def _prompt(line: str, where: str) -> Prompt:
     try:
         return Prompt.model_validate(row)
     except ValidationError as error:
+        # from None: the cause quotes the row.
         raise InvalidPrompt(f"{where}: {invalid_fields(error)}") from None
 
 
 def _file_prompts(data_sets: Path, file: PromptFile) -> list[tuple[str, Prompt]]:
     """Every prompt in one checked suite file, with where it is (``path:line``)."""
     # Split on "\n" only: a prompt's text may hold U+2028 or U+0085 unescaped, where ``str.splitlines`` also breaks.
-    lines = enumerate(_checked(data_sets, file).decode().split("\n"), 1)
+    try:
+        lines = enumerate(_checked(data_sets, file).decode().split("\n"), 1)
+    except UnicodeDecodeError as error:
+        raise InvalidPrompt(f"{file.path}: not UTF-8 ({error.reason})") from error
     places = [(f"{file.path}:{number}", line) for number, line in lines if line.strip()]
     return [(where, _prompt(line, where)) for where, line in places]
 

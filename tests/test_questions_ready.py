@@ -358,3 +358,14 @@ def test_a_question_asked_as_of_a_day_needs_no_expiry_but_still_ages(desk: Desk)
     pinned = [row | {"reference_date": "2030-01-20"} for row in pinned]
     assert desk.failed(pinned) == set()
     assert desk.failed(pinned, use_on="2030-03-31") == {"dates"}
+
+
+def test_a_result_inside_the_repo_is_not_written(desk: Desk, capsys: pytest.CaptureFixture[str]) -> None:
+    out = ROOT / "ready-never-written.json"
+    assert desk.ready(good_set(), "--out", str(out)) == 2
+    assert "is inside this repo" in capsys.readouterr().err and not out.exists()
+
+
+def test_a_tested_subject_with_a_comma_stays_one(desk: Desk, capsys: pytest.CaptureFixture[str]) -> None:
+    assert desk.ready(good_set(), "--tests", "search table, medium") == 2
+    assert "which questions built search table, medium (it knows" in capsys.readouterr().err

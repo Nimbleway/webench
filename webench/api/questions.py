@@ -7,9 +7,10 @@ from pathlib import Path
 from webench.api.models import ExitCode
 from webench.api.runtime import Runtime
 from webench.api.setup import read_ids
-from webench.errors import NoQuestionsToCheck, RegisterInRepo, ReportOverwritesInput
+from webench.errors import NoQuestionsToCheck, PrivateFileInRepo, ReportOverwritesInput
 from webench.hashing import file_sha256
 from webench.models import Record
+from webench.paths import is_within
 from webench.questions.overlap import OverlapReport, overlap_report
 from webench.questions.ready import FinishedQuestion, ReadyReport, load_ready_limits, ready_checks
 from webench.questions.register import QuestionUse, RegisteredQuestion, Use, read_register, registered
@@ -33,12 +34,9 @@ def _selected(selection: QuestionSelection) -> tuple[RegisteredQuestion, ...]:
     return tuple(dict.fromkeys(registered(question) for question in found))
 
 
-def _is_within(path: Path, place: Path) -> bool:
-    """Whether ``path`` is ``place`` or inside it, by any name: a disk may not tell letter case apart."""
-    at = path.resolve()
-    return at.is_relative_to(place.resolve()) or (
-        place.exists() and any(up.exists() and up.samefile(place) for up in (at, *at.parents))
-    )
+def _refuse_in_repo(flag: str, path: Path, repo: Path) -> None:
+    if is_within(path, repo):
+        raise PrivateFileInRepo(f"{flag} {path} is inside this repo, which is public: give a path outside it")
 
 
 def record_questions(
@@ -54,10 +52,9 @@ def record_questions(
 ) -> QuestionUse:
     """Append one use to ``register``, which starts with its first. No ``selection`` when ``none_because`` says why no
     question built the subjects. Refuses no use: one that already happened belongs in the register, wrong or not.
-    RegisterInRepo when ``register`` is inside ``repo``, this checkout, by any path.
+    PrivateFileInRepo when ``register`` is inside ``repo``, this checkout, by any path.
     CorruptRecord when ``register`` is something else, or its last use was cut short, which appending would drop."""
-    if _is_within(register, repo):
-        raise RegisterInRepo(f"--register {register} is inside this repo, which is public: give a path outside it")
+    _refuse_in_repo("--register", register, repo)
     clock = Runtime().clock
     recorded = QuestionUse(
         use=use,
@@ -77,15 +74,17 @@ def record_questions(
 
 def _refuse_replacing(out: Path, inputs: Iterable[Path]) -> None:
     """ReportOverwritesInput when ``out`` is one of the inputs, or inside one that is a folder."""
-    if read := [path for path in inputs if _is_within(out, path)]:
+    if read := [path for path in inputs if is_within(out, path)]:
         raise ReportOverwritesInput(f"--out {out} would write into {read[0]}, which this command reads")
 
 
 def check_questions(
-    register: Path, selection: QuestionSelection, *, tests: Sequence[str] = (), out: Path | None = None
+    register: Path, selection: QuestionSelection, *, repo: Path, tests: Sequence[str] = (), out: Path | None = None
 ) -> OverlapReport:
-    """The selection against every use in ``register``; the whole report as JSON in ``out`` when given."""
+    """The selection against every use in ``register``; the whole report as JSON in ``out`` when given.
+    PrivateFileInRepo when ``out`` is inside ``repo``, this checkout: the report names closed questions."""
     if out is not None:
+        _refuse_in_repo("--out", out, repo)
         # A suite's name is no path: its TOML, manifests and question files are all in data_sets.
         _refuse_replacing(out, [register, *map(Path, selection.refs), *selection.ids, selection.data_sets])
     read = read_register(register)
@@ -101,11 +100,19 @@ def exit_code_for_questions(report: OverlapReport) -> ExitCode:
 
 
 def questions_ready(
-    register: Path, questions: Path, limits: Path, *, use_on: date, tests: Sequence[str] = (), out: Path | None = None
+    register: Path,
+    questions: Path,
+    limits: Path,
+    *,
+    repo: Path,
+    use_on: date,
+    tests: Sequence[str] = (),
+    out: Path | None = None,
 ) -> ReadyReport:
     """The five checks over the finished set in ``questions``, compared with every use in ``register``; the report as
-    JSON in ``out`` when given."""
+    JSON in ``out`` when given. PrivateFileInRepo as ``check_questions``."""
     if out is not None:
+        _refuse_in_repo("--out", out, repo)
         _refuse_replacing(out, [register, questions, limits])
     wanted = load_ready_limits(limits)
     rows = questions_in_file(questions, FinishedQuestion) if questions.is_file() else []

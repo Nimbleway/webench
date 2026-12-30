@@ -19,7 +19,8 @@ from pydantic import AliasChoices, ConfigDict, Field, JsonValue, field_validator
 from webench.errors import InvalidReadyLimits
 from webench.hashing import sha256_hex
 from webench.models import Record
-from webench.questions.overlap import Match, MatchKind, OverlapReport, repeated
+from webench.questions.matching import MatchKind, repeated
+from webench.questions.overlap import Match, OverlapReport
 from webench.questions.register import Question, registered
 from webench.toml_files import load_toml_model
 

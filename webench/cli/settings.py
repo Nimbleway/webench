@@ -3,6 +3,7 @@
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal, get_args
+from urllib.parse import unquote
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic.fields import FieldInfo
@@ -718,6 +719,11 @@ HARNESS_ONLY_FLAGS = frozenset(
 """The ``agent`` flags only ``--harness`` reads."""
 
 
+def _decoded(given: list[str] | None) -> list[str] | None:
+    """Each name as it was typed: the command line percent-encodes them (``join_lists``)."""
+    return given and [unquote(name).strip() for name in given]
+
+
 def _names_something(given: list[str] | None) -> list[str] | None:
     """``--tests ","`` must not count as left out: it would check less."""
     if given is not None and not any(part.strip(" ,") for part in given):
@@ -736,6 +742,7 @@ class QuestionSource(BaseModel):
     split: str | None = Field(default=None, description="Only the questions of this split.")
     ids: list[Path] | None = Field(default=None, description="Only the question ids in these CSVs (an id column).")
 
+    decoded = field_validator("subject", "tests", check_fields=False)(_decoded)
     names_something = field_validator("questions", "subject", "tests", check_fields=False)(_names_something)
 
 
@@ -789,6 +796,7 @@ class QuestionsReady(BaseModel):
     )
     out: str | None = Field(default=None, description="Also write the result to this JSON file.")
 
+    decoded = field_validator("tests")(_decoded)
     names_something = field_validator("tests")(_names_something)
 
 

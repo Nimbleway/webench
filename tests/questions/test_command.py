@@ -25,8 +25,9 @@ from webench.cli import __main__ as cli
 from webench.cli.settings import Webench
 from webench.errors import ReportOverwritesInput
 from webench.hashing import file_sha256
-from webench.questions.overlap import CLOSE, FEED_QUESTIONS, SIMILAR, OverlapReport
-from webench.questions.register import Question, QuestionUse
+from webench.questions.matching import CLOSE, FEED_QUESTIONS, SIMILAR
+from webench.questions.overlap import OverlapReport
+from webench.questions.register import Question, QuestionUse, read_register
 from webench.questions.sources import read_questions
 from webench.store import RunFolder, append_jsonl
 
@@ -157,13 +158,27 @@ def test_a_register_inside_the_repo_is_not_recorded_to(
     assert list(repo.iterdir()) == []
 
 
+def test_a_report_inside_the_repo_is_not_written(
+    register: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (repo := tmp_path / "repo").mkdir()
+    (elsewhere := tmp_path / "elsewhere").mkdir()
+    monkeypatch.chdir(elsewhere)
+    asked = question_file(tmp_path / "asked.jsonl", [prompt("budget", text=BUDGET)])
+    for given in ("overlap.json", str(repo / "new" / "overlap.json")):
+        argv = ["questions", "check", "--register", str(register), "--questions", str(asked), "--out", given]
+        assert cli.run(argv, root=repo) == 2
+        assert f"--out {repo}" in (said := capsys.readouterr().err) and "is inside this repo" in said
+    assert list(repo.iterdir()) == []
+
+
 def test_out_never_replaces_a_suite_given_by_name_or_its_files(register: Path, tmp_path: Path) -> None:
     install_v2(data_sets := tmp_path / "data_sets")
     selection = QuestionSelection(refs=("v2-research",), data_sets=data_sets)
     for name in ("suites/v2-research.toml", "webrouter-v2/scale_r21.toml", "webrouter-v2/scale_r21.questions.jsonl"):
         before = (data_sets / name).read_bytes()
         with pytest.raises(ReportOverwritesInput):
-            check_questions(register, selection, out=data_sets / name)
+            check_questions(register, selection, repo=ROOT, out=data_sets / name)
         assert (data_sets / name).read_bytes() == before
 
 
@@ -180,7 +195,7 @@ def test_the_report_names_the_register_it_compared_with(
         return read_questions(*args, **kwargs)
 
     monkeypatch.setattr(questions_api, "read_questions", read_while_another_use_is_recorded)
-    report = check_questions(register, selection)
+    report = check_questions(register, selection, repo=ROOT)
     assert (report.closed_sets, report.register_sha256) == (("final",), compared)
 
 
@@ -209,10 +224,20 @@ def test_a_record_with_an_empty_flag_is_refused_not_widened(
     assert register.read_bytes() == before
 
 
-def test_a_check_with_an_empty_out_or_source_is_refused(register: Path, tmp_path: Path) -> None:
-    asked = question_file(tmp_path / "asked.jsonl", [prompt("new")])
-    assert webench("check", "--register", register, "--questions", asked, "--out", "") == 2
-    assert webench("check", "--register", register, "--questions", asked, "") == 2
+@pytest.mark.parametrize("tests", [["--tests", "search table, medium"], ["--tests=search table, medium"]])
+def test_a_subject_with_a_comma_stays_one(register: Path, tmp_path: Path, tests: list[str]) -> None:
+    table = question_file(tmp_path / "table.jsonl", [prompt("t", text="Who tends the Ostrel locks?")])
+    other = question_file(tmp_path / "other.jsonl", [prompt("m", text="Which moss grows on Varnholt roofs?")])
+    record = ["record", "--register", str(register), "--use", "built"]
+    assert (
+        webench(*record, "--subject", "search table, medium", 'the "d\u00e9ep" [100%], too', "--questions", table) == 0
+    )
+    assert webench(*record, "--subject", "medium", "--questions", other) == 0
+    assert read_register(register).uses[-2].subjects == ("search table, medium", 'the "d\u00e9ep" [100%], too')
+    assert webench("check", "--register", register, "--questions", other, *tests) == 0
+    assert webench("check", "--register", register, "--questions", table, *tests) == 1
+    assert webench("check", "--register", register, "--questions", table, "--tests", "medium", "--tests", TABLE) == 0
+    assert webench("check", "--register", register, "--questions", other, "--tests", "medium", "--tests", TABLE) == 1
 
 
 def test_other_commands_still_read_one_value_after_a_flag_that_is_a_list_here() -> None:

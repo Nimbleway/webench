@@ -7,7 +7,7 @@ from pydantic import BaseModel, ValidationError
 
 from webench.datasets import load_prompts, load_suite
 from webench.errors import InvalidPrompt, NoQuestionsToCheck, QuestionsNotFound
-from webench.models import invalid_fields
+from webench.field_errors import invalid_fields
 from webench.questions.register import Question
 from webench.store import RunFolder, read_jsonl
 
@@ -22,6 +22,7 @@ def _question[Q: Question](line: str, where: str, model: type[Q]) -> Q:
     try:
         return model.model_validate_json(line)
     except ValidationError as error:
+        # from None: the cause quotes the row.
         raise InvalidPrompt(f"{where}: not a question ({invalid_fields(error)}); it needs an id and a query") from None
 
 
@@ -53,7 +54,10 @@ def _held_by(ref: str, data_sets: Path) -> list[Question]:
     if (folder := RunFolder(path)).prompts.is_file():
         return _asked_in_run(folder)
     prompts = load_prompts(load_suite(ref, data_sets), data_sets=data_sets)
-    return [Question.model_validate(prompt.model_dump(mode="json", by_alias=True)) for prompt in prompts]
+    return [
+        _question(prompt.model_dump_json(by_alias=True), f"{ref}, question {number}", Question)
+        for number, prompt in enumerate(prompts, 1)
+    ]
 
 
 def read_questions(

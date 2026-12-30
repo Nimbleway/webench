@@ -38,4 +38,5 @@ def run_folder(root: Path, questions: Sequence[Prompt], answered: Sequence[str])
 
 def checked(register: Path, questions: Sequence[Prompt], tests: Sequence[str] = (TABLE,)) -> OverlapReport:
     asked = question_file(register.parent / "asked.jsonl", questions)
-    return check_questions(register, QuestionSelection(refs=(str(asked),), data_sets=ROOT / "data_sets"), tests=tests)
+    selection = QuestionSelection(refs=(str(asked),), data_sets=ROOT / "data_sets")
+    return check_questions(register, selection, repo=ROOT, tests=tests)
