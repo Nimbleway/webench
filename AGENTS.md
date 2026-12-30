@@ -178,7 +178,8 @@ uv run webench questions uses --register <file>
 - **A source** is a run folder (the questions it has a response to), a `.jsonl` question file (rows with an `id` and a
   `query`; a job's `task` too, when it also has its `instructions`), or a suite or dataset location; `--split` and
   `--ids <csv>` narrow it. What a folder holds decides, never its name, so check a run folder before counting over it.
-  A source with no question, or a run whose last response was cut short, is refused.
+  A source with no question, or a run whose last response was cut short, is refused, and so is a flag with an empty
+  value. A question several sources hold counts once.
 - **Uses:** `built` (they chose, fitted or tuned the subject), `tested`, `read`, `closed`. A subject is any name, such
   as a router file's. With no question behind it, say why: `--use built --subject stage2.json --none-because "..."`.
   `--tests` with a subject nothing built is refused: a mistyped name would pass every question.
@@ -194,8 +195,9 @@ uv run webench questions uses --register <file>
   closed: `check` exits 1, leave it out. `weaker` shares only a page or a topic with one: report the result with and
   without it. `harmless` is every other earlier use. A register that is missing, empty or cut short exits 2, never 0.
   With no closed set in the register nothing counts as closed: `check` names the sets it compared with.
-- **Keep the register outside this repo.** It holds ids and hashes, no wording and no address, but someone who guesses
-  words can test them against it: treat a register of closed questions like the questions.
+- **Keep the register outside this repo,** as a local file: an `s3://` one is refused. It holds ids and
+  hashes, no wording and no address, but someone who guesses words can test them against it: treat a register of closed
+  questions like the questions.
 
 ## Building the router
 

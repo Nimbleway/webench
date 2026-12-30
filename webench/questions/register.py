@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from webench.errors import CorruptRecord, RegisterMissing
 from webench.hashing import sha256_hex
 from webench.models import Record
-from webench.store.files import read_jsonl
+from webench.store.files import parse_jsonl
 
 Use = Literal["built", "tested", "read", "closed"]
 """What was done with the questions: they ``built`` a part of WebRouter or the judge (chose, fitted or tuned it),
@@ -129,11 +129,18 @@ def registered(question: Question) -> RegisteredQuestion:
     )
 
 
-def read_register(path: Path) -> list[QuestionUse]:
-    """Every use in the register, in the order recorded. RegisterMissing when there is no file, and CorruptRecord when
-    it holds no use or its last one was cut short: a check would pass the questions it never compared."""
+class Register(Record):
+    sha256: Sha256
+    uses: tuple[QuestionUse, ...]
+
+
+def read_register(path: Path) -> Register:
+    """Every use in the register, in the order recorded, and the sha256 of the bytes they were read from.
+    RegisterMissing when there is no file, and CorruptRecord when it holds no use or its last one was cut short: a
+    check would pass the questions it never compared."""
     if not path.is_file():
         raise RegisterMissing(f"{path}: no question register there; fix --register, or record a first use")
-    if not (uses := read_jsonl(path, QuestionUse, appended=False)):
+    data = path.read_bytes()
+    if not (uses := parse_jsonl(data, QuestionUse, where=path, appended=False)):
         raise CorruptRecord(f"{path}: the register holds no use")
-    return uses
+    return Register(sha256=sha256_hex(data), uses=tuple(uses))

@@ -50,7 +50,14 @@ from webench.cli.settings import (
     Summary,
     Validate,
 )
-from webench.errors import HarnessCliMissing, InvalidAgentConfigs, NotARunFolder, SiteExportRefused, StageNeedsInput
+from webench.errors import (
+    HarnessCliMissing,
+    InvalidAgentConfigs,
+    NotALocalFile,
+    NotARunFolder,
+    SiteExportRefused,
+    StageNeedsInput,
+)
 from webench.harness.arms import HarnessArm
 from webench.models import Vertical
 from webench.release import RELEASE_FILE
@@ -364,12 +371,12 @@ class Commands:
     def questions(self, cmd: Questions) -> int:
         sub = get_subcommand(cmd, is_required=True)
         if isinstance(sub, QuestionsUses):
-            for use in self.api.read_register(resolve(self.root, sub.register_file)):
+            for use in self.api.read_register(_local_file(self.root, "--register", sub.register_file)).uses:
                 print_use(use)
             return 0
         if isinstance(sub, QuestionsRecord):
             recorded = self.api.record_questions(
-                resolve(self.root, sub.register_file),
+                _local_file(self.root, "--register", sub.register_file),
                 self.question_selection(sub),
                 use=sub.use,
                 subjects=_names(sub.subject),
@@ -381,10 +388,10 @@ class Commands:
             return 0
         check = subcommand(cmd, QuestionsCheck)
         report = self.api.check_questions(
-            resolve(self.root, check.register_file),
+            _local_file(self.root, "--register", check.register_file),
             self.question_selection(check),
             tests=_names(check.tests) or (),
-            out=_local_out(self.root, str(check.out)) if check.out else None,
+            out=_local_file(self.root, "--out", check.out) if check.out else None,
         )
         print_check(report)
         code: int = self.api.exit_code_for_questions(report)
@@ -982,6 +989,14 @@ def _local_out(root: Path, uri: str) -> Path:
     if isinstance(out, S3Location):
         raise NotARunFolder(f"--out {uri} must be a local folder: give --results to upload the finished one")
     return resolve(root, out)
+
+
+def _local_file(root: Path, flag: str, uri: str) -> Path:
+    """The file ``flag`` names, resolved; NotALocalFile for an ``s3://`` one."""
+    file = parse_location(uri)
+    if isinstance(file, S3Location):
+        raise NotALocalFile(f"{flag} {uri} must be a local file: copy it from or to S3 yourself")
+    return resolve(root, file)
 
 
 def dispatch(sub: object, root: Path, run_env: dict[str, str], api: Any = None) -> int:

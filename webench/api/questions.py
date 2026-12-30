@@ -8,7 +8,6 @@ from webench.api.models import ExitCode
 from webench.api.runtime import Runtime
 from webench.api.setup import read_ids
 from webench.errors import ReportOverwritesInput
-from webench.hashing import file_sha256
 from webench.models import Record
 from webench.questions.overlap import OverlapReport, overlap_report
 from webench.questions.register import QuestionUse, RegisteredQuestion, Use, read_register, registered
@@ -26,9 +25,10 @@ class QuestionSelection(Record):
 
 
 def _selected(selection: QuestionSelection) -> tuple[RegisteredQuestion, ...]:
+    """Each question once, also when two runs asked it."""
     ids = {found for path in selection.ids for found in read_ids(path, tool=None)} if selection.ids else None
     found = read_questions(selection.refs, data_sets=selection.data_sets, split=selection.split, ids=ids)
-    return tuple(registered(question) for question in found)
+    return tuple(dict.fromkeys(registered(question) for question in found))
 
 
 def record_questions(
@@ -40,12 +40,11 @@ def record_questions(
     on: date | None = None,
     none_because: str | None = None,
     note: str | None = None,
-    runtime: Runtime | None = None,
 ) -> QuestionUse:
     """Append one use to ``register``, which starts with its first. No ``selection`` when ``none_because`` says why no
     question built the subjects. Refuses no use: one that already happened belongs in the register, wrong or not.
     CorruptRecord when ``register`` is something else, or its last use was cut short, which appending would drop."""
-    clock = (runtime or Runtime()).clock
+    clock = Runtime().clock
     recorded = QuestionUse(
         use=use,
         subjects=tuple(subjects),
@@ -73,9 +72,10 @@ def check_questions(
 ) -> OverlapReport:
     """The selection against every use in ``register``; the whole report as JSON in ``out`` when given."""
     if out is not None:
-        _refuse_replacing(out, [register, *map(Path, selection.refs), *selection.ids])
-    uses = read_register(register)
-    report = overlap_report(_selected(selection), uses, tests=tests, register_sha256=file_sha256(register))
+        # A suite's name is no path: its TOML, manifests and question files are all in data_sets.
+        _refuse_replacing(out, [register, *map(Path, selection.refs), *selection.ids, selection.data_sets])
+    read = read_register(register)
+    report = overlap_report(_selected(selection), read.uses, tests=tests, register_sha256=read.sha256)
     if out is not None:
         atomic_write(out, report.model_dump_json(indent=2).encode() + b"\n")
     return report

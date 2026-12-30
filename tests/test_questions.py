@@ -5,19 +5,23 @@ import unicodedata
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from tests.fixtures import prompt, response
-from tests.v2_root import V2_ROOT, v2_rows
+from tests.v2_root import V2_ROOT, install_v2, v2_rows
+from webench.api import questions as questions_api
 from webench.api.questions import QuestionSelection, check_questions, exit_code_for_questions, record_questions
 from webench.cli import __main__ as cli
 from webench.cli import env
 from webench.cli.settings import Webench
-from webench.hashing import sha256_hex
+from webench.errors import ReportOverwritesInput
+from webench.hashing import file_sha256, sha256_hex
 from webench.models import Prompt
 from webench.questions.overlap import FEED_QUESTIONS, OverlapReport
-from webench.questions.register import read_register
+from webench.questions.register import Question, QuestionUse, read_register
+from webench.questions.sources import read_questions
 from webench.store import RunFolder, append_jsonl, prompts_bytes
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -320,6 +324,14 @@ def test_questions_that_name_no_page_are_counted_on_both_sides(register: Path) -
     assert (report.page_unknown, report.earlier_page_unknown) == (1, 2)
 
 
+def test_a_suite_given_as_two_runs_counts_each_question_once(register: Path, tmp_path: Path) -> None:
+    runs = [run_folder(tmp_path / name, [prompt("a"), prompt("b")], ["a", "b"]) for name in ("one", "two")]
+    selection = QuestionSelection(refs=tuple(map(str, runs)), data_sets=ROOT / "data_sets")
+    assert len(record_questions(register, selection, use="read", subjects=["x"]).questions) == 2
+    report = check_questions(register, selection)
+    assert (report.question_ids, report.page_unknown) == (("a", "b"), 2)
+
+
 def test_the_register_holds_no_question_text(register: Path) -> None:
     held = register.read_text().lower()
     assert not [word for word in ("lighthouse", "varnholt", "kellmark", "example.org") if word in held]
@@ -383,7 +395,7 @@ def test_every_ids_file_counts_and_a_split_may_drop_none_of_them(register: Path,
     named: list[str | Path] = ["--ids", tmp_path / "one.csv", "--ids", tmp_path / "two.csv"]
     argv: list[str | Path] = ["--register", register, "--questions", asked, *named]
     assert webench("record", *argv, "--use", "read", "--subject", "x") == 0
-    assert [question.id for question in read_register(register)[-1].questions] == ["a", "b"]
+    assert [question.id for question in read_register(register).uses[-1].questions] == ["a", "b"]
     assert webench("check", *argv, "--split", "pick") == 2
 
 
@@ -452,6 +464,64 @@ def test_out_never_replaces_what_the_check_reads(register: Path, tmp_path: Path)
         assert (out.read_bytes() if out.exists() else None) == before
 
 
+def test_out_never_replaces_a_suite_given_by_name_or_its_files(register: Path, tmp_path: Path) -> None:
+    install_v2(data_sets := tmp_path / "data_sets")
+    selection = QuestionSelection(refs=("v2-research",), data_sets=data_sets)
+    for name in ("suites/v2-research.toml", "webrouter-v2/scale_r21.toml", "webrouter-v2/scale_r21.questions.jsonl"):
+        before = (data_sets / name).read_bytes()
+        with pytest.raises(ReportOverwritesInput):
+            check_questions(register, selection, out=data_sets / name)
+        assert (data_sets / name).read_bytes() == before
+
+
+def test_the_report_names_the_register_it_compared_with(
+    register: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A use recorded while the questions load isn't compared with, so its register's hash can't be the report's."""
+    asked = question_file(tmp_path / "asked.jsonl", [prompt("new")])
+    selection = QuestionSelection(refs=(str(asked),), data_sets=ROOT / "data_sets")
+    compared = file_sha256(register)
+
+    def read_while_another_use_is_recorded(*args: Any, **kwargs: Any) -> list[Question]:
+        append_jsonl(register, QuestionUse(use="closed", subjects=("late",), on=date(2026, 1, 5), none_because="x"))
+        return read_questions(*args, **kwargs)
+
+    monkeypatch.setattr(questions_api, "read_questions", read_while_another_use_is_recorded)
+    report = check_questions(register, selection)
+    assert (report.closed_sets, report.register_sha256) == (("final",), compared)
+
+
+@pytest.mark.parametrize("command", ["record", "check", "uses"])
+def test_a_register_in_s3_is_refused_not_written_to_a_local_folder(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str
+) -> None:
+    asked = question_file(tmp_path / "asked.jsonl", [prompt("new")])
+    given = [] if command == "uses" else ["--questions", asked]
+    use = ["--use", "closed", "--subject", "final"] if command == "record" else []
+    argv = ["questions", command, "--register", "s3://bucket/register.jsonl", *map(str, given), *use]
+    assert cli.run(argv, root=tmp_path) == 2
+    assert "--register s3://bucket/register.jsonl" in capsys.readouterr().err
+    assert [path.name for path in tmp_path.iterdir()] == ["asked.jsonl"]
+
+
+@pytest.mark.parametrize("given", [["--split", ""], ["--split="], ["--on", ""], ["--ids", ""], ["--note", ""]])
+def test_a_record_with_an_empty_flag_is_refused_not_widened(
+    register: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], given: list[str]
+) -> None:
+    asked = question_file(tmp_path / "asked.jsonl", [prompt("a"), prompt("b", split="pick")])
+    before = register.read_bytes()
+    use = ["--use", "read", "--subject", "x"]
+    assert webench("record", "--register", register, "--questions", asked, *use, *given) == 2
+    assert f"after {given[0].rstrip('=')} names nothing" in capsys.readouterr().err
+    assert register.read_bytes() == before
+
+
+def test_a_check_with_an_empty_out_or_source_is_refused(register: Path, tmp_path: Path) -> None:
+    asked = question_file(tmp_path / "asked.jsonl", [prompt("new")])
+    assert webench("check", "--register", register, "--questions", asked, "--out", "") == 2
+    assert webench("check", "--register", register, "--questions", asked, "") == 2
+
+
 def test_other_commands_still_read_one_value_after_a_flag_that_is_a_list_here() -> None:
     settings = Webench(_cli_parse_args=cli.join_lists(["run", "--ids", "ids.csv", "research"]))
     assert settings.run is not None and settings.run.ids == Path("ids.csv")
@@ -461,7 +531,7 @@ def test_only_the_named_split_of_a_suite_is_recorded(tmp_path: Path) -> None:
     register = tmp_path / "register.jsonl"
     picked = QuestionSelection(refs=("v2-research",), data_sets=V2_ROOT / "data_sets", split="pick")
     record_questions(register, picked, use="read", subjects=["a first look"], on=date(2026, 1, 5))
-    (use,) = read_register(register)
+    (use,) = read_register(register).uses
     rows = [*v2_rows("scale_r21"), *v2_rows("scale_r22")]
     assert [question.id for question in use.questions] == [row["id"] for row in rows if row["split"] == "pick"]
     assert use.on == date(2026, 1, 5)

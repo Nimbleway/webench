@@ -732,7 +732,7 @@ class QuestionSource(BaseModel):
     @field_validator("questions", "subject", "tests", check_fields=False)
     @classmethod
     def names_something(cls, given: list[str] | None) -> list[str] | None:
-        """A flag given an empty shell variable must not count as left out: ``--tests ""`` would check less."""
+        """``--tests ","`` must not count as left out: it would check less."""
         if given is not None and not any(part.strip(" ,") for part in given):
             raise ValueError("it names nothing")
         return given
@@ -742,7 +742,7 @@ class QuestionsRecord(QuestionSource):
     """Add one use of a list of questions to a register: ids and hashes, never a question's text."""
 
     # By its alias here and below: ``register`` itself is a method of every pydantic model's class.
-    register_file: Path = Field(alias="register", description="The register, a JSONL file; its first use starts it.")
+    register_file: str = Field(alias="register", description="The register, a JSONL file; its first use starts it.")
     use: Use = Field(
         description="built: they chose, fitted or tuned the subject. tested: they measured it. read: their results "
         "were looked at. closed: nobody may ask, count or tune on them."
@@ -766,19 +766,19 @@ class QuestionsCheck(QuestionSource):
     it built what is tested, or is closed."""
 
     questions: list[str] = Field(description=QuestionSource.model_fields["questions"].description)
-    register_file: Path = Field(alias="register", description="The register, a JSONL file.")
+    register_file: str = Field(alias="register", description="The register, a JSONL file.")
     tests: list[str] | None = Field(
         default=None,
         description="The subjects these questions are about to test, as the register names them. Without it only "
         "closed questions are refused: for questions that train, or whose results are counted.",
     )
-    out: Path | None = Field(default=None, description="Also write every match to this JSON file.")
+    out: str | None = Field(default=None, description="Also write every match to this JSON file.")
 
 
 class QuestionsUses(BaseModel):
     """List a register's uses, one line each."""
 
-    register_file: Path = Field(alias="register", description="The register, a JSONL file.")
+    register_file: str = Field(alias="register", description="The register, a JSONL file.")
 
 
 class Questions(BaseModel):
