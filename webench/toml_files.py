@@ -6,7 +6,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
 
-from webench.models import invalid_fields
+from webench.field_errors import invalid_fields
 
 
 def load_toml_model[M: BaseModel](

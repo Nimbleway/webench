@@ -10,7 +10,7 @@ from typing import BinaryIO
 from pydantic import BaseModel, ValidationError
 
 from webench.errors import CorruptRecord, UnknownSchemaVersion
-from webench.models import invalid_fields
+from webench.field_errors import invalid_fields
 
 SCHEMA_VERSION = 1
 
@@ -63,6 +63,7 @@ def _validate[M: BaseModel](data: object, model: type[M], where: str) -> M:
     try:
         return model.model_validate(data)
     except ValidationError as error:
+        # from None: the cause quotes the row.
         raise CorruptRecord(f"{where}: not a valid {model.__name__}: {invalid_fields(error)}") from None
 
 

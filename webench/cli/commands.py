@@ -379,7 +379,7 @@ class Commands:
                 _local_file(self.root, "--register", sub.register_file),
                 self.question_selection(sub),
                 use=sub.use,
-                subjects=_names(sub.subject),
+                subjects=tuple(sub.subject),
                 repo=self.root,
                 on=sub.on,
                 none_because=sub.none_because,
@@ -391,7 +391,8 @@ class Commands:
         report = self.api.check_questions(
             _local_file(self.root, "--register", check.register_file),
             self.question_selection(check),
-            tests=_names(check.tests) or (),
+            tests=tuple(check.tests or ()),
+            repo=self.root,
             out=_local_file(self.root, "--out", check.out) if check.out else None,
         )
         print_check(report)
@@ -1003,7 +1004,8 @@ def _local_file(root: Path, flag: str, uri: str) -> Path:
 
 
 def dispatch(sub: object, root: Path, run_env: dict[str, str], api: Any = None) -> int:
-    """Run the command; the api's errors print redacted and exit 2, and so does any error of ``release run``."""
+    """Run the command; the api's errors print redacted and exit 2, and so does any error of ``release`` and
+    ``questions``."""
     api = api or real_api
     redact = api.redactor(api.secret_values(run_env))  # one redaction rule: every vendor credential, longest first
     commands = Commands(api, root, run_env)
@@ -1030,8 +1032,9 @@ def dispatch(sub: object, root: Path, run_env: dict[str, str], api: Any = None) 
         print(f"webench: {redact(said)}", file=sys.stderr)
         return 2
     except Exception as error:
-        if not isinstance(sub, ReleaseGroup):
+        if not isinstance(sub, ReleaseGroup | Questions):
             raise
-        # Python's own exit code for an uncaught error is 1, which here says the gate failed or the run is incomplete.
+        # Python's own exit code for an uncaught error is 1, which here says the gate failed or the run is incomplete,
+        # or that a question is invalid.
         print(f"webench: {redact(''.join(traceback.format_exception(error)))}", file=sys.stderr)
         return 2

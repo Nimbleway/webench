@@ -28,6 +28,7 @@ from webench.errors import NotAPairedRun, ReportOverwritesInput
 from webench.hashing import sha256_hex
 from webench.metrics import total_cost_usd
 from webench.models import ManifestVendorConfig, Response, asked
+from webench.paths import is_within
 from webench.release import parse_release, read_release_bytes
 from webench.report.board import RunData, load_run
 from webench.router.candidate import CANDIDATE_FILE, candidate_lock, read_candidate, write_atomically
@@ -240,10 +241,7 @@ def _check_report_path(out: Path, request: RouterE2ERequest, folder: RunFolder) 
     if destination.parent.samefile(request.candidate) and destination.name.casefold() == ROUTER_EVAL_FILE.casefold():
         raise ReportOverwritesInput(f"--out {out} is reserved for the candidate's router evaluation")
     for directory in reserved_dirs:
-        resolved = directory.resolve()
-        if destination.is_relative_to(resolved) or (
-            directory.exists() and any(parent.exists() and parent.samefile(directory) for parent in destination.parents)
-        ):
+        if is_within(out, directory):
             raise ReportOverwritesInput(f"--out {out} is in the reserved run directory {directory}")
     inputs = [
         folder.manifest,
@@ -257,9 +255,7 @@ def _check_report_path(out: Path, request: RouterE2ERequest, folder: RunFolder) 
     if candidate:
         inputs.extend(request.candidate / name for name in (*candidate.files, *candidate.evaluations))
     for source in inputs:
-        if destination == source.resolve() or (
-            destination.exists() and source.exists() and destination.samefile(source)
-        ):
+        if is_within(out, source):
             raise ReportOverwritesInput(
                 f"--out {out} refers to the scoring input {source}; choose a separate report file"
             )

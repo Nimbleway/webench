@@ -3,7 +3,8 @@
 from collections import Counter
 from typing import get_args
 
-from webench.questions.overlap import FEED_QUESTIONS, MatchKind, OverlapReport, UseOverlap, Verdict
+from webench.questions.matching import FEED_QUESTIONS, MatchKind
+from webench.questions.overlap import OverlapReport, UseOverlap, Verdict
 from webench.questions.register import QuestionUse
 
 _SHOWN_IDS = 5
