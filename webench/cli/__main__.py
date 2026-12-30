@@ -1,6 +1,7 @@
 """webench: run and judge the WebBench benchmark. ``python -m webench.cli`` or the ``webench`` script."""
 
 import sys
+from itertools import pairwise
 from pathlib import Path
 from typing import get_args, get_origin
 
@@ -65,8 +66,19 @@ def join_lists(argv: list[str]) -> list[str]:
     return out
 
 
+def _empty_flag(argv: list[str]) -> str | None:
+    """The first word with an empty value after it, or ``--flag=`` with none."""
+    if bare := next((word for word in argv if word.startswith("--") and word.endswith("=")), None):
+        return bare.removesuffix("=")
+    return next((before for before, value in pairwise(argv) if not value), None)
+
+
 def run(argv: list[str], root: Path | None = None) -> int:
     """Parse ``argv`` (and WEBENCH_* variables), run the command, and return its exit code."""
+    # The parser reads an empty value as a flag left out: ``--split "$UNSET"`` would record every split.
+    if argv[:1] == ["questions"] and (flag := _empty_flag(argv)):
+        print(f"webench: an empty value after {flag} names nothing; give one, or leave the flag out", file=sys.stderr)
+        return 2
     try:
         settings = Webench(_cli_parse_args=join_lists(argv))
     except ValidationError as exc:

@@ -2,7 +2,6 @@
 answers were left out."""
 
 from collections import Counter
-from pathlib import Path
 from typing import get_args
 
 from webench.api.questions import FreeAnswers
@@ -60,7 +59,7 @@ def print_check(report: OverlapReport) -> None:
         print("REFUSED: leave the invalid questions out (--out lists them all), or ask others")
 
 
-def print_answers(free: FreeAnswers, out: Path) -> None:
+def print_answers(free: FreeAnswers, out: str) -> None:
     print(f"{len(free.answers)} answers written to {out}")
     print(f"left out: {free.closed} to closed questions, {free.near_closed} to questions close to one")
     _print_compared(free.compared)

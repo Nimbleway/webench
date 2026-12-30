@@ -98,7 +98,7 @@ def test_a_question_a_check_calls_closed_is_never_in_a_count(tmp_path: Path) -> 
     others = [f"{leads} {verb} the organisation in town{i}?" for verb in ("leads", "audits", "owns") for i in range(20)]
     append_jsonl(path, used("closed", [f"{leads} leads the Kellmark Lighthouse Trust?", *lists]))
     append_jsonl(path, used("built", others))
-    asked = [prompt("new", text="Kellmark Lighthouse Trust: tell me its chair, please"), prompt("free")]
+    asked = [prompt("new", text="Kellmark Lighthouse Trust: its chair, please"), prompt("free")]
     run = saved_run(tmp_path / "run", asked, [response("new"), response("free")])
     assert cli.run(["questions", "check", "--register", str(path), "--questions", str(run.root)], root=ROOT) == 1
     assert [answer.prompt.id for answer in answers(path, run.root)] == ["free"]
@@ -213,3 +213,15 @@ def test_runs_are_read_with_a_register_or_not_at_all(register: Path, tmp_path: P
     assert cli.run([*argv, str(run.root), "--register", str(tmp_path / "none.jsonl")], root=ROOT) == 2
     assert cli.run([*argv, str(tmp_path / "no-run"), "--register", str(register)], root=ROOT) == 2
     assert not (tmp_path / "out.jsonl").exists()
+
+
+@pytest.mark.parametrize("flag", ["--register", "--out"])
+def test_a_folder_or_an_s3_location_is_no_file_to_read_or_write(
+    register: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], flag: str
+) -> None:
+    run = saved_run(tmp_path / "run", [prompt("q1")], [response("q1")])
+    for given in (str(tmp_path), "s3://bucket/file.jsonl"):
+        named = {"--register": str(register), "--out": str(tmp_path / "out.jsonl")} | {flag: given}
+        argv = [word for item in named.items() for word in item]
+        assert cli.run(["questions", "answers", "--run", str(run.root), *argv], root=ROOT) == 2
+        assert f"{flag} {given}" in capsys.readouterr().err

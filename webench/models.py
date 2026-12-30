@@ -70,13 +70,14 @@ class Record(BaseModel):
 TODAY = "{today}"  # in a prompt, the day it is asked (``Prompt.as_of``)
 
 
-def invalid_fields(error: ValidationError) -> str:
+def invalid_fields(error: ValidationError, *, show_keys: bool = False) -> str:
     """Each field that failed and why, without its value: pydantic's own message quotes the row, and a question may be
-    closed. A key that is no plain name may be a question itself."""
+    closed. A key that is no plain name may be a question itself: ``show_keys`` only where none can be."""
     failed = []
     for field in error.errors(include_input=False):
-        parts = (part if re.fullmatch(r"\w+", part, re.ASCII) else "(a key)" for part in map(str, field["loc"]))
-        failed.append(f"{'.'.join(parts) or 'row'}: {field['msg']}")
+        keys = map(str, field["loc"])
+        shown = [key if show_keys or re.fullmatch(r"\w+", key, re.ASCII) else "(a key)" for key in keys]
+        failed.append(f"{'.'.join(shown)}: {field['msg']}" if shown else field["msg"])
     return "; ".join(failed)
 
 

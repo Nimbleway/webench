@@ -128,6 +128,14 @@ class RegisterMissing(WebenchError):
     """``--register`` names no file. Read as empty, it would pass every question."""
 
 
+class NotALocalFile(WebenchError):
+    """An ``s3://`` location or a folder where ``webench questions`` reads or writes a local file."""
+
+
+class RegisterInRepo(WebenchError):
+    """``questions record`` was given a register inside this public repo, where a commit could publish it."""
+
+
 class NothingBuiltTheSubject(WebenchError):
     """``--tests`` names something the register has no ``built`` use for, so no overlap with it could be found."""
 
