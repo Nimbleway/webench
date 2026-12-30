@@ -110,6 +110,8 @@ def _webrouter_server(given: _ServerArgs, upstream: _Upstream) -> ServerLaunch:
         "WEB_ROUTER_MCP_TOOLS": ",".join(webrouter.served),
         "WEB_ROUTER_MCP_ROUTER_CONFIG": json.dumps(upstream.router_config),
     }
+    if webrouter.max_chars is not None:
+        env["WEB_ROUTER_MCP_MAX_CHARS"] = str(webrouter.max_chars)
     if given.arm.cost_budget != "none":
         env["WEB_ROUTER_MCP_MAX_COST_USD"] = f"{given.budget.cost_usd:.6f}"
     if given.budget.time_s is not None:

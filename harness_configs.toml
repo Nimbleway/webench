@@ -48,6 +48,7 @@ router_config = { browse = true }  # browse is opt-in in WebRouter
 served = ["web_run", "search", "extract", "research", "research_status", "browse", "browse_status"]
 hidden = ["search", "extract", "research", "browse"]
 strip = { web_run = ["max_cost_usd", "time_limit_s"] }
+# max_chars = 14000  # the longest reply, in characters; unset, the server keeps its own limit
 
 [nimble_only]
 # WebRouter with Nimble as its only provider; the agent can't name another provider either.
