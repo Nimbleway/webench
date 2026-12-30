@@ -1,6 +1,7 @@
 """The worker: a job line in, an answer line out, several at once."""
 
 import asyncio
+import contextlib
 import json
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import pytest
 
 from tests.agent_fakes import FakeRouter, FakeSession, asks, says
 from webench.agent.loop import ModelSession
+from webench.agent.web import WebTool
 from webench.agent.wire import Job
 from webench.agent.worker import env_redactor, installed_web_router, job_sessions, serve
 
@@ -34,7 +36,14 @@ async def served(
     written: list[str] = []
     logged: list[str] = []
     kwargs = {"concurrency": 6, "complain": logged.append, **kwargs}
-    await serve(lines, written.append, new_session=sessions, run=router or FakeRouter(), sleep=None, **kwargs)
+    await serve(
+        lines,
+        written.append,
+        new_session=lambda job, served: sessions(job),
+        run=router or FakeRouter(),
+        sleep=None,
+        **kwargs,
+    )
     answers = {answer["prompt_id"]: answer for answer in map(json.loads, written)}
     return {**answers, **({None: {"logged": logged}} if logged else {})}
 
@@ -93,7 +102,7 @@ async def test_at_most_so_many_questions_at_once_each_answered_as_it_is_ready() 
         written.append(text)
         first_answered.set()
 
-    await serve(lines(), write, new_session=lambda job: Slow(), run=FakeRouter(), sleep=None, concurrency=3)
+    await serve(lines(), write, new_session=lambda job, served: Slow(), run=FakeRouter(), sleep=None, concurrency=3)
     assert len(written) == 8 and peak == 3
 
 
@@ -112,6 +121,26 @@ async def test_the_questions_answered_at_once_share_one_queue_for_web_calls() ->
     answers = await served(jobs, lambda job: FakeSession(asks("a"), says("x")), Slow(), web_slots=1)
     assert peak == 1 and len(answers) == 4
     assert sum(answers[f"q{n}"]["calls"][0]["wait_s"] > 0 for n in range(4)) >= 3
+
+
+async def test_each_webrouter_question_gets_web_tools_of_its_own_closed_once_it_is_answered() -> None:
+    opened: list[str] = []
+    closed: list[str] = []
+
+    @contextlib.asynccontextmanager
+    async def open_web(job: Job) -> AsyncIterator[WebTool]:
+        opened.append(job.prompt_id)
+        if job.prompt_id == "q3":
+            raise RuntimeError("the server didn't start")
+        yield WebTool(FakeRouter(), max_calls=1)
+        closed.append(job.prompt_id)
+
+    jobs = [line(), line(prompt_id="q2"), line(prompt_id="q3"), line(prompt_id="q4", arm="alone")]
+    router = FakeRouter()
+    answers = await served(jobs, lambda job: FakeSession(asks("a"), says("x")), router, open_web=open_web)
+    assert sorted(opened) == ["q1", "q2", "q3"] and sorted(closed) == ["q1", "q2"]
+    assert [asked for asked, _ in router.asked] == ["a"]  # the alone question's: it opens no server
+    assert answers["q1"]["ok"] and "the server didn't start" in answers["q3"]["error"]
 
 
 async def test_a_job_on_an_arm_its_model_cant_answer_on_fails_naming_both() -> None:

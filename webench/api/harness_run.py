@@ -20,25 +20,29 @@ from webench.harness.budgets import BudgetsFile, BudgetSources
 from webench.harness.build_check import CheckedBuild, checked_build, model_keys, server_keys
 from webench.harness.environment import PROXY_REQUIREMENTS, BuildEnvironment, programs
 from webench.harness.launch import inherited_env
+from webench.harness.parity import check_harness_parity
 from webench.harness.plan import cli_version, harness_config, redo
 from webench.harness.providers import submitted
 from webench.harness.session import HarnessPlan, HarnessSession, RunProcess, run_process
-from webench.harness.settings import HARNESS_SETTINGS, HarnessSettings, load_harness_settings
+from webench.harness.settings import DEFAULT_SETUP, HARNESS_SETTINGS, HarnessSettings, load_harness_settings, with_setup
 from webench.hashing import agent_config_hash, validation_run_hash
 from webench.models import AgentConfig, Harness, Prompt, Record, Response
 from webench.rules import final_responses, unanswered
 from webench.scoring.policy import EvidencePolicy
 from webench.secrets import redactor
 from webench.spend import SpendMeter
-from webench.store import RunFolder, folder_name, read_jsonl
+from webench.store import RunFolder, atomic_write, folder_name, read_jsonl
 from webench.validation.candidate_build import BUILT
 from webench.validation.config import SideBuild
-from webench.validation.environments import GIT_BUILD
+from webench.validation.environments import GIT_BUILD, CandidateInstall
 from webench.validation.manifest import open_validation, read_validation
 from webench.validation.run import ValidationTally, WorkerSession, run_validation
 from webench.vendors.keys import require_keys, secret_values
 
 ANSWER_MARGIN_S = 120.0  # past a run's own time limit, how long its killed process gets before the answer is lost
+
+PARITY_FILE = "parity.json"  # in the run folder, beside validation.json
+NIMBLE_ONLY_BASE = "planned-methods"  # the setup the nimble-only arm's own settings go over
 
 
 class HarnessRunPlan(Record):
@@ -47,6 +51,8 @@ class HarnessRunPlan(Record):
     config: AgentConfig
     arm: HarnessArm
     settings: HarnessSettings
+    setup: str  # how the WebRouter server is set up: a name the run rules for parity go by
+    candidate: CandidateInstall  # where a candidate build is installed from
     suite: Suite
     prompts: tuple[Prompt, ...]
     budgets: dict[str, QuestionBudget]
@@ -71,6 +77,8 @@ def plan_harness(
     arm: HarnessArm,
     suite: str,
     build: SideBuild,
+    candidate: CandidateInstall | None = None,
+    server_setup: str = DEFAULT_SETUP,
     limit: int = 0,
     ids: list[str] | None = None,
     name: str | None = None,
@@ -84,14 +92,19 @@ def plan_harness(
     """The config (with the CLI's version, from ``version``, default ``plan.cli_version``), the test-split questions
     (``ids`` first, then the first ``limit``), the folder ``runs/agent/<suite>-<hash>-<config name>[-<name>]``, and
     each question's budgets, set over the whole test split so every stage gets the same ones (``resolve_budgets``
-    with the budget options), writing nothing. InvalidAgentConfigs for a ``git:`` or ``built:`` build: a harness run
-    installs its build by requirement."""
-    if build.webrouter.startswith((GIT_BUILD, BUILT)):
+    with the budget options), writing nothing. ``candidate`` is where a ``git:`` or ``built:`` build is installed
+    from: InvalidAgentConfigs for one without it. The nimble-only arm has a server setup of its own."""
+    if build.webrouter.startswith((GIT_BUILD, BUILT)) and candidate is None:
         raise InvalidAgentConfigs(
-            f"--webrouter {build.webrouter} can't be installed by a harness run; pass a pinned requirement such as "
-            "webrouter[all]==0.18.0, or a commit as webrouter @ git+https://github.com/<org>/webrouter@<commit>"
+            f"--webrouter {build.webrouter} names a candidate build: pass --candidate or --candidate-checkout, or a "
+            "pinned requirement such as webrouter[all]==0.18.0, or a commit as webrouter @ "
+            "git+https://github.com/<org>/webrouter@<commit>"
         )
-    settings = load_harness_settings(root / HARNESS_SETTINGS)
+    nimble_only = arm.server == "webrouter-nimble-only"
+    if nimble_only and server_setup != DEFAULT_SETUP:
+        raise InvalidAgentConfigs(f"--server-setup {server_setup} is for webrouter-mcp; {arm.server} has its own")
+    loaded_settings = load_harness_settings(root / HARNESS_SETTINGS)
+    settings = with_setup(loaded_settings, NIMBLE_ONLY_BASE if nimble_only else server_setup)
     config = harness_config(settings, model, arm, build, (version or cli_version)(arm.harness))
     data_sets = root / "data_sets"
     loaded = load_suite(suite, data_sets)
@@ -114,6 +127,8 @@ def plan_harness(
         config=config,
         arm=arm,
         settings=settings,
+        setup=arm.server if nimble_only else server_setup,
+        candidate=candidate or CandidateInstall(),
         suite=loaded,
         prompts=prompts,
         budgets={} if stored is None else arm_budgets(stored, prompts, arm),
@@ -204,6 +219,7 @@ def ask_harness(
     run: RunProcess = run_process,
     runtime: Runtime | None = None,
     skip_provider_check: bool = False,
+    note: Callable[[str], None] = lambda line: None,
 ) -> HarnessAsked:
     """Ask the plan's questions that need asking, each with one run, ``concurrency`` at once, until ``max_usd``
     (the provider check's calls at list price, then model and web spend; an unknown cost is counted apart). With
@@ -215,6 +231,22 @@ def ask_harness(
 
     def again(response: Response) -> bool:
         return redo(response, retry_failed=retry_failed)
+
+    def verify(installed: Path, key_names: list[str]) -> None:
+        report = check_harness_parity(
+            root,
+            config,
+            plan.arm,
+            plan.settings,
+            plan.setup,
+            environment=environment,
+            installed=installed,
+            key_names=key_names,
+        )
+        RunFolder(plan.folder).root.mkdir(parents=True, exist_ok=True)
+        atomic_write(plan.folder / PARITY_FILE, (report.model_dump_json(indent=2) + "\n").encode())
+        for line in report.lines:
+            note(line)
 
     stored = _as_stored(plan, again)
     if not _to_ask(stored, again):
@@ -233,6 +265,7 @@ def ask_harness(
             codex_auth=codex_auth,
             skip_provider_check=skip_provider_check,
             clock=production.clock,
+            verify=verify,
         )
         opened = open_validation(
             plan.folder,

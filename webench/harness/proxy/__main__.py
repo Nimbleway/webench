@@ -28,13 +28,10 @@ from mcp.shared._httpx_utils import create_mcp_http_client
 from web_router.prices import estimate
 
 from webench.harness.calls import CallRecord
-from webench.harness.proxy.server import ProxyRules, proxy_server
+from webench.harness.proxy.server import UPSTREAM_READ_TIMEOUT_S, ProxyRules, proxy_server
 from webench.harness.settings import NimblePrices
 from webench.secrets import redactor
 from webench.vendors.keys import secret_values
-
-UPSTREAM_READ_TIMEOUT_S = 900.0
-"""The longest one upstream request may take: a research or browse call can run for minutes."""
 
 
 def main(argv: list[str] | None = None) -> None:

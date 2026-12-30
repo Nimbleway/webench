@@ -13,14 +13,17 @@ import asyncio
 import contextlib
 import importlib
 import importlib.metadata
+import json
 import os
 import sys
 import time
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Iterable, Mapping
+from contextlib import AbstractAsyncContextManager
 from typing import Any, TextIO
 
-from webench.agent.loop import ModelSession, answer, as_is, described
+from webench.agent.loop import ModelSession, Web, answer, as_is, described
 from webench.agent.models import Clients, new_session
+from webench.agent.served import DIRECT, Served
 from webench.agent.web import Run, WebTool
 from webench.agent.wire import AnswerLine, Hello, Job, NotAJob
 
@@ -68,13 +71,18 @@ async def _stdin_lines() -> AsyncIterator[str]:
         yield line
 
 
+OpenWeb = Callable[[Job], AbstractAsyncContextManager[Web]]
+"""Opens one question's web tools, closed once it is answered."""
+
+
 async def serve(
     lines: AsyncIterable[str] | Iterable[str],
     write: Callable[[str], None],
     *,
     complain: Callable[[str], None] = lambda text: print(text, file=sys.stderr, flush=True),
-    new_session: Callable[[Job], ModelSession],
+    new_session: Callable[[Job, Served], ModelSession],
     run: Run,
+    open_web: OpenWeb | None = None,
     concurrency: int,
     sleep: Callable[[float], Awaitable[None]] | None = asyncio.sleep,
     clock: Callable[[], float] = time.monotonic,
@@ -87,6 +95,8 @@ async def serve(
     skipped. Never raises for one job: its failure is its own line. A line with no prompt id can't be answered (the
     caller couldn't match the answer to a job), so it goes to ``complain``: the worker's log.
 
+    ``open_web`` replaces ``run`` for the webrouter arm: each question gets web tools of its own.
+
     ``web_slots`` caps the web calls in flight across all jobs (our own queue), and ``web_retries`` retries a
     rate-limited call after a backoff; each call records the time either kept it waiting (``Call.wait_s``)."""
     slots = asyncio.Semaphore(concurrency)
@@ -98,6 +108,21 @@ async def serve(
         else:
             write(AnswerLine.failed(prompt_id, error).to_line())
 
+    def web_of(job: Job) -> AbstractAsyncContextManager[Web]:
+        if open_web is not None and job.arm == "webrouter":
+            return open_web(job)
+        return contextlib.nullcontext(
+            WebTool(
+                run,
+                max_calls=job.max_calls,
+                clock=clock,
+                redact=redact,
+                slots=web_queue,
+                rate_limit_retries=web_retries,
+                sleep=sleep or _no_wait,
+            )
+        )
+
     async def one(line: str) -> None:
         try:
             job = Job.parse(line)
@@ -105,18 +130,9 @@ async def serve(
             fail(error.prompt_id, str(error))
             return
         try:
-            async with slots:
-                web = WebTool(
-                    run,
-                    max_calls=job.max_calls,
-                    clock=clock,
-                    redact=redact,
-                    slots=web_queue,
-                    rate_limit_retries=web_retries,
-                    sleep=sleep or _no_wait,
-                )
+            async with slots, web_of(job) as web:
                 made = await answer(
-                    lambda: new_session(job), web, job.limits(), sleep=sleep, clock=clock, redact=redact
+                    lambda: new_session(job, web.served), web, job.limits(), sleep=sleep, clock=clock, redact=redact
                 )
                 write(AnswerLine.of(job.prompt_id, made).to_line())
         except Exception as error:  # this job's failure only: the others go on
@@ -163,22 +179,38 @@ def installed_web_router(import_module: Callable[[str], Any] = importlib.import_
     return web_router, import_module("web_router.routing.contract"), importlib.metadata.version("webrouter")
 
 
-def job_sessions(clients: Mapping[str, Any], *, web_router_installed: bool) -> Callable[[Job], ModelSession]:
+def job_sessions(clients: Mapping[str, Any], *, web_router_installed: bool) -> Callable[..., ModelSession]:
     """What opens a job's conversation. NoWebRouter for a webrouter job when there is no WebRouter, before the model
     is asked anything: it would be paid to answer with a tool that can only fail."""
 
-    def session(job: Job) -> ModelSession:
+    def session(job: Job, served: Served = DIRECT) -> ModelSession:
         if job.arm == "webrouter" and not web_router_installed:
             raise NoWebRouter(NO_WEB_ROUTER)
-        return new_session(clients, job.model, job.arm, job.prompt())
+        return new_session(clients, job.model, job.arm, job.prompt(), served)
 
     return session
 
 
-async def _main(router_name: str, concurrency: int, web_slots: int | None, web_retries: int) -> None:
+def server_web(settings: Mapping[str, str], redact: Callable[[str], str]) -> OpenWeb:
+    """Each question's web tools from the installed build's own MCP server. Imported here: ``server_web`` needs the
+    MCP library, which a worker of another arm doesn't have."""
+    module = importlib.import_module("webench.agent.server_web")
+
+    def opened(job: Job) -> AbstractAsyncContextManager[Web]:
+        web: AbstractAsyncContextManager[Web] = module.open_web(settings, max_calls=job.max_calls, redact=redact)
+        return web
+
+    return opened
+
+
+async def _main(
+    router_name: str, concurrency: int, web_slots: int | None, web_retries: int, server: Mapping[str, str] | None
+) -> None:
     out = answer_stream()  # before the imports: a library may print as it loads
     found = installed_web_router()
     clients = Clients()
+    redact = env_redactor(os.environ)
+    open_web = server_web(server, redact) if server is not None and found is not None else None
     with out:
 
         def write(line: str) -> None:
@@ -188,7 +220,7 @@ async def _main(router_name: str, concurrency: int, web_slots: int | None, web_r
         write(Hello(found[2] if found else "", router_name).to_line())
         async with contextlib.AsyncExitStack() as routers:
             run: Run = _no_router
-            if found is not None:
+            if found is not None and open_web is None:
                 web_router, contract, _ = found
                 router = await routers.enter_async_context(web_router.AsyncWebRouter(router=router_name))
 
@@ -200,8 +232,9 @@ async def _main(router_name: str, concurrency: int, web_slots: int | None, web_r
                 write,
                 new_session=job_sessions(clients, web_router_installed=found is not None),
                 run=run,
+                open_web=open_web,
                 concurrency=concurrency,
-                redact=env_redactor(os.environ),
+                redact=redact,
                 web_slots=web_slots,
                 web_retries=web_retries,
             )
@@ -231,8 +264,16 @@ def main() -> None:
         default=0,
         help="retries of a rate-limited web call, after a backoff (default: 0)",
     )
+    parser.add_argument(
+        "--server",
+        type=json.loads,
+        default=None,
+        help="serve each question the build's own MCP server, with these settings (a JSON object; {}: a default one)",
+    )
     args = parser.parse_args()
-    asyncio.run(_main(args.router, args.concurrency, args.web_slots, args.web_retries))
+    if args.server is not None and (args.web_slots is not None or args.web_retries):
+        parser.error("--web-slots and --web-retries are for the library's web tool, not --server")
+    asyncio.run(_main(args.router, args.concurrency, args.web_slots, args.web_retries, args.server))
 
 
 if __name__ == "__main__":

@@ -46,6 +46,9 @@ flagged: its cost is not known."""
 IN_FLIGHT = "in flight when the proxy stopped, may be billed"
 """A sent call's error and how it is priced, besides its price, until its result is logged; flagged."""
 
+UPSTREAM_READ_TIMEOUT_S = 900.0
+"""The longest one upstream request may take: a research or browse call can run for minutes."""
+
 Log = Callable[[CallRecord], Awaitable[None]]
 
 
@@ -92,7 +95,9 @@ async def proxy_server(
     tools = [
         _served(tool, rules.strip.get(tool.name, frozenset())) for tool in listed.tools if tool.name not in rules.hide
     ]
-    proxy = _Proxy(upstream, rules, estimate, log, clock, redact, offered=frozenset(tool.name for tool in tools))
+    proxy = PricedUpstream(
+        upstream, rules, estimate, log, clock, redact, offered=frozenset(tool.name for tool in tools)
+    )
 
     async def list_tools(_: ServerRequestContext[Any], __: PaginatedRequestParams | None) -> ListToolsResult:
         return ListToolsResult(tools=tools)
@@ -131,8 +136,8 @@ class _Sent(Record):
     seconds: float
 
 
-class _Proxy:
-    """One proxy's calls: one ledger and one pricer for all of them."""
+class PricedUpstream:
+    """An upstream whose calls are priced and logged: one ledger and one pricer for all of them."""
 
     def __init__(
         self,
@@ -199,7 +204,7 @@ class _Proxy:
             raised = reached if sent.reached else Price(usd=0.0, how="upstream raised")
             await self._log(self._record(call, raised, usd=raised.usd, sent=sent))
             return _error_result(str(sent.error))
-        body = _result_body(sent.result)
+        body = result_body(sent.result)
         settled = self._settled(call.tool, body)
         price = settled or webrouter_price(call.tool, body, self._estimate)
         if settled is None and price.handle is not None:
@@ -292,7 +297,7 @@ class _Proxy:
         )
 
 
-def _result_body(result: CallToolResult) -> dict[str, Any]:
+def result_body(result: CallToolResult) -> dict[str, Any]:
     """The JSON object a WebRouter result states its cost in: its structured content, else its first text block
     that is a JSON object."""
     if isinstance(result.structured_content, dict):

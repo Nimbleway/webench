@@ -8,6 +8,7 @@ import pytest
 from webench.agent import models, prompt
 from webench.agent.loop import ToolResult
 from webench.agent.models import BedrockSession, ClaudeSession, Clients, GptSession, new_session
+from webench.agent.served import Served, ServedTool
 
 
 class FakeCreate:
@@ -172,3 +173,56 @@ def test_each_model_gets_its_vendors_session_on_a_client_made_when_first_needed(
     assert isinstance(new_session(clients, "claude-sonnet-5-5", "alone", "q"), ClaudeSession)
     assert isinstance(new_session(clients, "nova-pro", "alone", "q"), BedrockSession)
     assert opened == ["openai", "anthropic", "bedrock"]
+
+
+SERVED = Served(
+    (
+        ServedTool("web_run", "Ask for one thing.", {"type": "object", "properties": {"prompt": {}}}),
+        ServedTool("fetch_raw", "The rest of a result.", {"type": "object", "properties": {"handle": {}}}),
+    ),
+    "Use web_run for each thing you need.",
+)
+
+
+async def test_claude_is_given_a_servers_tools_and_instructions_and_asks_for_one_by_name() -> None:
+    use = SimpleNamespace(type="tool_use", id="t1", name="fetch_raw", input={"handle": "h1", "offset": 8000})
+    create = FakeCreate(claude_reply(use, stop="tool_use"))
+    client = SimpleNamespace(messages=SimpleNamespace(create=create))
+    reply = await new_session({"anthropic": client}, "claude-sonnet-5-5", "webrouter", "Who?", SERVED).turn(None)
+    assert create.calls[0]["system"] == SERVED.instructions
+    assert create.calls[0]["tools"] == [
+        {"name": tool.name, "description": tool.description, "input_schema": tool.schema} for tool in SERVED.tools
+    ]
+    assert [(r.tool, r.arguments) for r in reply.requests] == [("fetch_raw", {"handle": "h1", "offset": 8000})]
+
+
+async def test_gpt_is_given_a_servers_optional_arguments_as_optional_and_its_instructions_every_turn() -> None:
+    asked = SimpleNamespace(type="function_call", call_id="c1", name="web_run", arguments='{"prompt": "a"}')
+    garbled = SimpleNamespace(type="function_call", call_id="c2", name="web_run", arguments="{oops")
+    create = FakeCreate(gpt_reply("resp-1", asked, garbled), gpt_reply("resp-2", text="Done."))
+    client = SimpleNamespace(responses=SimpleNamespace(create=create))
+    session = new_session({"openai": client}, "gpt-6.1-sol", "webrouter", "Who?", SERVED)
+    reply = await session.turn(None)
+    await session.turn([ToolResult("c1", "result a"), ToolResult("c2", "try again")])
+    assert [call["instructions"] for call in create.calls] == [SERVED.instructions] * 2
+    assert [(tool["name"], tool["strict"]) for tool in create.calls[0]["tools"]] == [
+        ("web_run", False),
+        ("fetch_raw", False),
+    ]
+    assert [(r.tool, r.arguments) for r in reply.requests] == [("web_run", {"prompt": "a"}), ("web_run", None)]
+
+
+async def test_a_bedrock_model_is_given_a_servers_tools_and_instructions() -> None:
+    asked: list[dict[str, Any]] = []
+
+    def converse(**kwargs: Any) -> Any:
+        asked.append(kwargs)
+        use = {"toolUse": {"toolUseId": "t1", "name": "web_run", "input": {"prompt": "a"}}}
+        usage = {"inputTokens": 1, "outputTokens": 1}
+        return {"output": {"message": {"content": [use]}}, "stopReason": "tool_use", "usage": usage}
+
+    client = SimpleNamespace(converse=converse)
+    reply = await new_session({"bedrock": client}, "nova-pro", "webrouter", "Who?", SERVED).turn(None)
+    assert asked[0]["system"] == [{"text": SERVED.instructions}]
+    assert [tool["toolSpec"]["name"] for tool in asked[0]["toolConfig"]["tools"]] == ["web_run", "fetch_raw"]
+    assert [(r.tool, r.arguments) for r in reply.requests] == [("web_run", {"prompt": "a"})]

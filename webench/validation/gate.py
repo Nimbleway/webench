@@ -1,7 +1,7 @@
 """The gate: whether a validation stage's report lets the run go on.
 
 A pure function of the report and the thresholds. Every stage is held to the mechanical checks: enough was answered
-and judged, no agent config overspent on the web, every call that names its router names the release its side
+and judged, every call that names its router names the release its side
 does, and no answer was fact-checked by a vendor it was written from. A report with nothing to compare never
 passes, and neither does one judged under ``--own-evidence``: that run is a smoke test of the pipeline, and its
 verdicts aren't independent even where no answer happened to be checked by its own vendor.
@@ -13,6 +13,7 @@ agent alone to ``min_lift``, when the release file sets one; when it doesn't, th
 """
 
 import math
+from collections import Counter
 
 from webench.metrics import UNKNOWN, AgentConfigResult
 from webench.models import AgentConfig, Record
@@ -22,6 +23,7 @@ from webench.validation.stages import FULL, PILOT, Stage
 from webench.validation.thresholds import Thresholds
 
 POINTS = 100  # a quality difference of 0.01 is one point
+STOPPED_SHARE = 0.02  # past this share of answers that reached a limit, the result says so
 
 
 def percent(share: float) -> str:
@@ -53,6 +55,7 @@ class GateResult(Record):
     passed: bool
     failures: list[str]
     thresholds: Thresholds
+    result: str = ""  # the difference, the answers that reached a limit, and what the web cost
     notes: list[str] = []  # what the gate didn't check, and why
 
 
@@ -70,14 +73,8 @@ def _config_failures(
         failures.append(
             f"{config.name}: {percent(judged)} of its questions judged, under {percent(thresholds.min_judged)}"
         )
-    if config.arm != "webrouter":  # no web tool of ours: no web spend, no router to name
+    if config.arm != "webrouter":  # no web tool of ours: no router to name
         return failures
-    spend = result.web_spend_of_budget
-    most = thresholds.max_web_spend_of_budget
-    if spend is not None and spend > most and not _meets(spend, most):
-        failures.append(
-            f"{config.name}: web spend is {_measured(spend, 2, most)} of the budget, over {decimal(most, 2)}"
-        )
     tool = config.web_tool()
     expected = f"{tool.router} {tool.release}"
     # A call that names no router can't show a release, so it is passed over; unless none names one.
@@ -95,6 +92,49 @@ def _config_failures(
 def _interval(diff: PairedDiff) -> str:
     low, high = (diff.ci95[0] * POINTS, diff.ci95[1] * POINTS)
     return f"{diff.mean_diff * POINTS:.1f} points (95% interval {low:.1f} to {high:.1f}) over {diff.n} pairs"
+
+
+def _stopped(report: ValidationReport) -> str:
+    """How many answers of each side reached a limit users don't have, and whether that is too many to ignore."""
+    parts, most = [], 0.0
+    for side in ("base", "candidate"):
+        results: list[AgentConfigResult] = [getattr(model, side) for model in report.models]
+        reached, asked = sum(each.n_stopped for each in results), sum(each.n_asked for each in results)
+        which = sum((Counter(each.stopped) for each in results), Counter[str]())
+        named = f" ({', '.join(f'{limit} {n}' for limit, n in sorted(which.items()))})" if which else ""
+        parts.append(f"{reached} of {asked} {side} answers{named}")
+        most = max(most, reached / asked if asked else 0.0)
+    warning = f", more than {percent(STOPPED_SHARE)}: the limits may have shaped it" if most > STOPPED_SHARE else ""
+    return f"{' and '.join(parts)} reached a limit{warning}"
+
+
+def _result(report: ValidationReport) -> str:
+    found = "no question was judged on both sides" if report.pooled is None else _interval(report.pooled)
+    return f"candidate minus base: {found}; {_stopped(report)}{_web_cost(report)}{_not_as_installed(report)}"
+
+
+def _web_cost(report: ValidationReport) -> str:
+    """What the web cost an answer on each side: shown, and held to nothing."""
+    cost = report.web_cost
+    if cost is None:
+        return ""
+    low, high = cost.diff.ci95
+    sign = "-" if cost.diff.mean_diff < 0 else "+"
+    unpriced = f", {cost.unpriced_calls} calls without a price left out" if cost.unpriced_calls else ""
+    return (
+        f"; the web cost ${cost.base_usd:.4f} an answer on base and ${cost.candidate_usd:.4f} on candidate, "
+        f"{sign}${abs(cost.diff.mean_diff):.4f} (95% interval {low:+.4f} to {high:+.4f}) over {cost.diff.n} pairs"
+        f"{unpriced}"
+    )
+
+
+def _not_as_installed(report: ValidationReport) -> str:
+    """The server settings the builds were asked with, which someone who only installs them doesn't have."""
+    settings = sorted({pair for model in report.models for pair in model.base_config.server_settings})
+    if not settings:
+        return ""
+    named = ", ".join(f"{name}={value}" for name, value in settings)
+    return f"; the servers ran with {named}, not as installed, so this doesn't say what users of a release get"
 
 
 def _lift_notes(report: ValidationReport, thresholds: Thresholds) -> list[str]:
@@ -153,4 +193,11 @@ def gate(report: ValidationReport, thresholds: Thresholds) -> GateResult:
         failures.append(f"{report.stage}: candidate minus base is {_interval(report.pooled)}, wholly below 0")
     failures += _lift_failures(report, thresholds)
     notes = _lift_notes(report, thresholds)
-    return GateResult(stage=report.stage, passed=not failures, failures=failures, thresholds=thresholds, notes=notes)
+    return GateResult(
+        stage=report.stage,
+        passed=not failures,
+        failures=failures,
+        thresholds=thresholds,
+        result=_result(report),
+        notes=notes,
+    )

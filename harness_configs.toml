@@ -41,6 +41,17 @@ crawl_page_usd = 0.001
 crawl_default_limit = 100
 
 [webrouter]
+# A default installation: the server gets no setting but the question's budgets, and the agent sees every tool and
+# argument it serves.
+router = "data-driven"  # the server's default from WebRouter 0.20 on
+router_config = {}
+served = []             # empty: the server's own choice
+hidden = []
+strip = {}
+
+# Another setup, picked with `--server-setup <name>`.
+[webrouter_setups.planned-methods]
+# The runs before the default was a default installation, and the webrouter-nimble-only arm.
 router = "data-driven"
 router_config = { browse = true }  # browse is opt-in in WebRouter
 # The agent sees web_run and the status tools; the methods web_run plans are served (the server refuses a method

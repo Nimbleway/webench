@@ -24,6 +24,7 @@ from typing import Literal
 
 from webench.errors import ModelKeyMissing, ScorerNotConfigured
 from webench.models import AgentConfig, Record, Response
+from webench.parity.check import ParityReport, Probe
 from webench.ports import Clock
 from webench.rules import final_responses, unanswered
 from webench.scoring.policy import EvidencePolicy
@@ -38,6 +39,7 @@ from webench.validation.environments import CandidateInstall
 from webench.validation.gate import GateResult, gate
 from webench.validation.judging import has_unjudged, judge
 from webench.validation.manifest import is_leftover, open_validation
+from webench.validation.parity import check_parity
 from webench.validation.report import ValidationReport, build_report, write_report
 from webench.validation.run import StartWorker, ValidationTally, run_validation
 from webench.validation.setup import Setup, StageInputs, ValidateRequest, set_up
@@ -51,8 +53,8 @@ NOT_UPLOADED = ("logs", "locks")  # raw worker stderr, and the folder's own lock
 
 
 class ValidatePlan(Record):
-    """What a stage would ask. ``budget_bound_usd`` is every answer still to make at its model's whole budget, once.
-    It is a guide, not a cap: a question may take three attempts, and a model's last turns may run past its budget.
+    """What a stage would ask. ``budget_bound_usd`` is every answer still to make at its model's budget, once.
+    It is a guide, not a cap: a question may take three attempts, and on the server's tools the budget isn't a limit.
     ``--max-usd`` is the cap."""
 
     run_dir: Path
@@ -71,6 +73,8 @@ class ValidatePlan(Record):
     replaced: list[str] = []  # the candidate's files that replace the baseline's
     kept: list[str] = []  # the baseline's files kept, the candidate having none of its own
     identical: bool = False  # the candidate's files are the baseline's own: an A/A check
+    overlap: list[str] = []  # what the check for questions that built the candidate couldn't see
+    parity: list[str] = []  # how the servers to test differ from default installations, each with its reason
 
     @property
     def remaining_usd(self) -> float:
@@ -134,12 +138,17 @@ class ValidationRuntime:
     clock: Clock
     versions: Callable[[], dict[str, str]]
     builds: BuildPorts
+    probe: Callable[[Path], Probe]
+    """What starts a build's server to read it, for the repo at a root."""
+    note: Callable[[str], None] = lambda line: None
+    """Where what is worth knowing before the first question goes."""
     missing_model_keys: Callable[[Iterable[str], Env], Sequence[str]] = lambda models, env: ()
     """The key names these models need that aren't set. None by default: a fake worker asks no real model."""
 
 
 GATE_FILE = "gate.json"
 OUTCOME_FILE = "outcome.json"
+PARITY_FILE = "parity.json"
 
 
 def _spent(setup: Setup, folder: RunFolder) -> dict[str, StageSpend]:
@@ -161,7 +170,7 @@ def _estimate(setup: Setup) -> float:
     """What the questions the stage adds to the one before cost, at each model's whole budget and judging: the same
     on every attempt, as the cap it is set against."""
     own = len(own_prompts(setup.inputs.prompts, setup.stage))
-    per_question = sum(config.budget_usd + setup.inputs.judge_usd_per_answer for config in setup.configs.values())
+    per_question = sum(config.guide_usd() + setup.inputs.judge_usd_per_answer for config in setup.configs.values())
     return round(own * per_question, 6)
 
 
@@ -181,13 +190,14 @@ def plan_validation(
     ``checked`` as for ``set_up``."""
     setup = set_up(root, request, runtime.builds, checked)
     to_make = _to_make(setup)
+    parity = _parity(root, setup, to_make, runtime)
     sides, built = setup.sides, setup.sides.built
     return ValidatePlan(
         run_dir=setup.inputs.folder.root,
         questions=len(setup.staged),
         agent_configs=[config.name for config in setup.configs.values()],
         answers_to_make=len(to_make),
-        budget_bound_usd=sum(config.budget_usd for config in to_make),
+        budget_bound_usd=sum(config.guide_usd() for config in to_make),
         judge_bound_usd=len(to_make) * setup.inputs.judge_usd_per_answer,
         spent=total(_spent(setup, setup.inputs.folder).values()),
         max_usd=setup.inputs.max_usd,
@@ -199,7 +209,14 @@ def plan_validation(
         replaced=sorted(built.build.replaced) if built else [],
         kept=built.build.kept if built else [],
         identical=built.build.identical if built else False,
+        overlap=setup.overlap,
+        parity=parity.lines,
     )
+
+
+def _parity(root: Path, setup: Setup, to_make: Sequence[AgentConfig], runtime: ValidationRuntime) -> ParityReport:
+    requirements = setup.inputs.settings.requirements
+    return check_parity(root, to_make, requirements, setup.sides.install, runtime.probe(root))
 
 
 def _answer(
@@ -297,7 +314,9 @@ def validate(
     folder to ``request.results`` (with its index once both are written; without one when the run crashed).
     ``checked`` as for ``set_up``."""
     setup = set_up(root, request, runtime.builds, checked)
-    scorer = ready_scorer(request, env, runtime, {config.model for config in _to_make(setup)}, setup)
+    to_make = _to_make(setup)
+    scorer = ready_scorer(request, env, runtime, {config.model for config in to_make}, setup)
+    parity = _parity(root, setup, to_make, runtime)
     folder = open_validation(
         setup.inputs.folder.root,
         setup.inputs.suite,
@@ -310,6 +329,11 @@ def validate(
     with uploaded_on_error(
         lambda: _upload(folder, request, runtime, complete=False), f"{folder.root} to {request.results}"
     ):
+        for line in [*setup.overlap, *parity.lines]:
+            runtime.note(line)
+        if to_make:  # a rerun that only judges keeps the check its answers were made under
+            written = parity.model_dump_json(indent=2) + "\n"
+            atomic_write(stage_folder(folder.root, setup.stage) / PARITY_FILE, written.encode())
         outcome = _stage(root, setup, folder, request, env, runtime, scorer)
     _upload(folder, request, runtime, complete=True)
     return outcome

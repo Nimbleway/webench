@@ -37,6 +37,7 @@ from webench.harness.rules import RuleResult, check_rules
 from webench.harness.run import HarnessAnswer, HarnessRun
 from webench.harness.settings import HARNESS_SETTINGS, HarnessSettings, load_harness_settings
 from webench.models import AgentConfig, Harness, HarnessSetup, Prompt, Response, Step, Verdict
+from webench.parity.facts import ProbeAsk
 from webench.store import RunFolder, append_jsonl
 from webench.validation.config import SideBuild
 from webench.validation.manifest import open_validation
@@ -45,6 +46,9 @@ ROOT = Path(__file__).resolve().parents[1]
 WAIT_S = 5.0
 
 # --- the WebRouter build's environment -------------------------------------------------------------------------------
+
+
+SERVER_FACTS = {"tool.web_run": "served", "router.release": "data-driven 0.18.0"}
 
 
 @dataclass(frozen=True)
@@ -56,12 +60,19 @@ class CheckAsked:
 
 
 class FakeEnvironment:
-    """Installs nothing, names ``key_names`` as the build's provider keys and answers the provider check with
-    ``results``, written to the file it is given. Records each install, key-name read and check."""
+    """Installs nothing, reads every server as ``SERVER_FACTS`` (the run's with ``of_run``'s over them), names
+    ``key_names`` as the build's provider keys and answers the provider check with ``results``, written to the file it
+    is given. Records each install, key-name read, server read and check."""
 
     def __init__(
-        self, *, key_names: Sequence[str] = ("EXA_API_KEY", "NIMBLE_API_KEY"), results: Sequence[ProviderResult] = ()
+        self,
+        *,
+        key_names: Sequence[str] = ("EXA_API_KEY", "NIMBLE_API_KEY"),
+        results: Sequence[ProviderResult] = (),
+        of_run: Mapping[str, str] | None = None,
     ) -> None:
+        self.of_run = of_run or {}
+        self.probed: list[ProbeAsk] = []
         self.names = tuple(key_names)
         self.results = list(results)
         self.installed: list[str] = []
@@ -75,6 +86,13 @@ class FakeEnvironment:
     def key_names(self, environment: Path) -> tuple[str, ...]:
         self.key_name_reads.append(environment)
         return self.names
+
+    def server_facts(self, environment: Path, ask: ProbeAsk) -> dict[str, str]:
+        self.probed.append(ask)
+        return {**SERVER_FACTS, **self.of_run}
+
+    def default_facts(self, webrouter: str) -> dict[str, str]:
+        return dict(SERVER_FACTS)
 
     def check_providers(
         self, environment: Path, keys: Mapping[str, str], only: str | None, out: Path

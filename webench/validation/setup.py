@@ -13,10 +13,18 @@ from pydantic import Field, model_validator
 
 from webench import datasets, hashing
 from webench.agent import prompt as agent_prompt
-from webench.errors import BaseNotPinned, CandidateCheckoutMismatch, CandidateSourceAmbiguous, SpendCapMissing
-from webench.models import AgentConfig, Prompt, Record
+from webench.built_from import BUILT_FROM_FILE, CHECKOUT, refuse_overlap
+from webench.errors import (
+    BaseNotPinned,
+    CandidateCheckoutMismatch,
+    CandidateSourceAmbiguous,
+    QuestionListMissing,
+    SpendCapMissing,
+)
+from webench.models import AgentConfig, Prompt, Record, ToolSource
 from webench.release import RELEASE_FILE, StageCaps, read_validation_release
 from webench.scoring.policy import EvidencePolicy
+from webench.storage.locations import S3Location, parse_location
 from webench.storage.results import check_results_destination
 from webench.store import RunFolder, folder_name
 from webench.validation.candidate_build import (
@@ -49,6 +57,7 @@ class CandidateInputs(Record):
     candidate_release: str | None = None  # the release a checkout's router logs; a built candidate names its own
     baseline: str | None = None  # the released WebRouter compared against, e.g. "0.18.0"; the latest when unset
     allow_identical: bool = False  # run a candidate that is the baseline's own files, as an A/A check
+    built_from: Path | None = None  # the questions that built the candidate; the candidate folder's own when unset
     cache: Path = Path(".cache")
 
 
@@ -56,6 +65,7 @@ class ValidateRequest(CandidateInputs):
     stage: Stage
     suite: str  # a suite in data_sets/suites/, or a dataset location (a folder or s3://) with a manifest.toml
     results: str | None = None  # a folder or s3:// location the run folder is uploaded to at the end
+    web_tool: ToolSource | None = None  # who serves the webrouter arm's tools; the settings file's when unset
     models: list[str] | None = None  # only these models of the settings file; all of them if unset
     name: str | None = None
     out: Path | None = None  # the validation folder; runs/validation/<suite>-<hash> when unset
@@ -104,6 +114,7 @@ class Setup:
     staged: list[Prompt]  # this stage's questions
     configs: dict[str, AgentConfig]  # by agent config hash
     sides: Sides
+    overlap: list[str]  # what the check for questions that built the candidate couldn't see
 
 
 def check_inputs(request: CandidateInputs) -> None:
@@ -178,6 +189,8 @@ def stage_inputs(
     path = root / AGENT_SETTINGS_FILE
     settings_data = path.read_bytes() if path.is_file() else None  # load_agent_settings refuses one that isn't there
     settings = load_agent_settings(path, models=request.models, data=settings_data)
+    if request.web_tool is not None:
+        settings = settings.model_copy(update={"web_tool": request.web_tool})
     webrouter_models(settings)  # a cheap check: none is refused here, before either build
     release = root / (request.release or RELEASE_FILE)
     validation = read_validation_release(release, required=request.release is not None, data=release_data)
@@ -209,6 +222,24 @@ def check_destinations(inputs: StageInputs, request: ValidateRequest) -> None:
         check_results_destination(inputs.folder.root, request.results)
 
 
+def _built_from(request: CandidateInputs) -> Path:
+    if request.built_from is not None:
+        return request.built_from
+    if request.candidate is None or isinstance(parse_location(request.candidate), S3Location):
+        raise QuestionListMissing(
+            f"pass --built-from: the questions that built {request.candidate or request.candidate_checkout}"
+        )
+    return Path(request.candidate) / BUILT_FROM_FILE
+
+
+def _changed_files(sides: Sides) -> dict[str, str | None]:
+    """The candidate's files that aren't the baseline's own, with their sha256; a checkout as one entry."""
+    if sides.built is None:
+        return {CHECKOUT: None}
+    replaced = sides.built.build.replaced
+    return {name: file.new_sha256 for name, file in replaced.items() if file.new_sha256 != file.old_sha256}
+
+
 def set_up(root: Path, request: ValidateRequest, ports: BuildPorts, checked: StageInputs | None = None) -> Setup:
     """The stage's setup: the cheap checks first, then the baseline and the candidate's build. InvalidAgentConfigs,
     CandidateCheckoutMismatch, a refused candidate or a failed build before anything is asked.
@@ -216,6 +247,7 @@ def set_up(root: Path, request: ValidateRequest, ports: BuildPorts, checked: Sta
     inputs = checked or stage_inputs(root, request, ports)
     check_destinations(inputs, request)
     sides = sides_of(request, ports)
+    overlap = refuse_overlap(_built_from(request), _changed_files(sides), inputs.prompts)
     configs = agent_configs(inputs.settings, base=sides.base, candidate=sides.candidate)
     for config in configs:
         check_candidate_checkout(config, request.candidate_checkout)
@@ -225,4 +257,5 @@ def set_up(root: Path, request: ValidateRequest, ports: BuildPorts, checked: Sta
         staged=stage_prompts(inputs.prompts, request.stage),
         configs={hashing.agent_config_hash(config): config for config in configs},
         sides=sides,
+        overlap=overlap,
     )

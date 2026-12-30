@@ -25,6 +25,8 @@ OTHER_VALUES: dict[str, Any] = {
     "loop": "1",
     "arm": "native",
     "search_fee_usd": 0.01,
+    "tool_source": "mcp",
+    "server_settings": (("WEB_ROUTER_MCP_MAX_CHARS", "4000"),),
     "harness": HarnessSetup(
         harness="claude-code", server="nimble-mcp", cli_version="2.1.341 (Claude Code)", settings_sha256="3" * 64
     ),
@@ -36,15 +38,16 @@ def test_agent_config_hash_is_16_hex() -> None:
     assert re.fullmatch(r"[0-9a-f]{16}", agent_config_hash(agent_config()))
 
 
-def test_agent_config_hash_ignores_the_name() -> None:
+@pytest.mark.parametrize("unhashed", [{"name": "renamed"}, {"expected_usd": 0.2}])
+def test_agent_config_hash_ignores_the_name_and_the_expected_cost(unhashed: dict[str, object]) -> None:
     config = agent_config()
-    assert agent_config_hash(config) == agent_config_hash(config.model_copy(update={"name": "renamed"}))
+    assert agent_config_hash(config) == agent_config_hash(config.model_copy(update=unhashed))
 
 
 def test_every_other_agent_config_field_changes_the_hash() -> None:
     """A field added to AgentConfig is hashed unless it is left out on purpose: then this test needs its value."""
     config = agent_config()
-    hashed = set(AgentConfig.model_fields) - {"name"}
+    hashed = set(AgentConfig.model_fields) - {"name", "expected_usd"}
     assert hashed == set(OTHER_VALUES)
     for field, value in OTHER_VALUES.items():
         assert getattr(config, field) != value

@@ -15,6 +15,7 @@ from tests.storage_fakes import MemoryStore
 from tests.test_release_run_cli import ENV, SECRET, ReleaseApi, release_run
 from tests.test_release_run_upload import BUILT, PILOTED, RECORDS, assert_finished_upload
 from webench import api as real_api
+from webench.built_from import BUILT_FROM_FILE
 from webench.cli import commands
 from webench.cli.settings import Webench
 from webench.errors import InvalidVendorConfigs
@@ -81,7 +82,7 @@ def test_a_passed_run_whose_upload_s3_refused_exits_2_and_keeps_its_result(
     root: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     outside = StoredOutside(store=ExpiredCredentials())
-    assert release_run(LiveApi(outside), root, "--results", RESULTS) == 2  # type: ignore[arg-type]
+    assert release_run(LiveApi(outside), root, "--results", RESULTS, "--built-from", BUILT_FROM_FILE) == 2  # type: ignore[arg-type]
     printed = capsys.readouterr()
     assert "ExpiredToken" in printed.err and SECRET not in printed.out + printed.err
     assert len(outside.asked()) == PAIRS

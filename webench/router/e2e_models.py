@@ -14,6 +14,7 @@ class RouterE2ERequest(Record):
     run: Path
     """A run folder holding a Search and a Research config of one vendor, judged (a ``[pair_tools]`` suite's run)."""
     candidate: Path
+    built_from: Path | None = None  # the questions that built the candidate; the candidate folder's own when unset
     release: Path
     scorer_version: str | None = None
     """Whose verdicts count; the run's only verdict file when unset."""
@@ -92,3 +93,4 @@ class RouterE2E(Record):
 class RouterE2EOutcome(Record):
     file: Path
     result: RouterE2E
+    overlap: list[str] = []  # what the check for questions that built the candidate couldn't see

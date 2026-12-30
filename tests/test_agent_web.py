@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests.agent_fakes import FakeClock, FakeRouter, decision, hit, search_response
-from webench.agent.loop import Call
+from webench.agent.loop import Call, ToolRequest
 from webench.agent.prompt import HIT_CHARS, RESULT_CHARS
 from webench.agent.web import WebTool, as_text, router_release
 
@@ -59,7 +59,7 @@ def test_the_router_and_release_lead_the_reason(reason: str | None, release: str
 
 async def call(tool: WebTool, request: str = "the price of a PS5", left: float = 0.2) -> tuple[str, list[Call]]:
     calls: list[Call] = []
-    return await tool.call(request, left, calls), calls
+    return await tool.call(ToolRequest("call-0", request), left, calls), calls
 
 
 async def test_a_call_records_what_webrouter_did() -> None:
@@ -153,7 +153,7 @@ async def test_a_call_that_waited_in_our_own_queue_reports_the_wait() -> None:
 
     tool = WebTool(Slow(), max_calls=10, clock=clock, slots=slots)
     calls: list[Call] = []
-    pending = asyncio.create_task(tool.call("q", 0.2, calls))
+    pending = asyncio.create_task(tool.call(ToolRequest("call-0", "q"), 0.2, calls))
     await asyncio.sleep(0)
     clock.now += 5.0  # five seconds in our queue
     slots.release()

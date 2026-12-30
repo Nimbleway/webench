@@ -1,7 +1,7 @@
 """Installing a harness run's WebRouter build and checking it before anything is asked: the keys its processes get,
 and for a WebRouter arm the provider check, its results kept in the run folder."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 
@@ -58,8 +58,10 @@ def checked_build(
     codex_auth: Path | None,
     skip_provider_check: bool,
     clock: Clock,
+    verify: Callable[[Path, list[str]], None],
 ) -> CheckedBuild:
-    """``environment`` installs ``webrouter`` at ``into``; MissingKeys when no key its server reads is set; then a
+    """``environment`` installs ``webrouter`` at ``into``; MissingKeys when no key its server reads is set; then
+    ``verify`` gets the environment and the server's key names, before anything is paid for; then a
     WebRouter arm runs the provider check (``CHECKED_SERVERS``) unless ``skip_provider_check``, its results kept in
     the run ``folder`` and returned: ProvidersFailing when a backend not on the known-fail list fails."""
     installed = environment.install(webrouter, into)
@@ -68,6 +70,7 @@ def checked_build(
     require_keys([any_of(needed)], env)
     keys = {name: env[name] for name in (*model_keys(arm, codex_auth), *needed) if is_set(name, env)}
     server_key_names = [name for name in needed if name in keys]
+    verify(installed, server_key_names)
     if skip_provider_check or arm.server not in CHECKED_SERVERS:
         return CheckedBuild(installed=installed, keys=keys, server_key_names=server_key_names)
     out = RunFolder(folder).provider_check(clock.now())

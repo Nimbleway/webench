@@ -817,3 +817,27 @@ class OldRunFolder(WebenchError):
 class StagesOutOfOrder(WebenchError):
     """A validation folder whose stages didn't run in order from the pilot, such as full without half. Run the
     missing stage first."""
+
+
+class InvalidParityRules(WebenchError):
+    """The parity rules file is missing, isn't TOML, or allows a difference without its value or reason."""
+
+
+class ParityCheckFailed(WebenchError):
+    """A WebRouter build's server couldn't be started or read, so nothing says it is the one a user gets."""
+
+
+class ServerDiffersFromDefault(WebenchError):
+    """The server a run would test differs from a default installation in a way the run rules don't name."""
+
+
+class InvalidBuiltFrom(WebenchError):
+    """A candidate's list of the questions that built it can't be read."""
+
+
+class QuestionListMissing(WebenchError):
+    """Nothing says which questions built a candidate file, so nothing says the test's questions didn't."""
+
+
+class SuiteBuiltTheCandidate(WebenchError):
+    """Questions a candidate is tested on built it."""

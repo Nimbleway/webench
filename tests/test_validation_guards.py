@@ -6,11 +6,12 @@ from pathlib import Path
 import pytest
 
 from tests.test_cli import ValidateApi, v3
-from tests.test_validation_commands import plan_of, request, runtime_of
+from tests.test_validation_commands import FOUR_PER_TOOL, plan_of, request, runtime_of
 from tests.test_validation_release import gate_file, make_root, with_gate
-from tests.validation_fakes import Workers
+from tests.validation_fakes import Workers, built_from
+from webench.built_from import BUILT_FROM_FILE, CHECKOUT
 from webench.cli import commands, env
-from webench.errors import NotARunFolder
+from webench.errors import NotARunFolder, SuiteBuiltTheCandidate
 from webench.validation.commands import validate
 
 
@@ -66,11 +67,15 @@ def test_gate_json_and_the_dry_run_plan_record_the_thresholds_used(root: Path) -
     (root / "release.toml").write_text(with_gate("min_answered = 0.9\n"))
     outcome = validate(root, request(root), {}, runtime_of(Workers()))
     used = gate_file(outcome)["thresholds"]
-    assert used == {
-        "min_answered": 0.9,
-        "min_judged": 0.95,
-        "max_web_spend_of_budget": 1.10,
-        "pilot_min_diff": -0.05,
-        "min_lift": None,
-    }
+    assert used == {"min_answered": 0.9, "min_judged": 0.95, "pilot_min_diff": -0.05, "min_lift": None}
     assert plan_of(root, request(root)).thresholds.min_answered == 0.9
+
+
+def test_the_run_and_its_dry_run_refuse_a_question_that_built_the_candidate_before_asking(root: Path) -> None:
+    built_from(root / BUILT_FROM_FILE, [CHECKOUT], [{"id": "renamed", "query": FOUR_PER_TOOL[0]["query"]}])
+    workers = Workers()
+    with pytest.raises(SuiteBuiltTheCandidate):
+        validate(root, request(root), {}, runtime_of(workers))
+    with pytest.raises(SuiteBuiltTheCandidate):
+        plan_of(root, request(root))
+    assert workers.sessions == {}

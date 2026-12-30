@@ -11,16 +11,17 @@ import contextlib
 from collections.abc import Collection, Mapping
 from datetime import datetime
 from pathlib import Path
+from statistics import fmean
 from typing import Literal
 
 from webench.compare import Scored, compare, compare_pooled, side_pairs
 from webench.metrics import AgentConfigResult, agent_config_result
 from webench.models import AgentConfig, Prompt, Record, Response, Verdict
 from webench.ports import Clock
-from webench.rules import counted_verdicts, final_responses
+from webench.rules import counted_verdicts, final_responses, settled_response
 from webench.scoring.policy import EvidencePolicy
 from webench.scoring.used import vendors_used
-from webench.stats import PairedDiff
+from webench.stats import PairedDiff, paired_bootstrap
 from webench.store import RunFolder, atomic_write, read_json_record, read_jsonl
 from webench.validation.manifest import read_validation
 from webench.validation.stages import ORDER, Stage, stage_folder, stage_prompts
@@ -37,6 +38,16 @@ class Lift(Record):
 
     base: PairedDiff | None
     candidate: PairedDiff | None
+
+
+class WebCost(Record):
+    """What the web calls of an answer cost on each build side, over the questions asked on both, failed answers
+    included: their calls were paid for too."""
+
+    base_usd: float
+    candidate_usd: float
+    diff: PairedDiff  # candidate minus base, in dollars
+    unpriced_calls: int  # calls with no known price, counted as free
 
 
 class ModelReport(Record):
@@ -66,6 +77,7 @@ class ValidationReport(Record):
     models: list[ModelReport]
     pooled: PairedDiff | None  # over every model's pairs at once
     pooled_lift: Lift | None = None  # each build side minus alone, over every model at once
+    web_cost: WebCost | None = None  # over every model at once; None when no question was asked on both sides
     n_scored: int  # ok answers judged, over every model and side
     n_unscored: int  # ok answers not judged
     self_judged: int  # answers fact-checked by a vendor they were written from: there should be none
@@ -94,6 +106,31 @@ def _pooled(pairs: list[tuple[str, str]], scored: Scored, seed: int, resamples: 
     with contextlib.suppress(ValueError):
         return compare_pooled(pairs, scored, pairing=PAIRING, seed=seed, resamples=resamples).diff
     return None
+
+
+def _web_cost(pairs: list[tuple[str, str]], scored: Scored, seed: int, resamples: int) -> WebCost | None:
+    """The first of each pair (the candidate) against the second, over every pair at once."""
+    candidate: dict[str, float] = {}
+    base: dict[str, float] = {}
+    unpriced = 0
+    for candidate_hash, base_hash in pairs:
+        for prompt in scored.prompts:
+            both = [settled_response(scored.finals, prompt.id, side) for side in (candidate_hash, base_hash)]
+            asked = [answer for answer in both if answer is not None and answer.status in ("ok", "vendor_error")]
+            if len(asked) < len(both):
+                continue
+            for costs, answer in zip((candidate, base), asked, strict=True):
+                fees = [step.cost_usd for step in answer.steps if step.kind == "web_call"]
+                costs[f"{candidate_hash}/{base_hash}/{prompt.id}"] = sum(fee for fee in fees if fee is not None)
+                unpriced += fees.count(None)
+    if not base:
+        return None
+    return WebCost(
+        base_usd=fmean(base.values()),
+        candidate_usd=fmean(candidate.values()),
+        diff=paired_bootstrap(candidate, base, seed=seed, resamples=resamples),
+        unpriced_calls=unpriced,
+    )
 
 
 def _model_report(
@@ -187,6 +224,7 @@ def build_report(
         models=[_model_report(c, b, alone_of.get(b), configs, results, scored, seed, resamples) for c, b in pairs],
         pooled=_pooled(pairs, scored, seed, resamples),
         pooled_lift=pooled_lift,
+        web_cost=_web_cost(pairs, scored, seed, resamples),
         n_scored=sum(result.n_answered - result.n_unscored for result in results.values()),
         n_unscored=sum(result.n_unscored for result in results.values()),
         self_judged=sum(

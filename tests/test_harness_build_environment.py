@@ -112,7 +112,7 @@ def test_provider_table_limited_to_one_provider_keeps_only_its_rows() -> None:
 
 
 @pytest.mark.parametrize("webrouter", ["git:4d10a65aad51", "built:0.18.0+c0ffee"])
-def test_plan_harness_refuses_a_build_the_harness_cant_install(tmp_path: Path, webrouter: str) -> None:
+def test_plan_harness_refuses_a_candidate_build_it_isnt_given(tmp_path: Path, webrouter: str) -> None:
     root = make_root(tmp_path)
 
     with pytest.raises(InvalidAgentConfigs) as refused:

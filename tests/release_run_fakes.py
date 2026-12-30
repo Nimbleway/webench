@@ -21,8 +21,9 @@ from tests.router_fakes import (
     write_release,
 )
 from tests.test_validation_commands import CAPS, FOUR_PER_TOOL, PICKS, SETTINGS
-from tests.validation_fakes import FakeBaseline, FakeWheels, Workers, data_sets
+from tests.validation_fakes import RELEASES, FakeBaseline, FakeProbe, FakeWheels, Workers, built_from_nothing, data_sets
 from webench.api.release_run import ReleaseRunOutcome, ReleaseRunRequest, release_run
+from webench.built_from import BUILT_FROM_FILE
 from webench.hashing import sha256_hex
 from webench.scoring.web_evals import WebEvalsScorer
 from webench.validation.candidate_build import Baseline, BuildPorts
@@ -32,8 +33,7 @@ FIRST_DAY = datetime(2027, 3, 1, 12, 0, tzinfo=UTC)
 NEXT_DAY = datetime(2027, 3, 2, 12, 0, tzinfo=UTC)
 PAIRS = 48
 """Two test questions for each of four tools, asked by two models on each of three sides: base, candidate, alone."""
-RELEASES = {"0.17.0": "0.1.2", "0.18.0": "0.1.3", "0.19.0": "0.1.4"}
-"""The router release each released WebRouter logs."""
+
 ROUTER_EVAL = '\n[router_eval]\nbenchmark_test = "test.jsonl"\nseed = 0\nresamples = 50\n\n'
 RELEASE = GOLDEN_RELEASE_TOML + ROUTER_EVAL + CAPS
 TEST_ROWS = [
@@ -111,6 +111,7 @@ class Outside:
             clock=FakeClock(self.day),
             versions=lambda: {"webench": "0.1.0"},
             builds=BuildPorts(baseline=self.baseline, wheels=self.wheels),
+            probe=lambda root: FakeProbe(),
         )
 
     def asked(self) -> list[tuple[str, str]]:
@@ -125,6 +126,7 @@ def make_root(root: Path) -> Path:
     write_release(root / "release.toml", RELEASE)
     write_golden_datasets(root / "data")
     write_test_rows(root, TEST_ROWS)
+    built_from_nothing(root)
     return root
 
 
@@ -135,7 +137,9 @@ def write_test_rows(root: Path, rows: list[dict[str, Any]]) -> None:
 
 def release_request(root: Path, **over: Any) -> ReleaseRunRequest:
     fields: dict[str, Any] = {"datasets": str(root / "data"), "suite": "fresh", "out": root / "out"}
-    return ReleaseRunRequest.model_validate({**fields, "cache": root / ".cache", **over})
+    return ReleaseRunRequest.model_validate(
+        {**fields, "cache": root / ".cache", "built_from": root / BUILT_FROM_FILE, **over}
+    )
 
 
 def attempt(root: Path, outside: Outside, **over: Any) -> ReleaseRunOutcome:

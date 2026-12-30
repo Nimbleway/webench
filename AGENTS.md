@@ -324,6 +324,9 @@ uv run webench judge --run runs/v3/<folder>
 uv run --extra train webench router e2e --run runs/v3/<folder> --candidate <folder>
 ```
 
+- **Which questions:** none that built the tool table or the depth model (`built_from.json`, as for `validate`
+  below). The provider table isn't checked, since these policies never ask it.
+
 - **The run:** a suite's `[pair_tools]` (`search = "<config>"`, `research = "<config>"`, one vendor) asks every
   question, whatever tool it was written for, of that tool's one config; run.json records the pair and a folder is
   never run the other way. Scoring needs shared questions with judged Search and Research answers from one vendor
@@ -384,6 +387,27 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
   - `--candidate-checkout` with `--candidate-release`: a WebRouter checkout with nothing uncommitted or untracked,
     for a release that changes router code. Its commit goes into the agent config, and so into which answers count
     as its.
+- **The web tool** is the build's own MCP server by default (`--web-tool mcp`): the worker starts `web-router-mcp` as
+  a user's client does, offers the tools it lists under their own names, descriptions and arguments, and hands each
+  reply over unchanged. `--web-tool direct` keeps the single `web` tool of the earlier comparisons; it says nothing
+  about the MCP server.
+- **Its limits** (60 calls, reading on not counted, 60 turns, $5: `[server]` in `agent_configs.toml`) only catch
+  runaways, since a user's agent has none. A model's `budget_usd` is then what the dry run prices an answer at, not a
+  limit. The gate prints how many answers of each side reached one, beside the result, and says so past 2%.
+  It also prints what the web cost an answer on each side, with the difference and its interval, and fails nothing on it.
+- **The parity check** runs before anything is asked: each build's server is started without a key that works and
+  compared with a default installation of the same build (tools, instructions, reply limit, versions and data files,
+  router settings, providers, limits). It prints the providers each side can pick from, the keys that aren't set and
+  every difference. One that `parity_rules.toml` doesn't allow at its exact value, with a reason, stops the run
+  (`ServerDiffersFromDefault`).
+- **The overlap check** refuses a suite with a question that built the candidate (`SuiteBuiltTheCandidate`), by id, by
+  wording or by source page, in the dry run too. `built_from.json` in the candidate folder, or `--built-from <file>`
+  (a must for a checkout and for an `s3://` candidate), says what built each file that isn't the baseline's own:
+  `{"schema_version": 1, "files": {"method_table.json": {"questions": [{"id": ..., "wording_sha256": ...,
+  "page_sha256": [...]}]}}}`, hashes from `webench.built_from`'s functions, never a question's text; `checkout` is the
+  entry of a checkout. A file no question built says so in `none_because`; one the list leaves out is refused
+  (`QuestionListMissing`). It can't see a question close in wording, nor a page the suite or the list doesn't name:
+  the run prints those as not checked, and whoever chooses the suite leaves them out.
 - **The baseline** is `--baseline <version>`, the latest on PyPI when unset (printed and recorded); its router
   release is read from its own manifest. Pass `--baseline` explicitly after the first stage: a new release in
   between would change the agent configs, and the next stage would start over.
@@ -402,14 +426,14 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
 - **The gate past the pilot:** at `half` and `full` it fails when the pooled candidate-minus-base 95% interval is
   wholly below 0 (the pilot keeps its `pilot_min_diff` floor). At `full`, `min_lift` holds the pooled
   candidate-minus-alone mean to a minimum; when the release file sets none, the lift isn't checked and `gate.json`
-  says so in `notes`. The alone arm is held to `min_answered` and `min_judged`, never to a router or web spend.
+  says so in `notes`. The alone arm is held to `min_answered` and `min_judged`, never to a router.
 - **Keys** are checked before anything is asked: those of the models with a question left to ask, the judge's, and
   every evidence vendor's when there is a question to ask or an answer to judge. Every missing one is named at once.
   A Bedrock model's AWS credentials are checked only when it is asked.
 - **The release file** is `--release <path>` (resolved like `--out`), else the repo's `release.toml`. Its
-  `[validation.gate]` sets the gate's thresholds (`min_answered`, `min_judged`, `max_web_spend_of_budget`,
-  `pilot_min_diff`, `min_lift`); a key left out keeps its default. An unknown key, an out-of-range value or a missing `--release`
-  file is refused before any paid call. The dry run prints the thresholds, and `gate.json` records them.
+  `[validation.gate]` sets the gate's thresholds (`min_answered`, `min_judged`, `pilot_min_diff`,
+  `min_lift`); a key left out keeps its default. An unknown key, an out-of-range value or a missing `--release` file
+  is refused before any paid call. The dry run prints the thresholds, and `gate.json` records them.
 - **`--results`** gets the run folder at the end (`storage.upload_folder`): with `index.json` once `report.json` and
   `gate.json` are written (a failed gate is a finished result), without one when the run crashed. Worker logs are
   never uploaded: they are raw stderr, not redacted.
@@ -511,7 +535,7 @@ An agent config names its **arm**: how the model gets to the web (`webench/agent
 |---|---|---|
 | `alone` | no tool | Claude, OpenAI GPT and o-series, and models in `BEDROCK_MODELS` |
 | `native` | its vendor's built-in web search and web fetch, run on the vendor's side | Claude and OpenAI models listed in `arms.NATIVE_MODELS` |
-| `webrouter` | one `web` tool backed by WebRouter (what `validate` runs, next to `alone`) | Claude, GPT and Bedrock models in `BEDROCK_TOOL_CALLING` |
+| `webrouter` | WebRouter's own MCP server in `validate`, next to `alone`; one `web` tool of ours in `webench agent` and with `--web-tool direct` | Claude, GPT and Bedrock models in `BEDROCK_TOOL_CALLING` |
 
 - **`webench agent`** runs one model on one arm over a suite's test questions and judges the answers unless
   `--answers-only`. Judging needs `VALAR_API_KEY` and the evidence vendors' keys; `--dry-run` exits 1 naming any
@@ -572,7 +596,10 @@ uv run webench check --rules harness-health --run runs/agent/<nimble> --run runs
   A resume with a question left to ask whose config hash differs from the one its folder holds under that name (a
   CLI update, say) is refused before anything is set up (`HarnessConfigChanged`): pick a new `--name`.
 - **The build** (`--webrouter`) is a pinned requirement (`webrouter[all]==0.18.0`) or a commit
-  (`webrouter @ git+https://github.com/<org>/webrouter@<commit>`); `git:` and `built:` builds are refused. Each paid
+  (`webrouter @ git+https://github.com/<org>/webrouter@<commit>`), or a candidate given as for `validate`
+  (`--candidate <folder>`, or `--candidate-checkout` with `--release`). `--server-setup` names how its server is set
+  up in `harness_configs.toml`: `default` is a user's installation, `planned-methods` the earlier runs'.
+  The parity check above runs here too. Each paid
   run installs it once into a scratch venv (`uv venv`, `uv pip install`) before asking, and the proxy and the
   servers run from there, so no question's time includes setup (`HarnessEnvironmentFailed` when that fails).
 - **Isolation:** Claude Code runs with `--bare --strict-mcp-config`, `WebSearch`, `WebFetch` and `Bash` off; Codex with
@@ -696,6 +723,7 @@ answer reaches the file. Fields, rows left off and refusals: `docs/site-export.m
 | `vendor_configs.toml` | Vendor configs (one vendor at one tier, fixed params) and the answer writer |
 | `agent_configs.toml` | The agent models: budgets, token prices, arms, worker packages |
 | `harness_configs.toml`, `harness_rules.toml` | Coding-agent harness settings, and the rule sets `check --rules` runs |
+| `parity_rules.toml` | How a tested WebRouter server may differ from a default installation, each with its reason |
 | `data_sets/` | `suites/` and the question files, one `.toml` manifest per file, pinned by sha256 |
 | `docs/` | Public methodology, limitations, and the run-rules template |
 | `judge/` | web-evals, the judge, developed here (its own uv project and `AGENTS.md`) |

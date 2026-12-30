@@ -4,11 +4,14 @@ Built here, beside ``Runtime``, so ``validation`` never imports ``api``: the val
 parameter, and only the CLI's facade knows which one is real.
 """
 
+import os
+import sys
 from pathlib import Path
 
 from webench.agent.models import missing_model_keys
 from webench.api.models import Env
 from webench.api.runtime import Runtime
+from webench.parity.check import UvProbe
 from webench.validation.candidate_build import BuildPorts
 from webench.validation.commands import ValidateOutcome, ValidatePlan, ValidationRuntime
 from webench.validation.commands import plan_validation as plan_stage
@@ -17,7 +20,7 @@ from webench.validation.process import process_workers
 from webench.validation.pypi import PyPI
 from webench.validation.replay_command import SRC, ReplayOutcome, ReplayRequest, ReplayRuntime, replay_stage
 from webench.validation.replay_planner import planner_env
-from webench.validation.setup import ValidateRequest
+from webench.validation.setup import CandidateInputs, Sides, ValidateRequest, check_inputs, sides_of
 from webench.validation.wheels import UvWheels
 
 
@@ -31,8 +34,16 @@ def validation_runtime(runtime: Runtime | None = None) -> ValidationRuntime:
         clock=production.clock,
         versions=production.versions,
         builds=BuildPorts(baseline=PyPI(), wheels=UvWheels()),
+        probe=lambda root: UvProbe(root, os.environ),
+        note=lambda line: print(line, file=sys.stderr),
         missing_model_keys=missing_model_keys,
     )
+
+
+def candidate_sides(request: CandidateInputs) -> Sides:
+    """A candidate built, or its checkout checked, as ``validate`` does: what ``agent --harness`` installs."""
+    check_inputs(request)
+    return sides_of(request, BuildPorts(baseline=PyPI(), wheels=UvWheels()))
 
 
 def plan_validation(root: Path, request: ValidateRequest, runtime: ValidationRuntime | None = None) -> ValidatePlan:

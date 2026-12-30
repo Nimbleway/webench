@@ -46,12 +46,13 @@ from webench.cli.settings import (
 )
 from webench.errors import HarnessCliMissing, InvalidAgentConfigs, NotARunFolder, SiteExportRefused, StageNeedsInput
 from webench.harness.arms import HarnessArm
-from webench.models import Vertical
+from webench.models import Record, Vertical
 from webench.release import RELEASE_FILE
 from webench.router.candidate import CANDIDATE_FILE
 from webench.scoring.protocol import Scorer
 from webench.storage.locations import S3Location, parse_location
 from webench.validation.config import SideBuild
+from webench.validation.environments import CandidateInstall
 from webench.validation.gate import POINTS, decimal, percent
 from webench.validation.run import ValidationTally
 from webench.validation.stages import FULL, ORDER, PILOT, REPLAY
@@ -150,6 +151,13 @@ def _names(given: list[str] | None) -> list[str] | None:
     if not given:
         return None
     return [name.strip() for part in given for name in part.split(",") if name.strip()]
+
+
+class HarnessBuild(Record):
+    """The WebRouter build a harness run tests, and where a candidate is installed from."""
+
+    build: SideBuild
+    candidate: CandidateInstall | None = None
 
 
 class Commands:
@@ -480,6 +488,7 @@ class Commands:
         request = self.api.RouterE2ERequest(
             run=resolve(self.root, cmd.run),
             candidate=resolve(self.root, cmd.candidate),
+            built_from=None if cmd.built_from is None else resolve(self.root, cmd.built_from),
             release=resolve(self.root, cmd.release),
             scorer_version=cmd.scorer_version,
             search_config=cmd.search_config,
@@ -487,7 +496,7 @@ class Commands:
             out=resolve(self.root, cmd.out) if cmd.out is not None else None,
         )
         out = self.api.router_e2e(request)
-        for line in router_e2e_lines(out.result):
+        for line in [*out.overlap, *router_e2e_lines(out.result)]:
             print(line)
         print(f"wrote {out.file}")
         return 0
@@ -508,12 +517,15 @@ class Commands:
             print(f"  kept from baseline: {name}")
         if plan.identical:
             print("  the candidate's files are the baseline's own: an A/A check")
+        for line in [*plan.overlap, *plan.parity]:
+            print(line)
         print(f"{plan.questions} questions for each of {len(plan.agent_configs)} agent configs:")
         for name in plan.agent_configs:
             print(f"  {name}")
         print(
-            f"{plan.answers_to_make} answers to make, about ${plan.budget_bound_usd:.2f} at each model's whole "
-            f"budget once, and ${plan.judge_bound_usd:.2f} to judge them: ${plan.remaining_usd:.2f}"
+            f"{plan.answers_to_make} answers to make, about ${plan.budget_bound_usd:.2f} at each model's "
+            f"budget once (a guide, not a limit), and ${plan.judge_bound_usd:.2f} to judge them: "
+            f"${plan.remaining_usd:.2f}"
         )
         print(
             f"cap ${plan.max_usd:.2f} on this stage's own questions, answers and judging over every attempt; "
@@ -528,8 +540,7 @@ class Commands:
             lift = "not checked" if held.min_lift is None else f"at least {decimal(held.min_lift * POINTS, 1)} points"
             direction += f", candidate minus alone {lift}"
         print(
-            f"gate: answered and judged at least {percent(held.min_answered)} and {percent(held.min_judged)}, web "
-            f"spend at most {decimal(held.max_web_spend_of_budget, 2)}x the budget{direction}"
+            f"gate: answered and judged at least {percent(held.min_answered)} and {percent(held.min_judged)}{direction}"
         )
         return 0
 
@@ -607,6 +618,7 @@ class Commands:
             depth=sub.depth,
             boards=tuple(resolve_location(self.root, uri) for uri in sub.boards or ()),
             benchmark=None if sub.benchmark is None else _local_out(self.root, sub.benchmark),
+            built_from=None if sub.built_from is None else resolve(self.root, sub.built_from),
             baseline=sub.baseline,
             models=_names(sub.models),
             release=None if sub.release is None else resolve(self.root, sub.release),
@@ -733,10 +745,12 @@ class Commands:
             candidate=None if cmd.candidate is None else resolve_location(self.root, cmd.candidate),
             candidate_checkout=None if cmd.candidate_checkout is None else resolve(self.root, cmd.candidate_checkout),
             candidate_release=cmd.candidate_release,
+            built_from=None if cmd.built_from is None else resolve(self.root, cmd.built_from),
             baseline=cmd.baseline,
             allow_identical=cmd.allow_identical,
             results=None if cmd.results is None else resolve_location(self.root, cmd.results),
             cache=resolve(self.root, cmd.cache),
+            web_tool=cmd.web_tool,
             models=_names(cmd.models),
             evidence=cmd.policy(),
             out=None if cmd.out is None else _local_out(self.root, cmd.out),
@@ -758,6 +772,7 @@ class Commands:
         if out.a_a_check:
             print("A/A check: the candidate's files are the baseline's own, so any difference is noise")
         print(f"gate ({out.gate.stage}): {'passed' if out.gate.passed else 'FAILED'}")
+        print(f"  {out.gate.result}")
         for failure in out.gate.failures:
             print(f"  {failure}")
         code: int = out.exit_code
@@ -790,16 +805,13 @@ class Commands:
 
     def _harness(self, cmd: AgentRun) -> int:
         """``agent --harness``: a coding-agent CLI answers through one MCP server; the dry run prints its checks."""
-        if not cmd.webrouter or not cmd.release:
-            raise InvalidAgentConfigs(
-                "--harness needs --webrouter and --release: the WebRouter build that runs the server and prices calls"
-            )
+        given = self._harness_build(cmd)
         arm = self.api.HarnessArm(
             harness=cmd.harness, server=cmd.arm, cost_budget=cmd.cost_budget, time_budget=cmd.time_budget
         )
         codex_auth = resolve(self.root, cmd.codex_auth) if cmd.codex_auth else None
         try:
-            plan = self._harness_plan(cmd, arm, SideBuild(webrouter=cmd.webrouter, release=cmd.release))
+            plan = self._harness_plan(cmd, arm, given)
         except HarnessCliMissing as missing:
             if not cmd.dry_run:
                 raise
@@ -824,12 +836,35 @@ class Commands:
             concurrency=cmd.concurrency,
             retry_failed=cmd.retry_failed,
             codex_auth=codex_auth,
-            environment=self.api.UvEnvironment(self.root, self.env),
+            environment=self.api.UvEnvironment(self.root, self.env, plan.candidate),
             skip_provider_check=cmd.skip_provider_check,
+            note=lambda line: print(line, file=sys.stderr),
         )
         return self._answered(asked.folder, asked.tally, asked.plan, ready)
 
-    def _harness_plan(self, cmd: AgentRun, arm: HarnessArm, build: SideBuild) -> HarnessRunPlan:
+    def _harness_build(self, cmd: AgentRun) -> HarnessBuild:
+        """The build a harness run installs: a pinned requirement, or a candidate built or checked as validate's."""
+        if cmd.candidate is None and cmd.candidate_checkout is None:
+            if not cmd.webrouter or not cmd.release:
+                raise InvalidAgentConfigs(
+                    "--harness needs --webrouter and --release (the WebRouter build that runs the server and prices "
+                    "calls), or a candidate: --candidate, or --candidate-checkout with --release"
+                )
+            return HarnessBuild(build=SideBuild(webrouter=cmd.webrouter, release=cmd.release))
+        if cmd.webrouter is not None:
+            raise InvalidAgentConfigs("give --webrouter or a candidate, not both")
+        sides = self.api.candidate_sides(
+            self.api.CandidateInputs(
+                candidate=None if cmd.candidate is None else resolve_location(self.root, cmd.candidate),
+                candidate_checkout=cmd.candidate_checkout and resolve(self.root, cmd.candidate_checkout),
+                candidate_release=cmd.release,
+                baseline=cmd.baseline,
+                cache=resolve(self.root, cmd.cache),
+            )
+        )
+        return HarnessBuild(build=sides.candidate, candidate=sides.install)
+
+    def _harness_plan(self, cmd: AgentRun, arm: HarnessArm, given: HarnessBuild) -> HarnessRunPlan:
         """The plan of ``agent --harness``, its budgets set as the run sets them."""
 
         def path(given: Path | None) -> Path | None:
@@ -840,7 +875,9 @@ class Commands:
             model=cmd.model,
             arm=arm,
             suite=cmd.suite,
-            build=build,
+            build=given.build,
+            candidate=given.candidate,
+            server_setup=cmd.server_setup,
             limit=cmd.limit,
             ids=_names(cmd.ids),
             name=cmd.name,
@@ -873,6 +910,7 @@ class Commands:
                 "provider check: runs before asking; paid submissions: unknown until the build is installed (one per "
                 "research and browse backend of its method table)"
             )
+        print("parity check: runs before asking, once the build is installed; it costs nothing")
         code: int = self.api.exit_code_for_dry_run(checks)
         if not cmd.answers_only:
             missing = self.api.missing_judge_keys(self.env)

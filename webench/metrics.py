@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Literal, get_args
 
+from webench.agent.served import is_follow_up
 from webench.models import (
     MEASURED_COST_SOURCES,
     AgentConfig,
@@ -75,6 +76,8 @@ class AgentConfigResult(Record):
     model_cost_per_question_usd: float | None
     web_spend_of_budget: float | None  # web cost per question over the config's budget per question
     calls_per_question: float | None  # web calls, failed ones included
+    stopped: dict[str, int] = {}  # asked questions whose answer reached each of the config's limits
+    n_stopped: int = 0  # those that reached any
     failed_call_share: float | None
     methods: dict[str, float]  # share of the successful web calls per method
     routers: dict[str, int]  # successful web calls per router and release logged
@@ -208,6 +211,7 @@ def agent_config_result(
     turns, calls = _steps(asked, "model_turn"), _steps(asked, "web_call")
     served = [call for call in calls if call.error is None]
     web_cost = _per_question(calls, len(asked))
+    stops = [_limits_reached(response, config) for response in asked]
     return AgentConfigResult(
         agent_config=config.name,
         agent_config_hash=config_hash,
@@ -225,10 +229,25 @@ def agent_config_result(
         model_cost_per_question_usd=_per_question(turns, len(asked)),
         web_spend_of_budget=None if web_cost is None else web_cost / config.budget_usd,
         calls_per_question=len(calls) / len(asked) if asked else None,
+        stopped=dict(Counter(limit for reached in stops for limit in reached)),
+        n_stopped=sum(bool(reached) for reached in stops),
         failed_call_share=(len(calls) - len(served)) / len(calls) if calls else None,
         methods=_shares(Counter(call.method or UNKNOWN for call in served)),
         routers=dict(Counter(call.router or UNKNOWN for call in served)),
     )
+
+
+def _limits_reached(response: Response, config: AgentConfig) -> list[str]:
+    """The limits of its config an answer reached: it may have ended there and not where the agent would have."""
+    turns = _steps([response], "model_turn")
+    calls = [step for step in _steps([response], "web_call") if not is_follow_up(step.method or "")]
+    spent = sum(step.cost_usd or 0.0 for step in response.steps)
+    reached = {
+        "budget": spent >= config.budget_usd,
+        "calls": len(calls) >= config.max_calls,
+        "turns": len(turns) >= config.max_turns,
+    }
+    return [limit for limit, hit in reached.items() if hit]
 
 
 def _per_question(steps: Sequence[Step], n_asked: int) -> float | None:

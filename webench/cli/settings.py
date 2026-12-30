@@ -15,7 +15,7 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
-from webench.models import Server
+from webench.models import Server, ToolSource
 from webench.scoring.checks import closed_book, pairwise, planted_errors
 from webench.scoring.policy import EvidencePolicy
 from webench.validation.stages import Replay, Stage
@@ -293,6 +293,11 @@ class RouterE2E(BaseModel):
 
     run: Path = Field(description="A run folder with a Search and a Research config of one vendor, judged.")
     candidate: Path = Field(description="A candidate folder `webench router build` wrote.")
+    built_from: Path | None = Field(
+        default=None,
+        description="The JSON file of the questions that built the candidate, which can't test it; built_from.json in "
+        "the candidate folder when unset.",
+    )
     release: Path = Field(default=Path("release.toml"), description="The release settings.")
     scorer_version: str | None = Field(default=None, description="Whose verdicts count, when the run has several.")
     search_config: str | None = Field(default=None, description="The pair's Search config, when the run has several.")
@@ -344,6 +349,11 @@ class Validate(EvidenceFlags):
     candidate_release: str | None = Field(
         default=None, description="With --candidate-checkout: the router release it logs, e.g. 0.2.0."
     )
+    built_from: Path | None = Field(
+        default=None,
+        description="The JSON file of the questions that built the candidate, which can't test it; built_from.json in "
+        "the candidate folder when unset.",
+    )
     baseline: str | None = Field(
         default=None, description="The released WebRouter compared against, e.g. 0.18.0; the latest on PyPI if unset."
     )
@@ -354,6 +364,11 @@ class Validate(EvidenceFlags):
         default=None, description="A folder or s3:// location to upload the run folder to (worker logs aside)."
     )
     cache: Path = Field(default=Path(".cache"), description="Where the baseline, candidate and datasets are kept.")
+    web_tool: ToolSource | None = Field(
+        default=None,
+        description="mcp: the agent gets the tools of the build's own MCP server, as a user's agent does. direct: one "
+        "`web` tool over the WebRouter library. web_tool in agent_configs.toml if unset.",
+    )
     models: list[str] | None = Field(
         default=None, description="Only these models of agent_configs.toml; all of them if unset."
     )
@@ -404,6 +419,11 @@ class ReleaseRun(BaseModel):
         default=None,
         description="A finished `release benchmark` folder: build the provider table from its boards (not with "
         "--boards).",
+    )
+    built_from: Path | None = Field(
+        default=None,
+        description="The JSON file of the questions that built the candidate, which can't test it; built_from.json in "
+        "the candidate folder when unset.",
     )
     baseline: str | None = Field(
         default=None, description="The released WebRouter compared against, e.g. 0.18.0; the latest on PyPI if unset."
@@ -614,6 +634,25 @@ class AgentRun(BaseModel):
         "(exit 1 if any is missing); no paid call.",
     )
     answers_only: bool = Field(default=False, description="Ask only; run again without it to judge.")
+    candidate: str | None = Field(
+        default=None,
+        description="With --harness, instead of --webrouter/--release: a candidate folder (or s3://), built over "
+        "--baseline as validate builds it.",
+    )
+    candidate_checkout: Path | None = Field(
+        default=None,
+        description="With --harness, instead of --webrouter: a clean WebRouter checkout at the candidate's commit. "
+        "--release is then the release its router logs.",
+    )
+    baseline: str | None = Field(
+        default=None, description="With --candidate: the released WebRouter it is built over (default: the latest)."
+    )
+    cache: Path = Field(default=Path(".cache"), description="With --candidate: where builds are kept.")
+    server_setup: str = Field(
+        default="default",
+        description="With --harness on webrouter-mcp: default (a default installation), or a "
+        "[webrouter_setups.<name>] of harness_configs.toml.",
+    )
     harness: Literal["claude-code", "codex"] | None = Field(
         default=None,
         description="Answer with a coding-agent CLI instead of the agent loop: claude-code (claude -p) or codex "
@@ -712,6 +751,11 @@ HARNESS_ONLY_FLAGS = frozenset(
         "time_budgets_file",
         "codex_auth",
         "skip_provider_check",
+        "candidate",
+        "candidate_checkout",
+        "baseline",
+        "cache",
+        "server_setup",
     }
 )
 """The ``agent`` flags only ``--harness`` reads."""

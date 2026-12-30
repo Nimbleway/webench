@@ -6,7 +6,7 @@ import pytest
 
 from tests.agent_fakes import LIMITS, FakeClock, FakeRouter, FakeSession, asks, hit, says, search_response
 from webench.agent import prompt
-from webench.agent.loop import Call, Limits, ModelReply, answer, attempt
+from webench.agent.loop import Call, Limits, ModelReply, ToolRequest, answer, attempt
 from webench.agent.web import BUDGET_USED, CALL_LIMIT, WebTool
 
 
@@ -146,7 +146,7 @@ async def test_an_answer_records_its_latency_and_net_latency_without_our_own_wai
     clock = FakeClock(1.0)
 
     class Queued(WebTool):
-        async def call(self, request: str, left_usd: float, calls: list[Call]) -> str:
+        async def call(self, request: ToolRequest, left_usd: float, calls: list[Call]) -> str:
             text = await super().call(request, left_usd, calls)
             calls[-1].wait_s = 5.0
             clock.now += 5.0

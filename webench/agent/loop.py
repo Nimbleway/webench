@@ -16,9 +16,11 @@ single caller would see.
 import asyncio
 import re
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
+
+from webench.agent.served import Served
 
 ATTEMPTS = 3
 # An error worth another attempt, by its text. As loose as the 0.2.0 run's own loop (`main_agent.py`), which this one
@@ -49,10 +51,13 @@ class Limits:
 
 @dataclass(frozen=True)
 class ToolRequest:
-    """One call of the web tool a model turn asked for."""
+    """One tool call a model turn asked for: ``request`` for our own ``web`` tool, ``tool`` and ``arguments`` for a
+    server's. ``arguments`` None: what the model wrote isn't a JSON object."""
 
     id: str
     request: str
+    tool: str = ""
+    arguments: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -157,9 +162,17 @@ class TurnFailed(Exception):
 
 
 class Web(Protocol):
-    """The web tool: answers a request as text, and adds the call it made (if it made one) to ``calls``."""
+    """The model's web tools: answers a request as text, and adds the call it made (if it made one) to ``calls``.
+    ``served`` is what the model is told it has. ``side_by_side``: the calls one turn asks for run at once, each
+    under the budget left before all of them."""
 
-    async def call(self, request: str, left_usd: float, calls: list[Call]) -> str: ...
+    @property
+    def served(self) -> Served: ...
+
+    @property
+    def side_by_side(self) -> bool: ...
+
+    async def call(self, request: ToolRequest, left_usd: float, calls: list[Call]) -> str: ...
 
 
 def as_is(text: str) -> str:
@@ -201,14 +214,21 @@ async def attempt(
             made.text = reply.text
             if not reply.requests:
                 break
-            results = []
-            for request in reply.requests:
-                results.append(ToolResult(request.id, await web.call(request.request, _left(made, limits), made.calls)))
+            results = await _results(web, reply.requests, made, limits)
     except Exception as error:  # the attempt's own failure; whether to try again is the caller's rule
         made.text = ""
         made.error = described(error, redact, ERROR_CHARS)
     made.latency_s = clock() - began
     return made
+
+
+async def _results(web: Web, requests: Sequence[ToolRequest], made: Attempt, limits: Limits) -> list[ToolResult]:
+    if web.side_by_side:
+        left = _left(made, limits)
+        texts = await asyncio.gather(*(web.call(request, left, made.calls) for request in requests))
+    else:
+        texts = [await web.call(request, _left(made, limits), made.calls) for request in requests]
+    return [ToolResult(request.id, text) for request, text in zip(requests, texts, strict=True)]
 
 
 def _turn(reply: ModelReply, latency_s: float, limits: Limits) -> Turn:

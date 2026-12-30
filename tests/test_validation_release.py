@@ -9,7 +9,7 @@ import pytest
 
 from tests.judge_fakes import FakeJudge
 from tests.test_validation_commands import CAPS, FOUR_PER_TOOL, PICKS, SETTINGS, request, runtime_of
-from tests.validation_fakes import FakeWorker, Workers, checkout, data_sets
+from tests.validation_fakes import FakeWorker, Workers, built_from_nothing, checkout, data_sets
 from webench.api import validation as validation_api
 from webench.cli.__main__ import run as run_cli
 from webench.errors import SpendCapMissing, UnreadableRelease, WebenchError
@@ -17,7 +17,7 @@ from webench.release import read_validation_release
 from webench.validation.commands import ValidateOutcome, plan_validation, validate
 from webench.validation.thresholds import Thresholds
 
-DEFAULTS = (0.95, 0.95, 1.10, -0.05)
+DEFAULTS = (0.95, 0.95, -0.05)
 
 
 def make_root(path: Path) -> Path:
@@ -28,6 +28,7 @@ def make_root(path: Path) -> Path:
     (path / "agent_configs.toml").write_text(SETTINGS)
     (path / "release.toml").write_text(CAPS)
     checkout(path / "webrouter")
+    built_from_nothing(path)
     return path
 
 
@@ -65,8 +66,8 @@ def with_gate(table: str) -> str:
     return CAPS + "\n[validation.gate]\n" + table
 
 
-def thresholds(found: Thresholds) -> tuple[float, float, float, float]:
-    return (found.min_answered, found.min_judged, found.max_web_spend_of_budget, found.pilot_min_diff)
+def thresholds(found: Thresholds) -> tuple[float, float, float]:
+    return (found.min_answered, found.min_judged, found.pilot_min_diff)
 
 
 def run(root: Path, workers: Workers, judge: FakeJudge | None = None, **over: Any) -> ValidateOutcome:
@@ -106,7 +107,7 @@ def test_absent_table_file_or_key_gives_defaults_and_todays_verdict(root: Path) 
     assert thresholds(read_validation_release(no_table).gate) == DEFAULTS
     assert thresholds(read_validation_release(empty_table).gate) == DEFAULTS
     assert thresholds(read_validation_release(root / "nowhere.toml").gate) == DEFAULTS
-    assert thresholds(read_validation_release(partial).gate) == (0.95, 0.5, 1.10, -0.05)
+    assert thresholds(read_validation_release(partial).gate) == (0.95, 0.5, -0.05)
 
     with_file = run(root, OneQuestionFails())
     assert not with_file.gate.passed and with_file.exit_code == 1
@@ -125,19 +126,16 @@ REFUSED = [
     ("min_answered = -0.0001", "min_answered"),
     ("min_judged = 1.0001", "min_judged"),
     ("min_judged = -0.0001", "min_judged"),
-    ("max_web_spend_of_budget = 0", "max_web_spend_of_budget"),
-    ("max_web_spend_of_budget = -1.0", "max_web_spend_of_budget"),
     ("pilot_min_diff = -1.01", "pilot_min_diff"),
     ("pilot_min_diff = 1.01", "pilot_min_diff"),
 ]
 ACCEPTED = [
-    ("min_judged = 0", (0.95, 0.0, 1.10, -0.05)),
-    ("min_judged = 1", (0.95, 1.0, 1.10, -0.05)),
-    ("min_answered = 0.0", (0.0, 0.95, 1.10, -0.05)),
-    ("min_answered = 1", (1.0, 0.95, 1.10, -0.05)),
-    ("max_web_spend_of_budget = 0.0001", (0.95, 0.95, 0.0001, -0.05)),
-    ("pilot_min_diff = -1", (0.95, 0.95, 1.10, -1.0)),
-    ("pilot_min_diff = 1", (0.95, 0.95, 1.10, 1.0)),
+    ("min_judged = 0", (0.95, 0.0, -0.05)),
+    ("min_judged = 1", (0.95, 1.0, -0.05)),
+    ("min_answered = 0.0", (0.0, 0.95, -0.05)),
+    ("min_answered = 1", (1.0, 0.95, -0.05)),
+    ("pilot_min_diff = -1", (0.95, 0.95, -1.0)),
+    ("pilot_min_diff = 1", (0.95, 0.95, 1.0)),
 ]
 
 
@@ -146,7 +144,7 @@ ACCEPTED = [
     [(line, key, None) for line, key in REFUSED] + [(line, None, values) for line, values in ACCEPTED],
 )
 def test_unknown_gate_key_or_out_of_range_value_is_refused_before_any_paid_call(
-    root: Path, line: str, refused_key: str | None, accepted: tuple[float, float, float, float] | None
+    root: Path, line: str, refused_key: str | None, accepted: tuple[float, float, float] | None
 ) -> None:
     (root / "release.toml").write_text(with_gate(line + "\n"))
     if accepted is not None:

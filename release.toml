@@ -120,7 +120,7 @@ half = 60.0
 full = 530.0
 
 # A [validation.gate] table here changes what the gate holds each validation stage to (min_answered, min_judged,
-# max_web_spend_of_budget, pilot_min_diff, min_lift); none is set, so each keeps its default
+# pilot_min_diff, min_lift); none is set, so each keeps its default
 # (validation/thresholds.py). With min_lift unset, the full stage doesn't hold the candidate's lift over the alone arm
 # to a minimum, and gate.json says so in its notes.
 

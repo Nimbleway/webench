@@ -15,6 +15,8 @@ UV_DIRS: Mapping[str, tuple[str, ...]] = MappingProxyType(
     {"UV_CACHE_DIR": (".cache", "uv"), "UV_PYTHON_INSTALL_DIR": (".local", "share", "uv", "python")}
 )
 """uv's folders by variable, under HOME when unset: a CLI's HOME is its clean home, so uv needs them named."""
+MAX_COST_SETTING = "WEB_ROUTER_MCP_MAX_COST_USD"
+TIME_LIMIT_SETTING = "WEB_ROUTER_MCP_TIME_LIMIT_S"
 UPSTREAM_STARTS_WITH = ("PYTHONPATH", *UV_DIRS)
 """Variables besides its settings and keys a stdio upstream may need to start; the MCP library's stdio client adds
 PATH, HOME and the like itself."""
@@ -105,15 +107,17 @@ def _webrouter_server(given: _ServerArgs, upstream: _Upstream) -> ServerLaunch:
     """The proxy in front of a stdio WebRouter server, which gets the budgets as its own settings."""
     webrouter = given.settings.webrouter
     strip_args = [("--strip-args", f"{tool}:{','.join(args)}") for tool, args in sorted(upstream.strip.items())]
-    env = {
-        "WEB_ROUTER_MCP_ROUTER": webrouter.router,
-        "WEB_ROUTER_MCP_TOOLS": ",".join(webrouter.served),
-        "WEB_ROUTER_MCP_ROUTER_CONFIG": json.dumps(upstream.router_config),
-    }
+    env = {}
+    if webrouter.served:
+        env = {
+            "WEB_ROUTER_MCP_ROUTER": webrouter.router,
+            "WEB_ROUTER_MCP_TOOLS": ",".join(webrouter.served),
+            "WEB_ROUTER_MCP_ROUTER_CONFIG": json.dumps(upstream.router_config),
+        }
     if given.arm.cost_budget != "none":
-        env["WEB_ROUTER_MCP_MAX_COST_USD"] = f"{given.budget.cost_usd:.6f}"
+        env[MAX_COST_SETTING] = f"{given.budget.cost_usd:.6f}"
     if given.budget.time_s is not None:
-        env["WEB_ROUTER_MCP_TIME_LIMIT_S"] = f"{given.budget.time_s:.1f}"
+        env[TIME_LIMIT_SETTING] = f"{given.budget.time_s:.1f}"
     command = (
         *given.proxy,
         "--upstream-cmd",

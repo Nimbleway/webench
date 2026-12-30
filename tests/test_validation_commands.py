@@ -15,8 +15,10 @@ from tests.validation_fakes import (
     ROWS,
     SHIPPED,
     FakeBaseline,
+    FakeProbe,
     FakeWheels,
     Workers,
+    built_from_nothing,
     candidate_folder,
     checkout,
     data_sets,
@@ -24,6 +26,7 @@ from tests.validation_fakes import (
     ports,
 )
 from webench.api import validation as validation_api
+from webench.built_from import BUILT_FROM_FILE
 from webench.cli.__main__ import run as run_cli
 from webench.cli.settings import Webench
 from webench.errors import (
@@ -80,6 +83,7 @@ def root(tmp_path: Path) -> Path:
     (tmp_path / "agent_configs.toml").write_text(SETTINGS)
     (tmp_path / "release.toml").write_text(CAPS)
     checkout(tmp_path / "webrouter")
+    built_from_nothing(tmp_path)
     return tmp_path
 
 
@@ -89,6 +93,7 @@ CAPS = "[validation.max_usd]\npilot = 15.0\nhalf = 80.0\nfull = 260.0\n"
 def request(root: Path, stage: str = "pilot", **over: Any) -> ValidateRequest:
     fields: dict[str, Any] = {"stage": stage, "suite": "fresh", "baseline": "0.18.0", "cache": root / ".cache"}
     fields |= {"candidate_checkout": root / "webrouter", "candidate_release": "0.2.0"}
+    fields |= {"built_from": root / BUILT_FROM_FILE}
     return ValidateRequest.model_validate({**fields, **over})
 
 
@@ -99,6 +104,7 @@ def runtime_of(workers: Workers | None = None, judging: FakeJudge | None = None,
         "clock": FakeClock(),
         "versions": lambda: {"webench": "0.1.0"},
         "builds": ports(),
+        "probe": lambda root: FakeProbe(),
     }
     return ValidationRuntime(**{**fields, **over})
 
@@ -505,6 +511,8 @@ def test_validate_cli_schedules_only_webrouter_for_astra_with_mixed_arms(
         "webrouter",
         "--candidate-release",
         "0.2.0",
+        "--built-from",
+        BUILT_FROM_FILE,
     ]
     assert run_cli([*args, "--models", "gpt-6.3-astra", "--dry-run"], root) == 0
     out = capsys.readouterr().out
