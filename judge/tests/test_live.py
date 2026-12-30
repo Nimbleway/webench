@@ -154,8 +154,8 @@ def _assert_judged(
 
 def _assert_priced(record: dict[str, Any], *, reused: bool) -> None:
     """The record's cost is its usage and web calls at list prices (no prices file), as the cost code prices them:
-    every model the run used has a price, and so do the web calls when the provider publishes both of its prices
-    (Parallel's search has none). Scoring saved evidence costs the scoring alone."""
+    every model the run used has a price, and so do the web calls when a list gives the provider's search and page-read
+    prices. Scoring saved evidence costs the scoring alone."""
     evidence = record["evidence"]
     provider = evidence["evidence_provider"]
     usage = [Usage.model_validate(u) for u in record["judgement"]["usage"]]
