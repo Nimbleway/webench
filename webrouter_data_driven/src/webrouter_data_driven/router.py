@@ -11,17 +11,19 @@ first. Two rules then refine the first method:
   search-or-research model then picks between the two as it does for any search.
 
 Under a cost budget, a research or browse call whose cheapest measured tier the call can run costs more than half
-the budget left runs search instead (extract, for a browse whose URL the call may read). Otherwise its tier is the
-best measured quality that fits the budget left, which can be more than half of it.
+the budget left runs search instead (extract, for a browse whose URL the call may read). Otherwise a budget only
+limits: tiers over what is left are never tried, and only a call that prefers ``accurate`` spends up to the best
+that fits.
 
 The method that runs then has its backends ranked from what a benchmark measured, the method table
 (:mod:`.methods`), with the tier as the call's ``effort`` or a vendor mode. A release with no search rows there
 ranks search from its provider table (:mod:`.providers`). :mod:`.lines` orders them: with no budget, the best
 quality for its cost (the cheapest tier as good as the best within the measures' confidence intervals); under a
-budget, the best quality that fits the budget left. ``optimize_for`` (or the older ``prefer``) walks the cost or
-speed line instead. Every other backend runs after, in ``auto``'s order. web-router builds it from the
-``webrouter.routers`` entry point when a call names ``router="data-driven"``, and speaks to it in the router wire
-format (:mod:`.wire`); it declares ``route_tools=[]``, so only web-router's ``plan()`` and ``run()`` ask it.
+budget, the same among the tiers that fit. ``optimize_for`` (or the older ``prefer``) walks the cost or speed line
+instead, or, for ``quality`` under a budget, starts from the best tier that fits. Every other backend runs after, in
+``auto``'s order. web-router builds it from the ``webrouter.routers`` entry point when a call names
+``router="data-driven"``, and speaks to it in the router wire format (:mod:`.wire`); it declares ``route_tools=[]``,
+so only web-router's ``plan()`` and ``run()`` ask it.
 
 ``browse`` is ranked only by a router built with ``browse=True``: a browser agent is slow and billed, so a caller
 opts in. ``answer`` is not a method the table was trained on, so it is never picked.
@@ -57,7 +59,7 @@ from webrouter_data_driven.constants import (
     MSG_PREFER,
 )
 from webrouter_data_driven.errors import RouterConfigError
-from webrouter_data_driven.lines import budgeted, runnable, search_attempts, tier_rows
+from webrouter_data_driven.lines import runnable, search_attempts, spends_up, tier_rows
 from webrouter_data_driven.methods import MethodRow, MethodTable, shipped_methods
 from webrouter_data_driven.providers import ProviderTable, shipped_providers
 from webrouter_data_driven.stage2 import Stage2, shipped_stage2
@@ -108,7 +110,7 @@ class DataDrivenRouter:
             prefer: The older name of ``optimize_for``: ``cheap``, ``fast`` or ``accurate``.
             optimize_for: How measured backends are ordered: ``cost``, ``speed``, ``quality`` or ``balanced``. It wins
                 over ``prefer``. Unset or ``balanced``, a request's own ``prefer`` is used; with neither, the best
-                quality for its cost goes first, or under a budget the best quality that fits it. A request that
+                quality for its cost goes first, among the tiers that fit when there is a budget. A request that
                 carries its own ``optimize_for`` is ordered by that instead.
 
         Raises:
@@ -163,7 +165,7 @@ class DataDrivenRouter:
         if runs == "search" and req.pinned_tool is None and tools[0] != runs:  # the first method has no backend
             reason = DATA_DRIVEN_REASON_NO_BACKEND.format(reason=reason, tool=tools[0])
         order = DATA_DRIVEN_ORDERS.get(prefer, DATA_DRIVEN_ORDERS[None])
-        if prefer in (None, "accurate") and budgeted(req):  # no knee under a budget, as ranked() walks it
+        if spends_up(req, prefer):  # no knee under a budget, as ranked() walks it
             order = DATA_DRIVEN_ORDER_BUDGET
         plain = Decision(tools=tools, confidence=share, reason=reason)
         if runs == "search" and not self.methods.of("search"):

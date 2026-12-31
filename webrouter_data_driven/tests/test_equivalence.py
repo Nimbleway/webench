@@ -6,10 +6,13 @@ process and the plugin answers the same request as wire JSON. Both answers are r
 webrouter reads a plugin's, and must be equal field for field. What the plugin describes -- the modes it asks
 to be shown and the measured costs it prices with -- must equal the built-in's attributes too.
 
-One difference is intended: when an extract or browse has no URL to start from, the plugin runs search and lets
-the search-or-research model decide, where the built-in runs search for an extract and research for a browse. So
-only a replaced browse, or a replaced extract the model then turned into research, may differ; any other request
-with no URL must still be equal. ``test_router.py`` checks the plugin's own choice.
+Two differences are intended. Under a cost budget, with no preference, the plugin runs the best quality for its cost
+and the built-in the best the budget covers. The built-in decides the same when asked for ``accurate``, so there the
+plugin is asked with it (:func:`_plugins_answer`); ``test_tiers.py`` checks its own choice. And when an extract or
+browse has no URL to start from, the plugin runs search and lets the search-or-research model decide, where the
+built-in runs search for an extract and research for a browse. So only a replaced browse, or a replaced extract the
+model then turned into research, may differ; any other request with no URL must still be equal. ``test_router.py``
+checks the plugin's own choice.
 Both read this package's data files, so a data release changes the tables both decide on, not the code compared.
 """
 
@@ -18,6 +21,7 @@ from __future__ import annotations
 import gzip
 import json
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +36,7 @@ from web_router.routing.wire import decision_from_wire, decision_to_wire, reques
 
 from tests.helpers import ALL_BACKENDS, built_in_reads_this_release, clear_keys, set_keys
 from webrouter_data_driven import DataDrivenRouter
+from webrouter_data_driven.constants import DATA_DRIVEN_LONG_PAGE_USD
 
 GOLDEN = Path(__file__).parent / "data" / "golden.jsonl.gz"
 CONFIGS = [{}, {"browse": True}, {"prefer": "cheap"}, {"prefer": "accurate"}]
@@ -78,6 +83,15 @@ def _as_read(decision: RouteDecision) -> RouteDecision:
     return decision_from_wire(decision_to_wire(decision))
 
 
+def _plugins_answer(config: dict[str, Any], req: RouteRequest) -> RouteDecision:
+    """The plugin's decision; under a cost budget with no preference, the one it takes when asked for ``accurate``."""
+    asked = config
+    if req.budget is not None and req.budget.max_cost_usd is not None and not config.get("prefer"):
+        asked = {**config, "prefer": "accurate"}
+    answer = decision_from_wire(DataDrivenRouter(**asked).route(request_to_wire(req)))
+    return replace(answer, prefer=config.get("prefer") if answer.prefer else answer.prefer)
+
+
 def _chosen_apart_for_no_url(built_in: RouteDecision, plugin: RouteDecision) -> bool:
     """Whether the two start from different methods by the one intended difference, which each reason names."""
     ours, theirs = built_in.reason or "", plugin.reason or ""
@@ -89,7 +103,7 @@ def _chosen_apart_for_no_url(built_in: RouteDecision, plugin: RouteDecision) -> 
 @pytest.mark.usefixtures("every_backend")
 @pytest.mark.parametrize("config", CONFIGS, ids=json.dumps)
 def test_every_golden_prompt_is_decided_the_same(config: dict[str, Any]) -> None:
-    prompts, plugin, built_in = _prompts(), DataDrivenRouter(**config), BuiltIn(**config)
+    prompts, built_in = _prompts(), BuiltIn(**config)
     with WebRouter(router="recording", router_config=config) as router:
         for prompt in prompts:
             router.plan(prompt)
@@ -100,9 +114,8 @@ def test_every_golden_prompt_is_decided_the_same(config: dict[str, Any]) -> None
     assert len({len(req.candidates) for req in SHOWN}) >= 1 and max(len(r.candidates) for r in SHOWN) > 10
     differ = []
     for req in SHOWN:
-        wire = request_to_wire(req)
-        ours = _as_read(built_in.route(request_from_wire(wire)))
-        theirs = decision_from_wire(plugin.route(wire))
+        ours = _as_read(built_in.route(request_from_wire(request_to_wire(req))))
+        theirs = _plugins_answer(config, req)
         if theirs != ours and not _chosen_apart_for_no_url(ours, theirs):
             differ.append(req.prompt)
     assert not differ, f"{len(differ)} of {len(SHOWN)} requests decided differently, first {differ[:3]!r}"
@@ -110,13 +123,13 @@ def test_every_golden_prompt_is_decided_the_same(config: dict[str, Any]) -> None
 
 @pytest.mark.parametrize("config", CONFIGS, ids=json.dumps)
 def test_every_golden_prompt_blank_too_is_decided_the_same_over_the_kits_candidates(config: dict[str, Any]) -> None:
-    plugin, built_in, pool = DataDrivenRouter(**config), BuiltIn(**config), _kit_pool()
+    built_in, pool = BuiltIn(**config), _kit_pool()
     differ = []
     for budget in BUDGETS:
         for prompt in _golden():
             req = RouteRequest(prompt=prompt, candidates=pool, deadline_s=1.0, budget=budget)
-            wire = request_to_wire(req)
-            theirs, ours = decision_from_wire(plugin.route(wire)), _as_read(built_in.route(request_from_wire(wire)))
+            ours = _as_read(built_in.route(request_from_wire(request_to_wire(req))))
+            theirs = _plugins_answer(config, req)
             if theirs != ours and not _chosen_apart_for_no_url(ours, theirs):
                 differ.append(prompt)
     assert not differ, f"{len(differ)} prompts decided differently, first {differ[:3]!r}"
@@ -139,9 +152,10 @@ def test_only_a_browse_or_a_researched_extract_with_no_url_may_differ(prompt: st
 
 
 @pytest.mark.parametrize("config", CONFIGS, ids=json.dumps)
-def test_it_describes_the_same_modes_and_costs(config: dict[str, Any]) -> None:
+def test_it_describes_the_same_modes_and_costs_but_for_pages_billed_by_length(config: dict[str, Any]) -> None:
     adapted, native = PluginRouter("data-driven", DataDrivenRouter(**config)), BuiltIn(**config)
-    assert dict(adapted.measured_costs) == native.measured_costs  # type: ignore[attr-defined]
+    by_length = {("extract", backend, None): usd for backend, usd in DATA_DRIVEN_LONG_PAGE_USD.items()}
+    assert dict(adapted.measured_costs) == native.measured_costs | by_length  # type: ignore[attr-defined]
     assert {k: tuple(v) for k, v in adapted.extra_modes.items()} == {  # type: ignore[attr-defined]
         k: tuple(v) for k, v in native.extra_modes.items()
     }

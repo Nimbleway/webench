@@ -17,6 +17,7 @@ from typing import Any
 
 from webrouter_data_driven.constants import (
     DATA_DRIVEN_CI95,
+    DATA_DRIVEN_LONG_PAGE_USD,
     DATA_DRIVEN_MANIFEST_FILE,
     DATA_DRIVEN_MODE_TIERED,
     DATA_DRIVEN_TIERED,
@@ -55,7 +56,10 @@ class MethodRow:
     @property
     def budget_cost(self) -> float:
         """What a budget holds the row to: its 90th-percentile cost when it has one (browse, billed per step), as a
-        mean under-prices long runs; else its mean. Ranking reads the mean."""
+        mean under-prices long runs; a long page's cost for an extract billed by length; else its mean. Ranking reads
+        the mean."""
+        if self.method == "extract":
+            return DATA_DRIVEN_LONG_PAGE_USD.get(self.provider, self.cost)
         return self.cost if self.cost_p90 is None else self.cost_p90
 
     @property
@@ -86,11 +90,13 @@ class MethodTable:
 
     @property
     def measured_costs(self) -> dict[tuple[str, str, str | None], float]:
-        """Each search and browse row's budget cost by ``(method, backend, mode)``, and each research row's by
-        ``(method, backend, effort)``, the price list's mode for a research run, for what the price list cannot price:
-        browse has no list price, a search row may name a mode it lists none for, and a research backend may bill by
-        token (Perplexity) or list no price (You.com) -- unpriced, it never fits a cost cap."""
-        rows = (*self.of("search"), *self.of("browse"))
+        """Budget costs for what the price list cannot price, which otherwise never fits a cost cap: each search and
+        browse row's, and the extract rows' billed by the page's length (Jina), by ``(method, backend, mode)``; each
+        research row's by ``(method, backend, effort)``, the price list's mode for a research run. Browse has no list
+        price, a search row may name a mode it lists none for, and a research backend may bill by token (Perplexity)
+        or list no price (You.com)."""
+        by_length = (row for row in self.of("extract") if row.provider in DATA_DRIVEN_LONG_PAGE_USD)
+        rows = (*self.of("search"), *self.of("browse"), *by_length)
         costs: dict[tuple[str, str, str | None], float] = {(r.method, r.provider, r.mode): r.budget_cost for r in rows}
         return costs | {(row.method, row.provider, row.effort): row.budget_cost for row in self.of("research")}
 

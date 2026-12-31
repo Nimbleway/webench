@@ -1,5 +1,5 @@
 """The ``data-driven`` router's method rules and its measured tiers: the search-or-research model, the browse rule,
-the best quality for its cost with no budget, the best that fits under one, and the release files behind them."""
+the best quality for its cost, with or without a budget, and the release files behind them."""
 
 from __future__ import annotations
 
@@ -14,9 +14,10 @@ from web_router.routing.attempts import Attempt
 from web_router.routing.contract import Budget, Candidate
 from web_router.routing.entry_names import candidate_id
 from web_router.routing.pricing import attempt_cost, measured_costs
-from web_router.types import ResearchRequest
+from web_router.types import ExtractRequest, ResearchRequest
 
 from tests.helpers import WireRouter as DataDrivenRouter
+from webrouter_data_driven.constants import DATA_DRIVEN_LONG_PAGE_USD
 from webrouter_data_driven.methods import checked_row, checked_rows, shipped_methods
 from webrouter_data_driven.stage2 import checked_stage2
 
@@ -76,22 +77,26 @@ def test_with_no_budget_research_does_not_land_on_the_top_quality_tier() -> None
     assert (decision.providers["research"][0], decision.params["research"]["effort"]) != ("nimble", "high")
 
 
-@pytest.mark.parametrize(("budget", "providers"), [(0.2, ["parallel"]), (1.0, ["nimble", "parallel"])])
-def test_a_budgeted_research_call_still_runs_the_best_quality_that_fits(budget: float, providers: list[str]) -> None:
+@pytest.mark.parametrize("budget", [0.05, 0.2, 1.0, 1000.0])
+def test_a_budget_never_makes_a_research_call_dearer(budget: float) -> None:
     decision = DataDrivenRouter().route(_req(RESEARCH, budget=budget))
+    assert decision.providers and decision.providers["research"][0] == "parallel"
+    assert decision.params == {"research": {"effort": "medium"}}
+    assert "the cheapest of the best first" in (decision.reason or "")
+
+
+def test_a_budget_leaves_the_order_of_search_backends_alone() -> None:
+    req = replace(_req("who won the 2022 world cup"), candidates=_shown("search"))
+    no_budget = DataDrivenRouter().route(req)
+    budgeted = DataDrivenRouter().route(replace(req, budget=Budget(max_cost_usd=1000.0)))
+    assert no_budget.attempts and len(no_budget.attempts) > 1
+    assert budgeted.attempts == no_budget.attempts
+
+
+@pytest.mark.parametrize(("budget", "providers"), [(0.2, ["parallel"]), (1.0, ["nimble", "parallel"])])
+def test_a_budgeted_call_that_prefers_accurate_runs_the_best_that_fits(budget: float, providers: list[str]) -> None:
+    decision = DataDrivenRouter().route(_req(RESEARCH, budget=budget, prefer="accurate"))
     assert (decision.providers, decision.params) == ({"research": providers}, {"research": {"effort": "high"}})
-
-
-def test_under_a_budget_research_runs_the_best_quality_that_fits() -> None:
-    decision = DataDrivenRouter().route(_req(RESEARCH, budget=0.2))
-    assert (decision.providers, decision.params) == ({"research": ["parallel"]}, {"research": {"effort": "high"}})
-    assert "best measured quality that fits the budget left" in (decision.reason or "")
-
-
-@pytest.mark.parametrize("prefer", [None, "accurate"])
-def test_under_a_budget_the_reason_names_the_best_that_fits_with_or_without_accurate(prefer: str | None) -> None:
-    decision = DataDrivenRouter().route(_req(RESEARCH, budget=0.2, prefer=prefer))
-    assert (decision.providers, decision.params) == ({"research": ["parallel"]}, {"research": {"effort": "high"}})
     assert "best measured quality that fits the budget left" in (decision.reason or "")
     assert "the cheapest of the best first" not in (decision.reason or "")
 
@@ -214,9 +219,15 @@ BROWSE_ASK = f"log in to {SHOP} and add a PS5 to the cart"
 
 def test_a_budget_holds_a_browse_tier_to_its_90th_percentile_cost_not_its_mean() -> None:
     """$0.25 covers the top tier's mean ($0.19) but not its p90 ($0.33): the best tier that fits is the next one."""
-    decision = DataDrivenRouter(browse=True).route(_req(BROWSE_ASK, budget=0.25, urls=(SHOP,)))
+    decision = DataDrivenRouter(browse=True, prefer="accurate").route(_req(BROWSE_ASK, budget=0.25, urls=(SHOP,)))
     assert decision.tools and decision.tools[0] == "browse"
     assert decision.attempts and decision.attempts[0] == "browse:browser-use"
+
+
+@pytest.mark.parametrize("ask", [("who won the 2022 world cup", ()), (RESEARCH, ()), (BROWSE_ASK, (SHOP,))])
+def test_a_budget_that_covers_every_tier_changes_nothing(ask: tuple[str, tuple[str, ...]]) -> None:
+    router = DataDrivenRouter(browse=True)
+    assert router.route(_req(ask[0], budget=1000.0, urls=ask[1])) == router.route(_req(ask[0], urls=ask[1]))
 
 
 def test_the_half_budget_check_counts_a_browse_tiers_90th_percentile_cost() -> None:
@@ -242,13 +253,15 @@ def test_a_cost_p90_is_required_for_browse_rows_at_or_above_the_mean_and_refused
 
 def test_every_shipped_browse_tier_is_priced_at_the_delivered_90th_percentile_cost() -> None:
     """Against the shipped file itself: each browse tier's measured cost is its delivered ``cost_p90``, over its mean,
-    each search row's and each research effort's its mean, and no other method is priced by the router."""
+    each search row's and each research effort's its mean, and no extract is priced by the router but one billed by
+    the page's length."""
     raw = json.loads(SHIPPED.joinpath("method_table.json").read_bytes())["rows"]
     delivered = {("browse", row["provider"], row["mode"]): row for row in raw if row["method"] == "browse"}
     searched = {("search", row["provider"], row["mode"]): row for row in raw if row["method"] == "search"}
     researched = {("research", row["provider"], row["effort"]): row for row in raw if row["method"] == "research"}
     costs = shipped_methods().measured_costs
-    assert delivered and researched and set(costs) == set(delivered) | set(searched) | set(researched)
+    by_length = {("extract", provider, None) for provider in DATA_DRIVEN_LONG_PAGE_USD}
+    assert delivered and researched and set(costs) == set(delivered) | set(searched) | set(researched) | by_length
     assert all(costs[key] == row["cost_p90"] > row["cost"] for key, row in delivered.items())
     assert all(costs[key] == row["cost"] for key, row in (*searched.items(), *researched.items()))
 
@@ -262,6 +275,34 @@ def test_a_research_backend_the_list_cannot_price_is_priced_at_its_measured_effo
     assert attempt_cost(attempt) is None
     with measured_costs(measured):
         assert attempt_cost(attempt) == measured[("research", provider, "low")] > 0
+
+
+PAGES = ["https://example.com/a", "https://example.com/b"]
+
+
+def test_a_page_billed_by_its_length_is_priced_per_page_above_its_mean() -> None:
+    """Jina bills by token, so the price list has no price for it and a cost cap dropped it."""
+    attempt = Attempt(tool="extract", provider="jina", request=ExtractRequest(urls=PAGES))
+    [row] = [row for row in shipped_methods().of("extract") if row.provider == "jina"]
+    assert attempt_cost(attempt) is None
+    with measured_costs(shipped_methods().measured_costs):
+        assert attempt_cost(attempt) == pytest.approx(2 * DATA_DRIVEN_LONG_PAGE_USD["jina"])
+    assert row.budget_cost == DATA_DRIVEN_LONG_PAGE_USD["jina"] > row.cost
+
+
+@pytest.mark.parametrize("prefer", [None, "cheap"])
+def test_a_budget_leaves_the_order_of_page_readers_alone(prefer: str | None) -> None:
+    router, ask = DataDrivenRouter(prefer=prefer), f"extract the table from {PAGES[0]}"
+    unlimited = router.route(_req(ask, urls=(PAGES[0],)))
+    limited = router.route(_req(ask, budget=1000.0, urls=(PAGES[0],)))
+    assert limited.providers == unlimited.providers
+    assert limited.providers and limited.providers["extract"][0] == "jina"
+
+
+def test_a_budget_under_a_long_pages_cost_never_reads_with_a_backend_billed_by_length() -> None:
+    ask = _req(f"extract the table from {PAGES[0]}", budget=0.0015, urls=(PAGES[0],))
+    decision = DataDrivenRouter().route(ask)  # over the mean the ranking reads, under what a long page costs
+    assert decision.providers and "jina" not in decision.providers["extract"]
 
 
 def test_two_rows_for_one_browse_tier_are_refused() -> None:
