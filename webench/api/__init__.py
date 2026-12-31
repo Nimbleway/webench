@@ -66,6 +66,7 @@ from webench.api.router_build import (
 )
 from webench.api.router_build_providers import BuildMethodTableRequest, MethodTableOutcome, build_method_table
 from webench.api.runtime import Runtime, ToolsFactory
+from webench.api.runtime import _export as export_env
 from webench.api.setup import read_ids, validate_request
 from webench.api.site_export import SiteExportOutcome, SiteExportRequest, export_site
 from webench.api.validation import plan_validation, replay, validate, validation_runtime
@@ -150,6 +151,7 @@ __all__ = [
     "exit_code_for_judge",
     "exit_code_for_questions",
     "evaluate_router",
+    "export_env",
     "export_site",
     "exit_code_for_run",
     "judge",

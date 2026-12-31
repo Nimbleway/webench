@@ -36,9 +36,13 @@ What blocks what:
 - **Vendor keys:** every vendor config a run selects needs its key. A missing one stops the run before any call
   (`VendorKeysMissing`, naming each config and its env name) and is the dry run's `vendor keys` `NO`. Nothing is
   skipped for a missing key: set it, or narrow the run with `--vendor-configs`.
-- **Search:** needs `ANTHROPIC_API_KEY` for the answer writer (`[answer_writer]` in `vendor_configs.toml`).
+- **Search:** needs `ANTHROPIC_API_KEY` for the answer writer (`[answer_writer]` in `vendor_configs.toml`). Its
+  `results_as` says what the writer reads: `page_starts`, or `server_reply`, WebRouter's MCP server's own reply
+  (`docs/methodology.md`).
   `exa.research@*.reader` is Exa's deep search through WebRouter with the answer writer writing from its results, so
   a research run with it needs the writer's key too.
+- **WebRouter's own settings** (`WEB_ROUTER_*`) count from the shell only: a benchmark run doesn't apply one from
+  an env file. With `server_reply`, a shell one that changes the server's reply changes the run's hash.
 - **Judge:** web-evals (`judge/`). It needs `VALAR_API_KEY` and the keys of the vendors it checks facts on
   (`NIMBLE_API_KEY`, `EXA_API_KEY`, `PARALLEL_API_KEY`).
 
@@ -550,6 +554,9 @@ uv run webench release benchmark --out <folder> --max-usd <usd> [--reserve-usd <
   `benchmark_result.json` (`complete` or `incomplete`, why it stopped, each tool's board), written last.
 - **Resuming:** the same command on the same folder asks only what has no final answer and judges only what is
   unjudged: no answer is paid for twice. Exit 0 for `complete`, 1 for `incomplete`, 2 for a refusal.
+  A folder started with another answer writer or suite is refused before any call (the dry run's `run folder` `NO`).
+  With `server_reply`, so is one whose server replied differently: another WebRouter version, `WEB_ROUTER_*` shell
+  setting or credential value.
 - **`--results`** receives the folder without logs, locks and leftover temp files, `index.json` last; an incomplete
   benchmark is uploaded marked incomplete.
 

@@ -229,6 +229,11 @@ class SuiteFile(Record):
     sha256: str
 
 
+ResultsAs = Literal["page_starts", "server_reply"]
+"""How the answer writer reads a search's results: the first characters of each page (``tools.search.results_text``),
+or the reply an assistant gets from WebRouter's MCP server (``vendors.server_reply``)."""
+
+
 class AnswerWriterConfig(Record):
     """The one answer writer of a run: any LLM vendor and model, called through litellm."""
 
@@ -239,6 +244,8 @@ class AnswerWriterConfig(Record):
     temperature: float | None  # None: not sent, so the provider's default
     max_tokens: int = 1500
     results_chars: int = 30000
+    results_as: ResultsAs = "page_starts"
+    server_reply_sha256: str | None = None  # with "server_reply": vendors.server_reply.server_reply_sha256
 
 
 class WebToolBuild(NamedTuple):

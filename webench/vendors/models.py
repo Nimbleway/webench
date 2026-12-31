@@ -13,6 +13,8 @@ class SearchResult(Record):
     title: str
     url: str
     content: str
+    published_date: str | None = None
+    """Set for a vendor webench calls itself; WebRouter's own response keeps its dates in ``server_reply``."""
 
 
 class VendorOutput(Record):
@@ -28,3 +30,5 @@ class VendorOutput(Record):
     cost_source: CostSource | None = None
     latency_s: float
     request_id: str | None = None
+    server_reply: str | None = None
+    """What WebRouter's MCP server replies with these results, when the run's answer writer reads that."""

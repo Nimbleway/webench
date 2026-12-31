@@ -5,7 +5,7 @@ files, WebRouter's prices from its shipped table, and litellm's from its own mod
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from statistics import fmean
@@ -16,9 +16,10 @@ from webench.answer_writer import wire_model
 from webench.config import STATICS, VendorConfig
 from webench.errors import WebenchError
 from webench.llm import TokenPrice, offline_token_price
-from webench.models import AnswerWriterConfig, Response, Step
+from webench.models import AnswerWriterConfig, Response, ResultsAs, RunManifest, Step
 from webench.rules import final_responses
 from webench.store import RunFolder, read_jsonl
+from webench.store.files import read_json_record
 from webench.vendors.prices import PriceRowOf, price_for
 
 CHARS_PER_TOKEN = 4  # a rough English average, for an estimate only
@@ -32,16 +33,23 @@ def _readable_responses(folder: Path) -> list[Response]:
         return []
 
 
-def _ok_steps(folders: Iterable[Path]) -> Iterator[tuple[str, Step]]:
-    """Every step of every final ok response in ``folders`` (each folder once), with its vendor config hash. Final
-    only: a reconciled cost is a later line for the same response, and counts once."""
-    ok = (
-        response
-        for folder in dict.fromkeys(folders)
-        for response in final_responses(_readable_responses(folder)).values()
-        if response.status == "ok"
-    )
-    return ((response.vendor_config_hash, step) for response in ok for step in response.steps)
+def _results_as(folder: Path) -> ResultsAs:
+    """How the folder's answer writer read results; ``page_starts``, the only way there once was, when it has no
+    ``run.json`` that reads."""
+    try:
+        manifest = read_json_record(RunFolder(folder).manifest, RunManifest)
+    except (WebenchError, ValidationError, OSError):
+        manifest = None
+    return manifest.answer_writer.results_as if manifest else "page_starts"
+
+
+def _ok_steps(folder: Path) -> list[tuple[str, Step]]:
+    """Every step of every final ok response in ``folder``, with its vendor config hash. Final only: a reconciled cost
+    is a later line for the same response, and counts once."""
+    final = final_responses(_readable_responses(folder)).values()
+    return [
+        (response.vendor_config_hash, step) for response in final if response.status == "ok" for step in response.steps
+    ]
 
 
 def _mean(values: list[float]) -> float | None:
@@ -51,7 +59,8 @@ def _mean(values: list[float]) -> float | None:
 @dataclass(frozen=True)
 class RunsCostHistory:
     """The ok responses of every folder in ``folders``: the mean cost and latency of each vendor config's vendor
-    steps, and the mean cost of ``answer_writer_model``'s steps (another model's cost says nothing about this one).
+    steps, and the mean cost of ``answer_writer_model``'s steps in the folders whose writer read results the same way
+    (another model's cost says nothing about this one, nor does another length of results).
     A step with no cost is left out of the cost mean, never counted as 0."""
 
     costs: dict[str, list[float]] = field(default_factory=dict)
@@ -59,9 +68,9 @@ class RunsCostHistory:
     answer_writer_costs: list[float] = field(default_factory=list)
 
     @classmethod
-    def read(cls, folders: Iterable[Path], answer_writer_model: str) -> "RunsCostHistory":
-        steps = list(_ok_steps(folders))
-        vendor_steps = [(config_hash, step) for config_hash, step in steps if step.kind == "vendor"]
+    def read(cls, folders: Iterable[Path], answer_writer_model: str, results_as: ResultsAs) -> "RunsCostHistory":
+        steps = {folder: _ok_steps(folder) for folder in dict.fromkeys(folders)}
+        vendor_steps = [pair for found in steps.values() for pair in found if pair[1].kind == "vendor"]
         costs: defaultdict[str, list[float]] = defaultdict(list)
         latencies: defaultdict[str, list[float]] = defaultdict(list)
         for config_hash, step in vendor_steps:
@@ -69,7 +78,9 @@ class RunsCostHistory:
             costs[config_hash] += [] if step.cost_usd is None else [step.cost_usd]
         answer_writer_costs = [
             step.cost_usd
-            for _, step in steps
+            for folder, found in steps.items()
+            if _results_as(folder) == results_as
+            for _, step in found
             if step.kind != "vendor" and step.model == answer_writer_model and step.cost_usd is not None
         ]
         return cls(dict(costs), dict(latencies), answer_writer_costs)
