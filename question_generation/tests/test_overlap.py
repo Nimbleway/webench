@@ -62,6 +62,14 @@ def test_overlap_by_federal_register_document_across_hosts() -> None:
     assert kinds(found) == {"fr_document": ["new:3"]}
 
 
+def test_the_other_pages_of_a_joined_question_overlap_too() -> None:
+    joined = row("old", "One?", "https://example.com/a") | {"linked_urls": ["https://example.com/b", FEDREG]}
+    new = [row("n1", "Two?", "https://example.com/b"), row("n2", "Three?", GOV), row("n3", "Four?", "https://e.org/")]
+    assert kinds(overlap.find(overlap.index([joined]), new)) == {"source_url": ["n1"], "fr_document": ["n2"]}
+    again = row("n4", "Five?", "https://example.com/c") | {"linked_urls": ["https://example.com/a"]}
+    assert kinds(overlap.find(overlap.index([joined]), [again])) == {"source_url": ["n4"]}
+
+
 def test_an_empty_source_url_never_overlaps() -> None:
     earlier = [row("old:9", "An old question", "")]
     assert overlap.find(overlap.index(earlier), [row("new:9", "A new question", "")]) == []

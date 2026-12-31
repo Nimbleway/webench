@@ -5,6 +5,7 @@ import random
 from collections import defaultdict
 from dataclasses import dataclass
 
+from question_generation.builds import BuildRecipe
 from question_generation.modes import (
     BALANCED_MODES,
     BALANCED_STYLE_PICKS,
@@ -36,6 +37,10 @@ class Draw:
     diffs: list[str]
     styles: list[str]
     recipes: list[str]
+    picks: list[str | None]
+    """The styles a balanced cell draws from, None for no style."""
+    keeps_designs: bool = False
+    """A recipe file names the designs, so an event's own one doesn't replace them."""
 
 
 def draw(tool: str, cat: str, n_keep: int, mode: str, reference_date: str, rng: random.Random) -> Draw:
@@ -49,13 +54,37 @@ def draw(tool: str, cat: str, n_keep: int, mode: str, reference_date: str, rng: 
         diffs, recipes = ["hard"] * n, [PROBE_RECIPES[mode]] * n
     if mode in BALANCED_MODES:
         styles = ROUND3_STYLES[tool]
-        if tool == "search" and mode != "search_v21":
+        if tool == "search" and mode not in PROBE_RECIPES:
             recipes = (SEARCH_RECIPE_MIX.get(mode, DEFAULT_SEARCH_RECIPE_MIX) * n)[:n]
             rng.shuffle(recipes)
     elif mode in EFFORT_MODES:
         n_fresh, diffs, styles = n, ["hard"] * n, ROUND1_STYLES[tool]
     rng.shuffle(diffs)
-    return Draw(tool, cat, mode, reference_date, n, n_fresh, diffs, styles, recipes)
+    picks = BALANCED_STYLE_PICKS.get(mode) or [None, *styles]
+    return Draw(tool, cat, mode, reference_date, n, n_fresh, diffs, styles, recipes, picks)
+
+
+def draw_from_recipe(recipe: BuildRecipe, cat: str, n_keep: int, reference_date: str, rng: random.Random) -> Draw:
+    """A cell's counts for a recipe file: its difficulties and designs evenly, each in its own random order."""
+    n = math.ceil(n_keep * OVERSAMPLE)
+    share = FRESH_SHARE[cat] if recipe.fresh_share is None else recipe.fresh_share
+    diffs, designs = (list(recipe.difficulties) * n)[:n], (list(recipe.designs) * n)[:n]
+    rng.shuffle(diffs)
+    rng.shuffle(designs)
+    picks = list(recipe.styles)
+    return Draw(
+        recipe.tool,
+        cat,
+        recipe.name,
+        reference_date,
+        n,
+        round(n * share),
+        diffs,
+        [],
+        designs,
+        picks,
+        keeps_designs=True,
+    )
 
 
 def candidate(
@@ -75,7 +104,7 @@ def candidate(
         "event": e,
         "effort_design": effort,
         "round": d.mode,
-        "recipe": recipe,
+        "recipe": recipe if d.keeps_designs else e.get("recipe", recipe),
     }
 
 
@@ -86,8 +115,7 @@ def balanced(d: Draw, order: list[Event], rng: random.Random) -> list[Candidate]
     """
     fresh = ["fresh"] * d.n_fresh + ["evergreen"] * (d.n - d.n_fresh)
     writers = (["anthropic", "openai"] * d.n)[: d.n]
-    picks = BALANCED_STYLE_PICKS.get(d.mode) or [None, *d.styles]
-    styles = (picks * d.n)[: d.n]
+    styles = (d.picks * d.n)[: d.n]
     for xs in (fresh, writers, styles):
         rng.shuffle(xs)
     return [
@@ -114,7 +142,12 @@ def alternating(d: Draw, order: list[Event], start: int) -> list[Candidate]:
 
 
 def plan(
-    events: list[Event], tgt: dict[Cell, int], mode: str, rng: random.Random, reference_date: str
+    events: list[Event],
+    tgt: dict[Cell, int],
+    mode: str,
+    rng: random.Random,
+    reference_date: str,
+    recipe: BuildRecipe | None = None,
 ) -> list[Candidate]:
     """Candidates for every quota cell that has events, oversampled so the checks can drop some."""
     by_cat: defaultdict[str, list[Event]] = defaultdict(list)
@@ -124,8 +157,11 @@ def plan(
     for (tool, cat), n_keep in sorted(tgt.items()):
         if not by_cat[cat]:
             continue
-        d = draw(tool, cat, n_keep, mode, reference_date, rng)
+        if recipe is not None:
+            d = draw_from_recipe(recipe, cat, n_keep, reference_date, rng)
+        else:
+            d = draw(tool, cat, n_keep, mode, reference_date, rng)
         order = by_cat[cat][:]
         rng.shuffle(order)
-        cands += balanced(d, order, rng) if mode in BALANCED_MODES else alternating(d, order, len(cands))
+        cands += balanced(d, order, rng) if recipe or mode in BALANCED_MODES else alternating(d, order, len(cands))
     return cands

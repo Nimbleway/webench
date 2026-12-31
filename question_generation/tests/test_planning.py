@@ -58,6 +58,16 @@ def test_probe_modes_are_hard_with_their_recipe() -> None:
     assert {c["style_source"] for c in depth} <= {"widesearch", "deepsearchqa"}
 
 
+def test_an_event_made_for_a_recipe_keeps_it() -> None:
+    events = [make_event("gov/legal", "https://example.com/rule"), make_event("gov/legal", recipe="joined")]
+    cands = run("search_deep", {("search", "gov/legal"): 2}, events)
+    assert {(c["event"]["url"], c["recipe"]) for c in cands} == {
+        ("https://example.com/rule", "full_text"),
+        ("https://example.com/a", "joined"),
+    }
+    assert {(c["difficulty"], c["style_source"]) for c in cands} == {("hard", None)}
+
+
 def test_plan_is_deterministic_for_a_seed() -> None:
     assert run("round3", TARGETS["round3"]()) == run("round3", TARGETS["round3"]())
     assert run("round3", TARGETS["round3"]()) != run("round3", TARGETS["round3"](), seed=8)

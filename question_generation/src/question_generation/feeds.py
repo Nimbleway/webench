@@ -246,10 +246,10 @@ def nws_alerts(c: httpx.Client, category: str, feed: str) -> list[Event]:
 ARXIV_CATS = ("cs.CL", "astro-ph.EP", "q-bio.NC", "econ.GN")
 
 
-def arxiv(c: httpx.Client, category: str, feed: str) -> list[Event]:
+def arxiv(c: httpx.Client, category: str, feed: str, cats: tuple[str, ...] = ARXIV_CATS) -> list[Event]:
     """The newest submissions in a few arXiv categories."""
     out = []
-    for cat in ARXIV_CATS:
+    for cat in cats:
         params: dict[str, str | int] = {"search_query": f"cat:{cat}", "sortBy": "submittedDate", "max_results": 8}
         r = c.get("http://export.arxiv.org/api/query", params=params)
         for e in feedparser.parse(r.content).entries:
