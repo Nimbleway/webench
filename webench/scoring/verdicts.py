@@ -1,4 +1,4 @@
-"""web-evals' Judgement → a Verdict, and the estimated token cost."""
+"""web-evals' Judgement → a Verdict, and the estimated cost of its tokens and web calls."""
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -49,8 +49,10 @@ def judgement_to_verdict(
     scorer_version: str,
     reused: bool = False,
     price: JudgeTokenPrice,
+    web_calls_usd: float | None,
 ) -> Verdict:
-    """With ``reused``, only ``role == "judge"`` usage counts: the verifier's tokens were counted when gathered."""
+    """``web_calls_usd`` is what the fact-check's web calls cost, None when that isn't known. With ``reused``, only
+    ``role == "judge"`` usage counts, and the caller gives no web calls: the fact-check was counted when gathered."""
     usage = [row for row in judgement.usage if row.role == "judge"] if reused else list(judgement.usage)
     costs = usage_costs(usage, price)
     dimensions = judgement.dimensions
@@ -73,7 +75,7 @@ def judgement_to_verdict(
         or None,
         tokens_in=tokens_in(usage),
         tokens_out=sum(row.output_tokens for row in usage),
-        cost_usd=total_cost(costs),
+        cost_usd=total_cost((*costs, web_calls_usd)),
         judge_usage_costs=tuple(cost for row, cost in zip(usage, costs, strict=True) if row.role == "judge"),
         error=dimension_error or evidence.error,
         scored_at=datetime.now(UTC),

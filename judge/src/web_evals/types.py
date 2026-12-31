@@ -96,7 +96,8 @@ class Settings(CallSettings):
     )
     dependencies: dict[str, str] = Field(
         default_factory=dict,
-        description="Versions of the libraries that build every request (litellm, webrouter, boto3 when installed).",
+        description="Versions of the libraries that build every request (webrouter, and litellm and boto3 "
+        "when installed).",
     )
     web_evals: str = Field(
         description="The web-evals release that produced the result. Scores are comparable within one judge version "
@@ -190,7 +191,8 @@ class Judgement(Strict):
 class EvidenceTools(Protocol):
     """How the verifier searches the web and reads a page, returned as text. Raise ``web_evals.EvidenceAuthError`` when
     no later call can succeed either (a missing or rejected key, exhausted quota), and any other error for a failure of
-    this call alone, which the verifier works around.
+    this call alone, which the verifier works around. ``fetch`` raises ``web_evals.PageNotOpened`` when the
+    provider says that it could not open the page: no failed call, but no evidence of what the page states.
 
     ``search`` and ``fetch`` may be called from several threads at once (the tool calls of one verifier turn run
     together), so they must be safe to call concurrently.

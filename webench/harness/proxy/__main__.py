@@ -38,13 +38,15 @@ UPSTREAM_READ_TIMEOUT_S = 900.0
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Parses the flags (``--upstream-url`` with ``--bearer-env``, or ``--upstream-cmd`` with ``--pass-env``;
+    """Parses the flags (``--upstream-url`` with ``--bearer-env`` and
+    ``--max-reply-bytes``, or ``--upstream-cmd`` with ``--pass-env``;
     ``--hide-tools``; ``--strip-args tool:arg,arg`` repeated; ``--price nimble|webrouter``; ``--nimble-prices``;
     ``--budget``; ``--log``) and serves."""
     parser = argparse.ArgumentParser(prog="python -m webench.harness.proxy")
     upstream = parser.add_mutually_exclusive_group(required=True)
     upstream.add_argument("--upstream-cmd", type=json.loads, help="the upstream's stdio command, as a JSON list")
     upstream.add_argument("--upstream-url", help="the upstream's streamable HTTP URL")
+    parser.add_argument("--max-reply-bytes", type=int, help="the largest streamed reply taken from the upstream URL")
     parser.add_argument("--bearer-env", help="the environment variable holding the upstream URL's bearer token")
     parser.add_argument(
         "--pass-env", default="", help="variables the stdio upstream gets, comma-separated; it gets no other"
@@ -102,7 +104,9 @@ async def _proxy(args: argparse.Namespace, rules: ProxyRules) -> None:
         else:
             headers = {"Authorization": f"Bearer {os.environ[args.bearer_env]}"} if args.bearer_env else None
             http = await stack.enter_async_context(create_mcp_http_client(headers=headers))
-            transport = streamable_http_client(args.upstream_url, http_client=http)
+            transport = streamable_http_client(
+                args.upstream_url, http_client=http, max_sse_event_size=args.max_reply_bytes
+            )
             client = Client(transport, read_timeout_seconds=UPSTREAM_READ_TIMEOUT_S)
         await stack.enter_async_context(client)
         args.log.touch()  # the session reads a missing log as a server that never started

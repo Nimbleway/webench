@@ -1,11 +1,12 @@
 import io
 import json
+import re
 from pathlib import Path
 
 import pytest
 
-from fakes import JUDGE_MODEL, MODEL_ARGS, JudgeFakes, answers_file, read_rows
-from web_evals import Judge, cli
+from fakes import JUDGE_MODEL, MODEL_ARGS, JudgeFakes, answers_file, installed_litellm, read_rows
+from web_evals import Judge, LiteLLMUnavailable, cli
 from web_evals.clients.models.base import ProviderCallError
 
 
@@ -109,6 +110,40 @@ def test_check_names_the_right_key_for_each_kind_of_model(
     cli.main(["check", *MODEL_ARGS, "--model", model, "--evidence", "nimble"])
     roles = [line for line in capsys.readouterr().out.splitlines() if line.startswith(("judge", "verifier"))]
     assert len(roles) == 2 and all(label in line for line in roles)
+
+
+@pytest.mark.parametrize("model", ["gpt-4.1", "bedrock:zai.glm-5"])
+@pytest.mark.parametrize(
+    "command",
+    ["check", "score {answers}", "score {answers} --dry-run", "score {answers} --max-cost-usd 5"],
+)
+def test_without_litellm_a_model_that_needs_it_stops_with_the_install_command(
+    model: str, command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    installed_litellm(monkeypatch, None)
+    answers = _answers(tmp_path, json.dumps({"question": "q", "answer": "x"}))
+    with pytest.raises(SystemExit) as stopped:
+        cli.main([str(answers) if part == "{answers}" else part for part in command.split()] + ["--model", model])
+    assert stopped.value.code == 2
+    assert 'pip install "web-evals[litellm]"' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("installed", "works"), [("1.107.9", False), ("1.108.0", True), ("1.111.0", False)])
+def test_a_litellm_outside_the_extras_range_stops_with_the_install_command(
+    installed: str, works: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installed_litellm(monkeypatch, installed)
+    if works:
+        assert Judge(model="gpt-4.1").models["judge"] == "litellm:gpt-4.1"
+        return
+    with pytest.raises(LiteLLMUnavailable, match=re.escape(f'not {installed}: pip install "web-evals[litellm]"')):
+        Judge(model="gpt-4.1")
+
+
+def test_a_valar_judge_needs_no_litellm(monkeypatch: pytest.MonkeyPatch) -> None:
+    installed_litellm(monkeypatch, None)
+    monkeypatch.setenv("VALAR_API_KEY", "k")
+    Judge(model=JUDGE_MODEL).check()
 
 
 def test_a_missing_key_stops_the_run_before_any_answer(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
