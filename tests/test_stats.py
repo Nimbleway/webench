@@ -5,7 +5,7 @@ import statistics
 
 import pytest
 
-from webench.stats import estimate, nearest_rank, paired_bootstrap, wilson
+from webench.stats import estimate, nearest_rank, paired_bootstrap, ratio_bootstrap, wilson
 
 
 def reference_estimate(values: list[float]) -> tuple[float, float, float]:
@@ -55,3 +55,26 @@ def test_one_shared_prompt_is_never_significant() -> None:
     only = paired_bootstrap({"q1": 0.9}, {"q1": 0.8})
     assert only.n == 1 and only.ci95 == pytest.approx((0.1, 0.1))
     assert not only.significant
+
+
+def test_ratio_bootstrap_of_differences_over_ones_is_the_paired_bootstrap() -> None:
+    a = {f"p{i}": value for i, value in enumerate([0.9, 0.4, 0.7, 0.2, 0.8, 0.5])}
+    b = {f"p{i}": value for i, value in enumerate([0.5, 0.5, 0.6, 0.1, 0.9, 0.3])}
+
+    paired = paired_bootstrap(a, b, resamples=1000)
+    ratio = ratio_bootstrap({k: (a[k] - b[k], 1.0) for k in a}, resamples=1000)
+
+    assert (ratio.n, ratio.ratio, *ratio.ci95) == pytest.approx((paired.n, paired.mean_diff, *paired.ci95))
+
+
+def test_ratio_bootstrap_divides_the_sums() -> None:
+    found = ratio_bootstrap({"a": (1.0, 2.0), "b": (9.0, 10.0), "c": (1.0, 3.0), "d": (2.0, 5.0)})
+
+    assert found.ratio == pytest.approx(13 / 20)
+    assert found.ci95[0] < found.ratio < found.ci95[1]
+
+
+@pytest.mark.parametrize(("parts", "resamples"), [({}, 10), ({"a": (1.0, 1.0)}, 0)])
+def test_ratio_bootstrap_refuses_nothing_to_draw_from(parts: dict[str, tuple[float, float]], resamples: int) -> None:
+    with pytest.raises(ValueError, match="at least"):
+        ratio_bootstrap(parts, resamples=resamples)

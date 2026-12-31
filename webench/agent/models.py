@@ -7,7 +7,7 @@ conversation differently, and each rule is kept as it was:
 
 - Claude is done unless it stopped to use the tool. A turn that paused (``pause_turn``: a long built-in search) is
   sent again to let it finish, up to ``PAUSE_TURNS`` calls in all, as one turn.
-- GPT is done when a turn holds no function call.
+- GPT is done when a turn holds no function call. A reply that says it failed is a failed turn, not an empty answer.
 - A Bedrock model is done unless it stopped to use the tool.
 
 Three things differ on purpose from the runs this reproduces, which ``AGENTS.md`` lists with the reasons: a Claude
@@ -98,6 +98,10 @@ class MissingPackage(RuntimeError):
 
 class UnfinishedTurn(RuntimeError):
     """A Claude turn still paused (``pause_turn``) after its last resend: whatever text it holds is no answer."""
+
+
+class ReplyFailed(RuntimeError):
+    """An OpenAI reply that arrived with ``status: "failed"``. The message is the reply's own error code and message."""
 
 
 def claude_native_tools(model: str) -> list[dict[str, Any]]:
@@ -198,9 +202,13 @@ class GptSession:
             **_tools(self.tools),
             **sent,
         )
+        searches = _billable_searches(reply)
+        if getattr(reply, "status", None) == "failed":
+            error = ReplyFailed(f"{reply.error.code}: {reply.error.message}" if reply.error else "no reason given")
+            tokens_in, tokens_out = (reply.usage.input_tokens, reply.usage.output_tokens) if reply.usage else (0, 0)
+            raise TurnFailed(error, tokens_in, tokens_out, searches)
         self.previous_id = reply.id
         calls = [item for item in reply.output if getattr(item, "type", "") == "function_call"]
-        searches = _billable_searches(reply)
         requests = [ToolRequest(id=call.call_id, request=_request(call.arguments)) for call in calls]
         return ModelReply(reply.output_text, requests, reply.usage.input_tokens, reply.usage.output_tokens, searches)
 

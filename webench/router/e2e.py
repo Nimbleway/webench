@@ -198,6 +198,7 @@ def random_split(
             significant=n > 1 and (ci95[0] > 0 or ci95[1] < 0),
             seed=seed,
             resamples=resamples,
+            questions=n,
         ),
     )
 

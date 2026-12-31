@@ -23,20 +23,39 @@ OUT_OF_CREDIT = re.compile(
     r"|insufficient.?(credits?|funds|balance)",
     re.IGNORECASE,
 )
-# A refused request that is this request's own fault (its input too long or too large), not the account's: the judge
-# reports these as "fatal" (web-evals' ``provider_fatal``), but another request on the same account still works. A bare
-# HTTP 400 or ``invalid_request_error`` isn't enough: hosts send account-wide refusals that way too (a key of the wrong
-# kind, a ``max_tokens`` over the model's limit), and those fail every request.
-ONE_REQUEST_ONLY = re.compile(
-    r"HTTP 413\b|\(413\)|ContextWindowExceeded|prompt is too long|input is too long|too many (input )?tokens"
-    r"|context.?(length|window)|maximum context|request too large",
+# An account no request works on, whatever else its error says: a closed account's error can name a policy too.
+ACCOUNT_STOPPED = re.compile(
+    r"(organi[sz]ation|account)[^.]{0,40}(disabled|on.?hold|deactivated|suspended|terminated)"
+    r"|AccessDenied|invalid.?api.?key|insufficient.?quota|out of quota|exceed.{0,20}quota|quota.{0,20}exceeded"
+    r"|tokens per day|(HTTP |Error code: )429\b|rate_limit_exceeded",
     re.IGNORECASE,
 )
-# An account-wide refusal: a key missing or refused, or a model the host doesn't serve. Checked before
-# ONE_REQUEST_ONLY, since some hosts send these as a 400 too.
+# The code of a request refused under a policy. Checked before ACCOUNT_WIDE: the message beside it is about what was
+# asked ("unauthorized", "the model tried ..."), and its status can be 403.
+POLICY_CODE = re.compile(
+    r"content_filter|cyber_policy|bio_policy|misalignment_policy_violation|content_policy_violation"
+    r"|ResponsibleAIPolicyViolation",
+    re.IGNORECASE,
+)
+# An account-wide refusal: a key missing or refused, a model the host doesn't serve, or a throttled account. Checked
+# before ONE_REQUEST_ONLY, since some hosts send these as a 400 too, Bedrock's throttle says "Too many tokens", and
+# OpenAI's rate limit "Request too large".
 ACCOUNT_WIDE = re.compile(
-    r"HTTP (401|403)\b|authentication_error|permission_error|invalid.?api.?key|api.?key.*(missing|not set|needs)"
-    r"|unauthori[sz]ed|forbidden|\bmodel\b.{0,40}\b(not found|does not exist|unknown|not supported)",
+    r"(HTTP |Error code: )(401|403)\b|authentication_error|permission_error"
+    r"|api.?key.*(missing|not set|needs)|unauthori[sz]ed|forbidden"
+    r"|throttl|rate.?limit|tokens per min|please wait before trying again"
+    r"|\bmodel\b.{0,40}\b(not found|does not exist|unknown|not supported)",
+    re.IGNORECASE,
+)
+# A refused request that is this request's own fault (its input too long, too large or against a policy), not the
+# account's: the judge reports these as "fatal" (web-evals' ``provider_fatal``), but another request on the same account
+# still works. A bare HTTP 400 or ``invalid_request_error`` isn't enough: hosts send account-wide refusals that way too
+# (a key of the wrong kind, a ``max_tokens`` over the model's limit), and those fail every request.
+ONE_REQUEST_ONLY = re.compile(
+    r"(HTTP |Error code: )413\b|\(413\)|ContextWindowExceeded|prompt is too long|input is too long"
+    r"|too many (input )?tokens|input tokens exceeded|exceeds maximum length|string too long|string_above_max_length"
+    r"|context.?(length|window|limit)|maximum context|request.(body.)?too.large"
+    r"|content filtering policy|content management policy|usage policy",
     re.IGNORECASE,
 )
 # WebRouter's ``ProviderError.kind`` (or an HTTP status's) → how webench classifies and names it.
@@ -133,10 +152,13 @@ def is_out_of_credit(text: str) -> bool:
 
 def fails_one_request_only(text: str) -> bool:
     """Whether an error's text says only this request was refused (say, a prompt too long for the model), so the
-    same account can still serve the next one. Never true for billing, a missing or refused key."""
-    if is_out_of_credit(text) or ACCOUNT_WIDE.search(text):
+    same account can still serve the next one. The first that applies decides: an account that is out of credit or
+    can't be used, a policy's code, any other sign of an account-wide refusal, then this request's own fault."""
+    if is_out_of_credit(text) or ACCOUNT_STOPPED.search(text):
         return False
-    return ONE_REQUEST_ONLY.search(text) is not None
+    if POLICY_CODE.search(text):
+        return True
+    return ACCOUNT_WIDE.search(text) is None and ONE_REQUEST_ONLY.search(text) is not None
 
 
 def _http_status(exc: BaseException) -> int | None:

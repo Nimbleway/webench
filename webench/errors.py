@@ -804,9 +804,47 @@ class SiteExportRefused(WebenchError):
     """``webench site export`` can't write the site file from what it was given: the reason says what to change."""
 
 
+class ResultOfAnotherCandidate(WebenchError):
+    """A release run's folder holds another candidate than the one its result is about. ``next_step`` says
+    what to do."""
+
+    def __init__(self, result: str, about: str, folder: str, on_disk: str | None, next_step: str) -> None:
+        super().__init__(f"{result} is about candidate {about}, and {folder} holds candidate {on_disk}; {next_step}")
+
+
+class ReleaseCandidateDamaged(WebenchError):
+    """A file of a release run's candidate, its candidate.json included, is missing or isn't the one built.
+    ``next_step`` says what to do."""
+
+    def __init__(self, path: str, next_step: str) -> None:
+        super().__init__(f"{path}: missing, or not the file the run built; {next_step}")
+
+
 class StageMismatch(WebenchError):
     """A validation stage in a release run's folder ran on another candidate or baseline than its pilot: no verdict
     covers stages of different builds."""
+
+
+class GateThresholdsChanged(WebenchError):
+    """A validation stage asks for other gate thresholds than its candidate's first run past the pilot fixed: a limit
+    moved after a result is known decides nothing."""
+
+    def __init__(self, record: str, candidate: str, stage: str, changed: list[str]) -> None:
+        super().__init__(
+            f"{record}: the {stage} run of {candidate} fixed its gate thresholds, and the release file now has others "
+            f"({'; '.join(changed)}); put them back as they were, or give a new --out folder"
+        )
+
+
+class CheckedModelsChanged(WebenchError):
+    """A validation stage checks a candidate on other models or agent settings than its first run past the pilot: a
+    release that failed on one model must not pass on another."""
+
+    def __init__(self, record: str, candidate: str, stage: str, changed: list[str]) -> None:
+        super().__init__(
+            f"{record}: the {stage} run of {candidate} fixed the agent configs it is checked with, and this run has "
+            f"others ({'; '.join(changed)}); run on the same models and agent settings, or give a new --out folder"
+        )
 
 
 class OldRunFolder(WebenchError):
