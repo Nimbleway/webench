@@ -71,7 +71,7 @@ def test_errors_are_webench_errors() -> None:
         scored=0, partial=0, errors=0, timeouts=0, reused_evidence=0, skipped=0, stopped="HTTP 402", known_usd=0.0
     )
     stopped = ScoringStopped("HTTP 402", summary)
-    assert (stopped.reason, stopped.summary.stopped) == ("HTTP 402", "HTTP 402")
+    assert (str(stopped), stopped.summary.stopped) == ("HTTP 402", "HTTP 402")
     no_vendor = NoNeutralEvidenceVendor("nimble", ("nimble",))
     assert (no_vendor.answering_vendor, no_vendor.allowed) == ("nimble", ("nimble",))
     for e in (ScorerNotConfigured("no key"), stopped, no_vendor):
