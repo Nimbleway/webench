@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import Any, NamedTuple
+from typing import Any, Literal
 
 from web_evals.clients.evidence.blocklist import PAGE_WITHHELD, is_blocked, withheld
 from web_evals.clients.evidence.providers import PAGE_WITHOUT_TEXT
@@ -19,6 +19,7 @@ from web_evals.clients.models.payloads import ConverseReply
 from web_evals.errors import ErrorType, EvidenceAuthError, JudgeError, PageNotOpened
 from web_evals.observe import traced
 from web_evals.scoring.evidence.evidence_report import ReportVerification
+from web_evals.scoring.evidence.pages import Pages, words_in
 from web_evals.scoring.evidence.verdicts import url_key, urls_in
 from web_evals.scoring.judge_version import Budgets, EvidenceSettings
 from web_evals.scoring.prompt_data import quote
@@ -34,40 +35,72 @@ TOOL_ERROR_CHARS = 300
 CALL_LOG_CHARS = 160
 
 
-def _web_search(tools: EvidenceTools, args: dict[str, Any], budgets: Budgets) -> tuple[str, int]:
+@dataclass(frozen=True)
+class _Outcome:
+    """What came of one tool call."""
+
+    text: str  # the result for the model, or why there is none
+    # ``not_opened``: the provider said that it could not open the page. ``no_web_call``: a tool the version doesn't
+    # declare, a page the blocklist refused, or a search in a page for nothing.
+    status: Literal["done", "failed", "not_opened", "no_web_call"] = "done"
+    blocked: int = 0  # results the blocklist withheld (a search) or refused (a page read)
+    opened: str | None = None  # the URL of the page it read or searched
+
+
+def _web_search(tools: EvidenceTools, args: dict[str, Any], budgets: Budgets, pages: Pages | None) -> _Outcome:
     found = tools.search(
         str(args.get("query") or ""),
         max_results=int(args.get("max_results") or budgets.search_results),
         snippet_chars=budgets.snippet_chars,
     )
-    return found, withheld(found)
+    return _Outcome(found, blocked=withheld(found))
 
 
-def _fetch_page(tools: EvidenceTools, args: dict[str, Any], budgets: Budgets) -> tuple[str, int]:
-    # A benchmark answer key or dataset page is never read, whichever tools serve the call.
+def _refused(url: str) -> _Outcome:
+    """A benchmark answer key or dataset page is never read, whichever tools serve the call."""
+    return _Outcome(PAGE_WITHHELD.format(url=url), "no_web_call", blocked=1)
+
+
+def _fetch_page(tools: EvidenceTools, args: dict[str, Any], budgets: Budgets, pages: Pages | None) -> _Outcome:
     url = str(args.get("url") or "")
     if is_blocked(url):
-        return PAGE_WITHHELD.format(url=url), 1
+        return _refused(url)
+    if pages is not None:
+        return _Outcome(pages.show(url), opened=url)
     try:
-        return tools.fetch(url, page_chars=budgets.page_chars), 0
+        return _Outcome(tools.fetch(url, page_chars=budgets.page_chars), opened=url)
     except PageNotOpened:
-        return PAGE_WITHOUT_TEXT.format(url=url), 0
+        return _Outcome(PAGE_WITHOUT_TEXT.format(url=url), opened=url)
 
 
-# The code behind each tool a version may declare: called with the tool's input and the version's budgets, it returns
-# the result's text and how many results in it the blocklist withheld or refused.
-TOOL_HANDLERS: dict[str, Callable[[EvidenceTools, dict[str, Any], Budgets], tuple[str, int]]] = {
+def _find_in_page(tools: EvidenceTools, args: dict[str, Any], budgets: Budgets, pages: Pages | None) -> _Outcome:
+    assert pages is not None  # ``check_tools``
+    url = str(args.get("url") or "")
+    if is_blocked(url):
+        return _refused(url)
+    wanted = str(args.get("text") or "")
+    if not words_in(wanted):
+        return _Outcome("Give the text to look for.", "no_web_call")
+    return _Outcome(pages.find(url, wanted), opened=url)
+
+
+# The code behind each tool a version may declare: called with the tool's input, the version's budgets and, when they
+# have ``whole_page_chars``, the fact-check's pages.
+TOOL_HANDLERS: dict[str, Callable[[EvidenceTools, dict[str, Any], Budgets, Pages | None], _Outcome]] = {
     "web_search": _web_search,
     "fetch_page": _fetch_page,
+    "find_in_page": _find_in_page,
 }
 
 
 def check_tools(cfg: EvidenceSettings) -> None:
     """Raises ValueError when the version declares a tool (``evidence.tools``) the code has no handler for
-    (``TOOL_HANDLERS``)."""
+    (``TOOL_HANDLERS``), or ``find_in_page`` without the length of the pages it searches."""
     unknown = [t.name for t in cfg.tools if t.name not in TOOL_HANDLERS]
     if unknown:
         raise ValueError(f"the version declares tools with no handler: {unknown} (handled: {list(TOOL_HANDLERS)})")
+    if cfg.budgets.whole_page_chars is None and any(t.name == "find_in_page" for t in cfg.tools):
+        raise ValueError("the version declares find_in_page without budgets.whole_page_chars")
 
 
 def verifier_tools(cfg: EvidenceSettings) -> list[dict[str, Any]]:
@@ -78,77 +111,69 @@ def verifier_tools(cfg: EvidenceSettings) -> list[dict[str, Any]]:
     ]
 
 
-class _Outcome(NamedTuple):
-    text: str  # the result for the model, or why the call failed
-    failed: bool
-    blocked: int  # results the blocklist withheld (a search) or refused (a page read)
-
-
-def _call_tool(tools: EvidenceTools, tool_use: dict[str, Any], cfg: EvidenceSettings) -> _Outcome:
+def _call_tool(tools: EvidenceTools, tool_use: dict[str, Any], cfg: EvidenceSettings, pages: Pages | None) -> _Outcome:
     started = time.monotonic()
-    outcome = _outcome(tools, tool_use["name"], tool_use["input"], cfg)
+    outcome = _outcome(tools, tool_use["name"], tool_use["input"], cfg, pages)
     traced(
         "tool_call",
         tool=tool_use["name"],
         tool_use_id=tool_use.get("toolUseId"),
         input=tool_use["input"],
         output=outcome.text,
-        failed=outcome.failed,
+        failed=outcome.status == "failed",
         blocked=outcome.blocked,
         seconds=round(time.monotonic() - started, 2),
     )
     return outcome
 
 
-def _outcome(tools: EvidenceTools, name: str, args: dict[str, Any], cfg: EvidenceSettings) -> _Outcome:
-    handler = TOOL_HANDLERS.get(name)
-    if handler is None:
-        return _Outcome(cfg.tool_unknown.format(name=name), failed=False, blocked=0)
+def _outcome(
+    tools: EvidenceTools, name: str, args: dict[str, Any], cfg: EvidenceSettings, pages: Pages | None
+) -> _Outcome:
+    if name not in {tool.name for tool in cfg.tools}:
+        return _Outcome(cfg.tool_unknown.format(name=name), "no_web_call")
     try:
-        text, blocked = handler(tools, args, cfg.budgets)
+        return TOOL_HANDLERS[name](tools, args, cfg.budgets, pages)
     except EvidenceAuthError:
         raise
+    except PageNotOpened as exc:
+        return _Outcome(f"The page was not read: {exc}", "not_opened")
     except Exception as exc:  # noqa: BLE001 — tool errors go back to the model as text
-        return _Outcome(f"Tool error: {type(exc).__name__}: {str(exc)[:TOOL_ERROR_CHARS]}", failed=True, blocked=0)
-    return _Outcome(text, failed=False, blocked=blocked)
+        return _Outcome(f"Tool error: {type(exc).__name__}: {str(exc)[:TOOL_ERROR_CHARS]}", "failed")
 
 
 @dataclass
 class Ledger:
     """What the verifier's web calls did, kept as they run."""
 
+    pages: Pages | None = None  # the pages it read, for a version with ``whole_page_chars``
     calls: list[str] = field(default_factory=list)  # each web call: the tool's name and the start of its input
     tool_errors: int = 0  # how many of them failed
-    made_up: int = 0  # calls of a tool the version doesn't declare: no web call, but they use up the tool budget
+    no_web_calls: int = 0  # tool calls that made no web call, but use up the tool budget
     seen: set[str] = field(default_factory=set)  # normalised URLs it searched up or opened (``verdicts.url_key``)
-    opened: set[str] = field(default_factory=set)  # normalised URLs it opened (``fetch_page``)
+    opened: set[str] = field(default_factory=set)  # normalised URLs it opened (``fetch_page``, ``find_in_page``)
     blocked: int = 0  # search results withheld and page reads refused by the blocklist
-    refused_reads: int = 0  # page reads the blocklist refused: no web call, but they use up the tool budget
     hit_time_budget: bool = False  # the time budget ran out before the verifier wrote its report
 
     @property
     def budget_used(self) -> int:
-        """Tool calls counted against the version's ``max_tool_calls``: web calls, made-up tools and refused reads."""
-        return len(self.calls) + self.made_up + self.refused_reads
+        """Tool calls counted against the version's ``max_tool_calls``, whether they made a web call or not."""
+        return len(self.calls) + self.no_web_calls
 
     def record(self, tool_use: dict[str, Any], outcome: _Outcome) -> None:
-        """Count one call, and note the URLs it searched up or opened unless it failed. A blocked URL that other tools
-        let through still backs no verdict. A tool the verifier made up made no web call, and neither did a page read
-        the blocklist refused (counted in ``blocked``), so neither is one of ``calls``."""
-        if tool_use["name"] not in TOOL_HANDLERS:
-            self.made_up += 1
-            return
-        if tool_use["name"] == "fetch_page" and outcome.blocked:
-            self.blocked += outcome.blocked
-            self.refused_reads += 1
+        """Count one call, and note the URLs it searched up or opened unless it failed or the page would not open. A
+        blocked URL that other tools let through still backs no verdict."""
+        self.blocked += outcome.blocked
+        if outcome.status == "no_web_call":
+            self.no_web_calls += 1
             return
         self.calls.append(f"{tool_use['name']}:{json.dumps(tool_use['input'], ensure_ascii=False)[:CALL_LOG_CHARS]}")
-        if outcome.failed:
+        if outcome.status == "failed":
             self.tool_errors += 1
+        if outcome.status != "done":
             return
-        self.blocked += outcome.blocked
-        if tool_use["name"] == "fetch_page":
-            self.opened.add(url := url_key(str(tool_use["input"].get("url") or "")))
+        if outcome.opened is not None:
+            self.opened.add(url := url_key(outcome.opened))
             self.seen.add(url)
         self.seen.update(u for u in urls_in(outcome.text) if not is_blocked(u))
 
@@ -189,7 +214,11 @@ def verify_loop(
     Raises:
         JudgeError: its reply was unusable, or it ran past its budget; with the web calls it made (``tool_calls``).
     """
-    ledger = Ledger()
+    shown, whole = cfg.budgets.page_chars, cfg.budgets.whole_page_chars
+    searchable = any(tool.name == "find_in_page" for tool in cfg.tools)
+    ledger = Ledger(
+        pages=None if whole is None else Pages(tools, shown_chars=shown, whole_chars=whole, searchable=searchable)
+    )
     try:
         return _verify(verifier, tools, system, context, cfg, ledger)
     except JudgeError as error:
@@ -249,7 +278,9 @@ def _run_tools(
 ) -> list[str]:
     """Run one turn's calls together and record them; their results go back in the order the model asked for them."""
     # In a copy of this context each: the trace and step of the answer see the calls.
-    futures = [pool.submit(contextvars.copy_context().run, _call_tool, tools, tu, cfg) for tu in tool_uses]
+    futures = [
+        pool.submit(contextvars.copy_context().run, _call_tool, tools, tu, cfg, ledger.pages) for tu in tool_uses
+    ]
     outcomes = [f.result() for f in futures]
     for tu, outcome in zip(tool_uses, outcomes, strict=True):
         ledger.record(tu, outcome)

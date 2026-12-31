@@ -58,7 +58,8 @@ judge version, models and evidence provider it used.
   dimensions it scores; `JUDGE_VERSION` names the version runs use by default, `DIMENSIONS` its dimensions), and
   `versions/` (one JSON file per judge version holding all of its prompt text, each dimension prompt as sent).
   - `evidence/`: the fact-check the dimensions are scored with: `fact_check.py` (its stages, retried while every web
-    call failed), `verifier.py` (the verifier's tool loop and the code behind each tool), `verdicts.py` (the verifier's
+    call failed), `verifier.py` (the verifier's tool loop and the code behind each tool), `pages.py` (one fact-check's
+    pages, each read once and searched whole, for a version that reads whole pages), `verdicts.py` (the verifier's
     verdicts checked against the URLs it saw and the blocklist), `evidence_report.py` (the typed `EvidenceReport` the
     stages write and the dimensions read; imports nothing of ours), `report_text.py` (its sections as the dimension
     prompts read them) and `evidence_keys.py` (the frozen key and provider-pick rules).

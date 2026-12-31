@@ -22,6 +22,8 @@ from web_evals.clients.evidence.retries import CallFailed, with_retries
 from web_evals.errors import EvidenceAuthError, PageNotOpened
 
 PAGE_WITHOUT_TEXT = "Fetched {url} but it had no readable text."
+# The longest page Parallel is asked for by its excerpts; a longer one is asked for as full content.
+_EXCERPTS_CHARS = 8_000
 
 
 class EvidenceProvider(ABC):
@@ -161,7 +163,10 @@ class ParallelProvider(EvidenceProvider):
 
     def fetch(self, url: str, *, page_chars: int) -> str:
         # With no objective, the excerpts are the whole page (full_content stays empty unless asked for).
-        data = self._post("/v1/extract", {"urls": [url]})
+        request: dict[str, Any] = {"urls": [url]}
+        if page_chars > _EXCERPTS_CHARS:
+            request["advanced_settings"] = {"full_content": {"max_chars_per_result": page_chars}}
+        data = self._post("/v1/extract", request)
         parts: list[Any] = [
             r.get("full_content") or "\n".join(r.get("excerpts") or []) for r in data.get("results") or []
         ]

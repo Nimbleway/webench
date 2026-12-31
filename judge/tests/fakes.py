@@ -33,7 +33,7 @@ from web_evals.clients.models.bedrock_client import BedrockClient
 from web_evals.clients.models.payloads import ConverseReply
 from web_evals.scoring.evidence import fact_check
 from web_evals.scoring.evidence.evidence_report import EvidenceReport
-from web_evals.scoring.judge_version import JudgeVersion, RoleParams, load_version
+from web_evals.scoring.judge_version import JudgeVersion, RoleParams, ToolSpec, load_version
 from web_evals.scoring.replies import DimensionGrade
 from web_evals.scoring.roles import RoleCall
 
@@ -41,6 +41,41 @@ V1 = load_version(JUDGE_VERSION)
 # The model the tests judge with: v1.0's reference model, named as a user must name it (there is no default).
 JUDGE_MODEL = V1.reference_models.judge
 MODEL_ARGS = ("--model", JUDGE_MODEL)
+
+
+def with_evidence(version: JudgeVersion, *, budgets: dict[str, Any] | None = None, **settings: Any) -> JudgeVersion:
+    """``version`` with other ``evidence`` settings, and other ``budgets`` among them."""
+    evidence = version.evidence
+    changed = {"budgets": evidence.budgets.model_copy(update=budgets or {}), **settings}
+    return version.model_copy(update={"evidence": evidence.model_copy(update=changed)})
+
+
+FIND_IN_PAGE = ToolSpec(
+    name="find_in_page",
+    description="Search a whole web page.",
+    input_schema={
+        "type": "object",
+        "properties": {"url": {"type": "string"}, "text": {"type": "string"}},
+        "required": ["url", "text"],
+    },
+)
+# v1.0 with whole pages and the search in them, neither of which it has itself.
+WHOLE_PAGES = with_evidence(V1, budgets={"whole_page_chars": 1_000_000}, tools=[*V1.evidence.tools, FIND_IN_PAGE])
+# v1.0 with a claim list, a stage it doesn't have itself.
+CLAIM_LIST = with_evidence(
+    V1,
+    budgets={"max_claims": 12},
+    claim_list_prompt="""List up to {max_claims} claims of the answer to check.
+<question>
+{question}
+</question>
+<requirements>
+{requirements}
+</requirements>
+<answer>
+{answer}
+</answer>""",
+)
 
 # --------------------------------------------------------------------------- Converse replies
 
@@ -389,6 +424,16 @@ def recording(reply: dict[str, Any], sent: list[tuple[str, dict[str, Any]]]) -> 
 
 
 # --------------------------------------------------------------------------- the evidence stages on a fake verifier
+
+
+def search_in(page: str, text: str) -> str:
+    """What the verifier is told when it looks for ``text`` on ``page``, in a fact-check that does only that."""
+    look = tool_reply("find_in_page", {"url": "https://stats.example/table", "text": text})
+    final: dict[str, Any] = {"claims": [], "citation_checks": [], "summary": "ok"}
+    _, sent = gather([REQ, COMP, look, final], tools=FakeTools(page=page), version=WHOLE_PAGES)
+    [block] = sent[-1]["messages"][-1]["content"]
+    result: str = block["toolResult"]["content"][0]["text"]
+    return result.removeprefix("<tool_result>\n").removesuffix("\n</tool_result>")
 
 
 def gather(

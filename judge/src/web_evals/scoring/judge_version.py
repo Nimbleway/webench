@@ -144,6 +144,9 @@ class Budgets(_VersionPart):
     page_chars: int
     max_seconds: int
     answer_cited_only: bool
+    # Unset, a page is its first ``page_chars`` and one that couldn't be opened reads as empty (v1.0). Set, a page is
+    # read up to this length, ``fetch_page`` shows its first ``page_chars`` and ``find_in_page`` searches all of it.
+    whole_page_chars: int | None = None
 
 
 class ReportText(_VersionPart):
@@ -197,6 +200,8 @@ class EvidenceSettings(_VersionPart):
     metric_sections: dict[str, list[str]]  # the report sections each dimension reads
     score_without_evidence: list[str]  # dimensions still scored, from the answer alone, when evidence failed
     search_providers: list[str]
+    # When set, the verifier lists the claims to check with it before its first web call; unset, there is no such stage.
+    claim_list_prompt: str | None = None
 
 
 class SchemaFieldCheckText(_VersionPart):

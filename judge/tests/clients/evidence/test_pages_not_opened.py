@@ -1,4 +1,4 @@
-"""Page reads whose provider answered 200 and yet could not open the page."""
+"""Page reads whose provider answered 200 and yet could not open the page, and the length each read asks for."""
 
 from __future__ import annotations
 
@@ -174,6 +174,33 @@ def test_a_page_with_text_reads_as_its_text_whatever_the_provider_says_of_it(
 ) -> None:
     http.replies.append(FakeResponse(200, reply))
     assert router_evidence(provider, _no_search).fetch(URL) == "the page"
+
+
+@pytest.mark.parametrize(
+    ("provider", "page_chars", "body"),
+    [
+        ("exa", 8_000, {"urls": [URL], "text": {"maxCharacters": 8000}}),
+        ("exa", 1_000_000, {"urls": [URL], "text": {"maxCharacters": 1000000}}),
+        ("parallel", 8_000, {"urls": [URL]}),
+        (
+            "parallel",
+            8_001,
+            {"urls": [URL], "advanced_settings": {"full_content": {"max_chars_per_result": 8001}}},
+        ),
+        (
+            "parallel",
+            1_000_000,
+            {"urls": [URL], "advanced_settings": {"full_content": {"max_chars_per_result": 1000000}}},
+        ),
+        ("nimble", 1_000_000, {"url": URL, "formats": ["markdown"], "markdown_backend": "main_content"}),
+    ],
+)
+def test_a_page_read_asks_the_provider_for_the_length_it_needs(
+    provider: str, page_chars: int, body: dict[str, Any], http: FakeHTTP, router_evidence: RouterEvidence
+) -> None:
+    http.replies.append(FakeResponse(200, {"results": [{"text": "p", "excerpts": ["p"]}], "data": {"markdown": "p"}}))
+    router_evidence(provider, _no_search).fetch(URL, page_chars=page_chars)
+    assert [post["json"] for post in http.posts] == [body]
 
 
 @pytest.mark.parametrize(
