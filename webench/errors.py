@@ -704,6 +704,17 @@ class BaselineCannotRead(WebenchError):
         self.name = name
 
 
+class BaselineIgnoresArrivals(WebenchError):
+    """The candidate's method table has arrival times, which the baseline release's router code doesn't rank by."""
+
+    def __init__(self, version: str) -> None:
+        super().__init__(
+            f"method_table.json has arrival times (arrivals_s), which webrouter {version}'s router ignores, so the run "
+            "would test an order that never ships; validate against a release that ranks by them (--baseline), or use "
+            "--candidate-checkout"
+        )
+
+
 class IdenticalCandidate(WebenchError):
     """Every candidate file is byte for byte the baseline's: there is nothing to validate."""
 
