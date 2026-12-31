@@ -190,6 +190,29 @@ def test_a_number_cut_by_a_passages_border_is_not_found_by_its_part(at: int, on_
     assert search_in(page, text) == "Not found word for word in 3,000 characters."
 
 
+# --------------------------------------------------------------------------- the closest passage
+
+
+@pytest.mark.parametrize(
+    ("text", "on_page"),
+    [("$130.5B", "revenue of $130.5 billion"), ("130.5 billion", "revenue of $130.5B")],
+    ids=["letters-in-the-text", "letters-on-the-page"],
+)
+def test_the_passage_that_states_the_number_with_another_unit_is_the_closest(text: str, on_page: str) -> None:
+    says = {317: on_page}
+    page = _lines(0, 840, says)
+    assert len(page) == 84_000
+    assert search_in(page, text) == (
+        f"Not found word for word in 84,000 characters; the closest passages.\n\n[...] {_lines(312, 327, says)} [...]"
+    )
+
+
+def test_a_passage_that_states_a_longer_number_with_another_unit_is_not_the_closest() -> None:
+    page = _lines(0, 840, {317: "revenue of $2,130.5 billion"})
+    assert len(page) == 84_000
+    assert search_in(page, "$130.5B") == "Not found word for word in 84,000 characters."
+
+
 # --------------------------------------------------------------------------- thousands separators, dates and releases
 
 

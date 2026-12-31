@@ -200,6 +200,8 @@ class EvidenceSettings(_VersionPart):
     metric_sections: dict[str, list[str]]  # the report sections each dimension reads
     score_without_evidence: list[str]  # dimensions still scored, from the answer alone, when evidence failed
     search_providers: list[str]
+    # When set, the verifier lists the claims to check with it before its first web call; unset, there is no such stage.
+    claim_list_prompt: str | None = None
 
 
 class SchemaFieldCheckText(_VersionPart):

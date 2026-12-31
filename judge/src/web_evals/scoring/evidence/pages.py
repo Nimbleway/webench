@@ -43,6 +43,8 @@ _NUMBER = r"\d+(?:(?:(?<!\d{4}),(?=\d{3}(?!\d))|\.(?=\d))\d+)*"
 _WORD = re.compile(rf"{_NUMBER}|(?:[^\W\d_{_UNSPACED}]++[{_MARKS}]*+)++|[^\W\d_][{_MARKS}]*+")
 # A date or a release number, whose dots are punctuation.
 _DOTTED = re.compile(r"(?<!\d)\d++(?:\.\d++){2,}")
+# A number, and its unit when one directly follows it (optional, so that a number without one is read only once).
+_FIGURE = re.compile(rf"({_NUMBER})(?: ?([KMBT]|[BMT]N|thousand|million|billion|trillion)(?![^\W_]))?", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -98,8 +100,8 @@ class Pages:
         )
 
     def find(self, url: str, wanted: str) -> str:
-        """The passages of the page at ``url`` that hold the words of ``wanted`` (``words_in``) one after the
-        other. Raises what the page's read raises."""
+        """The passages of the page at ``url`` that hold the words of ``wanted`` (``words_in``) one after the other,
+        else those that hold most of them. Raises what the page's read raises."""
         text = self._text(url)
         return _search(text, wanted, self._length(text)) if text else _OPENED_WITHOUT_TEXT.format(url=url)
 
@@ -177,8 +179,21 @@ def _search(text: str, wanted: str, length: str) -> str:
         return [p for p in passages if phrase in f" {' '.join(page.words[p.first : p.stop + words_beyond])} "]
 
     # A text longer than the passages' overlap may be whole in none of them: it is then found where it starts.
-    found = holding(words_beyond=0) or holding(words_beyond=len(words) - 1)
-    if not found:
-        return f"Not found word for word in {length}."
-    heading = f"Found in {len(found)} passage(s) of {length}."
-    return "\n\n".join([heading, *(f"[...] {passage.text} [...]" for passage in found[:_MAX_PASSAGES])])
+    if found := holding(words_beyond=0) or holding(words_beyond=len(words) - 1):
+        heading = f"Found in {len(found)} passage(s) of {length}."
+        shown = found[:_MAX_PASSAGES]
+    else:
+        figures = {number.replace(",", "") for number, unit in _FIGURE.findall(wanted) if unit}
+        shown = _closest(passages, page.words, set(words), figures)
+        heading = f"Not found word for word in {length}{'; the closest passages' if shown else ''}."
+    return "\n\n".join([heading, *(f"[...] {passage.text} [...]" for passage in shown)])
+
+
+def _closest(passages: list[_Passage], words: list[str], wanted: set[str], figures: set[str]) -> list[_Passage]:
+    """The passages with the most of the ``wanted`` words, of those with at least half of them, in the page's order.
+    Of passages with equally many, those with one of the ``figures`` are chosen first: a page may write its unit another
+    way ("$130.5 billion" for "$130.5B")."""
+    shared = [len(wanted.intersection(words[p.first : p.stop])) for p in passages]
+    figure = [not figures.isdisjoint(words[p.first : p.stop]) for p in passages]
+    most = sorted(range(len(passages)), key=lambda i: (shared[i], figure[i]), reverse=True)[:_MAX_PASSAGES]
+    return [passages[i] for i in sorted(most) if shared[i] * 2 >= len(wanted)]
