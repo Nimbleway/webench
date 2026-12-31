@@ -117,8 +117,8 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   unknown. At the cap the judge finishes answers already in flight. The noise section survives a resume with no pending calls. After running
   more calls, `board` writes it back (`judge_noise.json` stays throughout).
 - **One scorer version per verdict file;** `board --scorer-version` picks one when a run has several.
-  `judge --exclude-evidence <vendor>` writes to a file of its own; `judge` names it when an evidence vendor refuses
-  its key.
+  `judge --exclude-evidence <vendor>` writes to a file of its own; `judge` suggests it when an evidence vendor has no
+  key, or refuses its key or account (401, 402), with how many scored answers it judges, and bills, again.
 
 ## Checking the judge
 
