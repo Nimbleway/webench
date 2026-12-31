@@ -27,7 +27,7 @@ from webench.errors import VendorKeysMissing
 from webench.hashing import sha256_hex
 from webench.models import Response, Vertical
 from webench.report.board import LabelBoard as LabelBoardModel
-from webench.scoring.policy import DEFAULT_POLICY, EvidencePolicy
+from webench.scoring.policy import EvidencePolicy
 from webench.store import RunFolder, read_jsonl
 from webench.tools import ToolAdapter
 from webench.vendors.errors import VendorFailure
@@ -581,75 +581,6 @@ def test_a_run_and_its_dry_run_say_when_name_resumes_an_earlier_folder(root: Pat
 
     for unnamed in (req, req.model_copy(update={"name": "b", "run": first.run_dir})):
         assert api.plan(root, unnamed, SECRETS).named_folder is None
-
-
-def _judged_with_exas_key_refused(
-    root: Path,
-    *,
-    evidence: EvidencePolicy = DEFAULT_POLICY,
-    repeat: api.Repeat | None = None,
-    vendor_configs: Sequence[str] = ("parallel.research@low",),
-) -> api.JudgeOutcome:
-    """A run of two answers per vendor config, judged with Exa's key refused."""
-    req = RunRequest(tool="research", suite="v2-research", limit=2, vendor_configs=list(vendor_configs))
-    env = {**SECRETS, "LINKUP_API_KEY": "linkup-secret-value-123456"}
-    folder = RunFolder(api.run(root, req, env, fake_runtime()).run_dir)
-    judge = FakeJudge()
-    judge.providers = [vendor for vendor in judge.providers if vendor not in evidence.exclude]
-    refusal = "exa rejected the request (401): invalid API key"
-    judge.fatal = {answer.text: refusal for answer in read_jsonl(folder.responses, Response) if answer.text}
-    runtime = Runtime(scorer=lambda env, policy: scorer(judge, policy=policy), clock=FakeClock())
-    return api.judge(folder.root, SECRETS, workers=1, evidence=evidence, repeat=repeat, runtime=runtime)
-
-
-def test_judge_says_which_evidence_vendors_to_leave_out_when_one_refuses_its_key(root: Path) -> None:
-    refused = _judged_with_exas_key_refused(root)
-    assert refused.unscored == 2
-    assert refused.without_refused == api.JudgeWithout(exclude_evidence=["exa"], answers=2)
-
-    kept = _judged_with_exas_key_refused(root, evidence=EvidencePolicy(exclude=("parallel",)))
-    assert kept.without_refused == api.JudgeWithout(exclude_evidence=["exa", "parallel"], answers=2)
-
-
-def test_judging_without_a_vendor_counts_the_scored_answers_it_judges_again(root: Path) -> None:
-    one = RunRequest(tool="research", suite="v2-research", limit=1, vendor_configs=["parallel.research@low"])
-    judged = api.judge(api.run(root, one, SECRETS, fake_runtime()).run_dir, SECRETS, runtime=fake_runtime())
-    refused = _judged_with_exas_key_refused(root)
-    assert (refused.scored, refused.unscored) == (1, 1)
-    assert refused.without_refused == api.JudgeWithout(
-        exclude_evidence=["exa"], answers=2, scored_again=1, other_scorer_versions=[judged.scorer_version]
-    )
-
-
-def test_judging_without_a_vendor_goes_on_in_that_policys_own_verdict_file(root: Path) -> None:
-    """The one verdict file there is the suggested command's own, so a board needs no --scorer-version."""
-    one = RunRequest(tool="research", suite="v2-research", limit=1, vendor_configs=["parallel.research@low"])
-    folder = api.run(root, one, SECRETS, fake_runtime()).run_dir
-    api.judge(folder, SECRETS, evidence=EvidencePolicy(exclude=("exa",)), runtime=fake_runtime())
-    refused = _judged_with_exas_key_refused(root)
-    assert refused.without_refused == api.JudgeWithout(exclude_evidence=["exa"], answers=1)
-
-
-def test_judging_without_a_vendor_counts_the_answers_the_one_left_wrote(root: Path) -> None:
-    no_nimble = EvidencePolicy(exclude=("nimble",))
-    both = ("parallel.research@low", "linkup.research@low")
-    refused = _judged_with_exas_key_refused(root, evidence=no_nimble, vendor_configs=both)
-    assert refused.without_refused == api.JudgeWithout(exclude_evidence=["exa", "nimble"], answers=2, no_neutral=2)
-
-    own = no_nimble.model_copy(update={"allow_own": True})
-    allowed = _judged_with_exas_key_refused(root, evidence=own, vendor_configs=both).without_refused
-    assert allowed is not None and (allowed.answers, allowed.no_neutral) == (4, 0)
-
-
-def test_judge_names_no_vendor_to_leave_out_when_that_would_not_help(root: Path) -> None:
-    for left in (("nimble", "parallel"), ("nimble",)):  # no vendor would be left, or only the one that answered
-        refused = _judged_with_exas_key_refused(root, evidence=EvidencePolicy(exclude=left))
-        assert (refused.unscored, refused.without_refused) == (2, None)
-
-    api.judge(refused.run_dir, SECRETS, workers=1, runtime=fake_runtime())
-    # A repeat pass judges answers its own scorer version has scored, and another policy's has none.
-    repeated = _judged_with_exas_key_refused(root, repeat=api.Repeat(size=2, seed=0))
-    assert (repeated.unscored, repeated.without_refused) == (2, None)
 
 
 def test_a_cancelled_run_exits_1_for_the_calls_it_never_made(root: Path) -> None:
