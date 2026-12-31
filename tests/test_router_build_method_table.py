@@ -10,8 +10,7 @@ from web_router.types import SearchRequest
 from webrouter_data_driven.constants import DATA_DRIVEN_DATA_DIR
 from webrouter_data_driven.methods import checked_rows
 
-from tests.method_table_fakes import CARRIED, RESEARCH, ROOT, SEARCH, board_file, metric
-from tests.router_fakes import RELEASE_TOML
+from tests.method_table_fakes import CARRIED, RESEARCH, ROOT, SEARCH, board_file, build_request, metric
 from tests.storage_fakes import MemoryStore
 from webench import api
 from webench.cli.__main__ import run
@@ -24,18 +23,7 @@ from webench.router.modes import DEFAULT_DROPS_DEPTH, NO_BACKEND_YET, mode_body,
 
 @pytest.fixture
 def request_files(tmp_path: Path) -> api.BuildMethodTableRequest:
-    release = tmp_path / "release.toml"
-    release.write_text(
-        RELEASE_TOML + f'\n[method_table]\nversion = "0.2.0"\nmeasured = "WebBench"\ncarried_tools = ["extract"]\n'
-        f'min_attempted_share = 0.9\nmin_judged_share = 0.9\narms = ["{RESEARCH}", "{SEARCH}"]\n'
-    )
-    search = board_file(tmp_path / "search" / "board.json", "search", [metric(SEARCH)])
-    research = board_file(tmp_path / "research.json", "research", [metric(RESEARCH)], created_at="2026-01-03T00:00:00Z")
-    previous = tmp_path / "previous.json"
-    previous.write_text(json.dumps({"rows": [CARRIED]}))
-    return api.BuildMethodTableRequest(
-        boards=[str(search.parent), str(research)], out=tmp_path / "out", previous=previous, release=release
-    )
+    return build_request(tmp_path)
 
 
 def test_cli_publishes_golden_rows_and_records_every_input(request_files: api.BuildMethodTableRequest) -> None:

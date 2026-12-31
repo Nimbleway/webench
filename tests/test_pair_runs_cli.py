@@ -62,9 +62,18 @@ def vendor(monkeypatch: pytest.MonkeyPatch) -> FakeRouter:
 
     @asynccontextmanager
     async def tools(env: Mapping[str, str], configs: VendorConfigs) -> AsyncIterator[Mapping[Vertical, ToolAdapter]]:
+        api.export_env(env)
         writer = AnswerWriter(configs.answer_writer, completion=FakeCompletion(), cost=lambda _: 0.001)
         http = FakeHttp(FakeHttpResponse(200, JINA_BODY))
-        yield build_tools(CallContext(router=router, http=http, answer_writer=writer, price_for=price_for))
+        yield build_tools(
+            CallContext(
+                router=router,
+                http=http,
+                answer_writer=writer,
+                price_for=price_for,
+                results_as=configs.answer_writer.results_as,
+            )
+        )
 
     def offline() -> api.Runtime:
         return api.Runtime(
@@ -239,3 +248,15 @@ def test_run_continues_a_folder_made_before_pairs_as_the_ordinary_run_it_is(root
     assert planned_then_run(webench, "run", "search", "--run", str(legacy), "--vendor-configs", SEARCH) == legacy
     assert answered(legacy) == {SEARCH: LIMIT}
     assert "pair_tools" not in json.loads(RunFolder(legacy).manifest.read_text()) or not recorded(legacy).pair_tools
+
+
+def test_a_run_and_its_later_resume_agree_on_a_credential_only_the_env_file_holds(root: Path, webench: Webench) -> None:
+    """The server masks the credential's value in its reply, whose digest is part of the run's hash."""
+    toml = root / "vendor_configs.toml"
+    toml.write_text(toml.read_text().replace('results_as = "page_starts"', 'results_as = "server_reply"'))
+    (root / ".env").write_text("BRIGHTDATA_ZONE=search\n")
+    unpair_the_suite(root)
+    folder = planned_then_run(webench, "run", "research", "--suite", "pairs", "--vendor-configs", RESEARCH)
+    code, resumed = webench("run", "research", "--run", str(folder), "--vendor-configs", RESEARCH)
+    assert code == 0, resumed
+    assert folder_of(resumed) == folder

@@ -30,7 +30,9 @@ def _http() -> FakeHttp:
 
 async def test_webrouter_search_maps_output() -> None:
     router = FakeRouter(search_returns=search_response())
-    out = await search_vendor(EXA_HIGH, "Who won?", router=router, http=_http(), price_for=price_for)
+    out = await search_vendor(
+        EXA_HIGH, "Who won?", router=router, http=_http(), price_for=price_for, results_as="page_starts"
+    )
     assert out == VendorOutput(
         vendor="exa",
         tool="search",
@@ -53,7 +55,9 @@ async def test_webrouter_search_maps_output() -> None:
 
 async def test_webrouter_search_no_results_is_not_an_error() -> None:
     router = FakeRouter(search_returns=search_response(n=0))
-    out = await search_vendor(EXA_HIGH, "Who won?", router=router, http=_http(), price_for=price_for)
+    out = await search_vendor(
+        EXA_HIGH, "Who won?", router=router, http=_http(), price_for=price_for, results_as="page_starts"
+    )
     assert out.results == []
 
 
@@ -82,7 +86,7 @@ async def test_webrouter_research_maps_output() -> None:
 async def test_direct_search_estimated_cost(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("JINA_API_KEY", "jina-test-key")
     router, http = FakeRouter(), _http()
-    out = await search_vendor(JINA, "Who won?", router=router, http=http, price_for=price_for)
+    out = await search_vendor(JINA, "Who won?", router=router, http=http, price_for=price_for, results_as="page_starts")
     assert out.results == [SearchResult(title="J1", url="https://j.com/1", content="jd1")]
     assert (out.cost_usd, out.cost_source, out.raw) == (0.002, "estimated", JINA_BODY)
     assert router.calls == []
@@ -93,7 +97,9 @@ async def test_direct_search_estimated_cost(monkeypatch: pytest.MonkeyPatch) -> 
 async def test_direct_search_costs_the_configs_own_price_when_it_has_one(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("JINA_API_KEY", "jina-test-key")
     priced = JINA.model_copy(update={"price_usd": 0.0005})
-    out = await search_vendor(priced, "Who won?", router=FakeRouter(), http=_http(), price_for=price_for)
+    out = await search_vendor(
+        priced, "Who won?", router=FakeRouter(), http=_http(), price_for=price_for, results_as="page_starts"
+    )
     assert (out.cost_usd, out.cost_source) == (0.0005, "estimated")
 
 

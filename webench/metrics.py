@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Literal, get_args
 
+from webench.arrivals import arrivals
 from webench.models import (
     MEASURED_COST_SOURCES,
     AgentConfig,
@@ -50,6 +51,8 @@ class VendorConfigResult(Record):
     measured_cost_share: float | None = None
     tier: int | None = None  # the board's statistical tier under ``all_asked`` (report.tiers); None when unscored
     tier_both_scored: int | None = None  # the same under ``both_scored``
+    # how many seconds each asked question took the vendor, in rising order; None, last, for one never answered
+    arrivals_s: tuple[float | None, ...] | None = None
 
 
 UNKNOWN = "unknown"  # a web call WebRouter gave no method or router for
@@ -138,6 +141,7 @@ def vendor_config_result(
         answer_writer_cost_per_query_usd=_cost(writer_steps),
         cost_source=_cost_source(vendor_steps),
         measured_cost_share=_measured_share(vendor_steps),
+        arrivals_s=arrivals([response for response in responses if response.status in ("ok", "vendor_error")]),
     )
 
 

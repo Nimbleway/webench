@@ -23,6 +23,8 @@ class RouterE2ERequest(Record):
     """The Research config of the pair; the run's only one when unset."""
     out: Path | None = None
     """Where router_e2e.json is written; the run folder when unset."""
+    threshold_sweep: tuple[float, ...] = ()
+    """Research thresholds to score offline for the two-stage router, without changing the candidate."""
 
 
 class Answer(Record):
@@ -69,6 +71,14 @@ class RandomSplit(Record):
     """The router's quality minus the random split's, over the same resampled questions."""
 
 
+class ThresholdSweep(Record):
+    router: str
+    """The router whose research threshold was varied."""
+    threshold: float
+    policy: Policy
+    random_split: RandomSplit
+
+
 class RouterE2E(Record):
     schema_version: int = ROUTER_E2E_SCHEMA
     run_hash: str
@@ -84,6 +94,8 @@ class RouterE2E(Record):
     """Questions excluded because an answer is missing, the rendered questions differ, or a score is missing."""
     policies: tuple[Policy, ...]
     random_splits: tuple[RandomSplit, ...]
+    threshold_sweep: tuple[ThresholdSweep, ...] = ()
+    """Offline scores for requested Router 1 research thresholds, when a candidate has a depth model."""
 
     def to_bytes(self) -> bytes:
         return (self.model_dump_json(indent=2) + "\n").encode()

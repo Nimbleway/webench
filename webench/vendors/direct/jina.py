@@ -18,4 +18,4 @@ async def search(query: str, max_results: int, env: dict[str, str], http: HttpCl
         },
     )
     response.raise_for_status()
-    return response, search_results(rows_at(response.json(), "data"), "url", "description", "content")
+    return response, search_results(rows_at(response.json(), "data"), "url", "description", "content", date="date")

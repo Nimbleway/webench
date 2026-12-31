@@ -54,8 +54,12 @@ def _export(env: Env) -> None:
     """WebRouter, litellm, web-evals and the Valar gateway read keys from the process environment: make it ``env``,
     the environment the key checks read, so a run calls with the keys it checked (not a stale shell value). A key
     under a name WebRouter doesn't read is also set under the one it does, unless ``env`` has that one too.
+    A setting of WebRouter's own (``WEB_ROUTER_*``) counts from the shell only.
+
+    The CLI does this once, before a command loads anything: the server masks credentials in its reply, so with
+    ``results_as`` ``server_reply`` a later export would change the configs' hashes halfway through the command.
     WebRouter's own answer cache is switched off: a cached reply has no raw body for the judge to read and no price."""
-    os.environ.update(env)
+    os.environ.update({name: value for name, value in env.items() if not name.startswith("WEB_ROUTER_")})
     os.environ.update({read: env[name] for name, read in _WEBROUTER_NAMES.items() if name in env and read not in env})
     os.environ.pop(WEBROUTER_CACHE_SETTING, None)
 
@@ -89,6 +93,7 @@ async def _production_tools(env: Env, configs: config.VendorConfigs) -> AsyncIte
                 answer_writer=AnswerWriter(configs.answer_writer),
                 price_for=price_for,
                 secrets=tuple(secret_values(env)),
+                results_as=configs.answer_writer.results_as,
             )
             yield build_tools(context)
     finally:
@@ -106,7 +111,12 @@ async def _production_searcher(env: Env, configs: config.VendorConfigs) -> Async
 
         async def search(chosen: config.VendorConfig, query: str) -> Any:
             return await search_vendor(
-                chosen, query, router=cast(Any, router), http=cast(Any, http), price_for=price_for
+                chosen,
+                query,
+                router=cast(Any, router),
+                http=cast(Any, http),
+                price_for=price_for,
+                results_as="page_starts",
             )
 
         yield search

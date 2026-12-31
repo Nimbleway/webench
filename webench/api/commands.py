@@ -116,7 +116,7 @@ def plan(root: Path, request: RunRequest, env: Env | None = None, *, prices: Pri
     folders = [setup.run_dir, *sorted(path for path in runs_dir(root).glob("*") if path.is_dir())]
     report = dry_run(
         calls,
-        history=RunsCostHistory.read(folders, writer_model),
+        history=RunsCostHistory.read(folders, writer_model, answer_writer.results_as),
         prices=prices or ListPrices(),
         key_checker=_EnvKeys(env),
         per_vendor_concurrency=setup.configs.concurrency,
