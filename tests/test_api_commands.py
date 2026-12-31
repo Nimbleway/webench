@@ -558,9 +558,10 @@ def test_a_blank_answer_is_named_as_the_answer_writers_and_needs_retry_failed(ro
     folder = RunFolder(api.run(root, req, SECRETS, fake_runtime()).run_dir)
     *_, answered = read_jsonl(folder.responses, Response)
     failed = {"status": "our_error", "text": None, "failed_step": "answer_writer", "error_kind": "empty"}
-    folder.responses.write_text(answered.model_copy(update={**failed, "error": "blank"}).model_dump_json() + "\n")
+    error = f"blank {SECRETS['PARALLEL_API_KEY']}"  # a stored key value is masked on its way out too
+    folder.responses.write_text(answered.model_copy(update={**failed, "error": error}).model_dump_json() + "\n")
     resumed = api.run(root, req, SECRETS, fake_runtime())
-    assert resumed.rows[0].first_our_error == "answer writer, empty: blank"
+    assert resumed.rows[0].first_our_error == "answer writer, empty: blank ***"
     assert (resumed.counts.our_error, resumed.needs_retry_failed) == (1, 1)
 
     retried = api.run(root, req.model_copy(update={"retry_failed": True}), SECRETS, fake_runtime())
