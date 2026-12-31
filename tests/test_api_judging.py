@@ -25,8 +25,10 @@ def _judged_with_exas_key_refused(
     evidence: EvidencePolicy = DEFAULT_POLICY,
     repeat: api.Repeat | None = None,
     vendor_configs: Sequence[str] = ("parallel.research@low",),
+    run_meanwhile: Sequence[str] = (),
 ) -> api.JudgeOutcome:
-    """A run of two answers per vendor config, judged with Exa's key refused."""
+    """A run of two answers per vendor config, judged with Exa's key refused. ``run_meanwhile``: vendor configs
+    another ``run`` adds to the folder once the judge has stopped."""
     req = RunRequest(tool="research", suite="v2-research", limit=2, vendor_configs=list(vendor_configs))
     folder = RunFolder(api.run(root, req, ENV, fake_runtime()).run_dir)
     judge = FakeJudge()
@@ -34,6 +36,8 @@ def _judged_with_exas_key_refused(
     judge.fatal = {answer.text: refusal for answer in read_jsonl(folder.responses, Response) if answer.text}
 
     def build(env: Mapping[str, str], policy: EvidencePolicy) -> Scorer:
+        if run_meanwhile and "exa" in policy.exclude:
+            api.run(root, req.model_copy(update={"vendor_configs": list(run_meanwhile)}), ENV, fake_runtime())
         judge.providers = [vendor for vendor in FakeJudge().providers if vendor not in policy.exclude]
         return scorer(judge, policy=policy)
 
@@ -89,6 +93,11 @@ def test_judging_without_a_vendor_counts_the_answers_the_one_left_wrote(root: Pa
     own = no_nimble.model_copy(update={"allow_own": True})
     allowed = _judged_with_exas_key_refused(root, evidence=own, vendor_configs=both).without_refused
     assert allowed is not None and (allowed.answers, allowed.no_neutral) == (4, 0)
+
+
+def test_answers_a_run_adds_while_judging_count_as_unscored(root: Path) -> None:
+    refused = _judged_with_exas_key_refused(root, run_meanwhile=["linkup.research@low"])
+    assert refused.without_refused == api.JudgeWithout(exclude_evidence=["exa"], answers=4)
 
 
 def test_judge_suggests_nothing_that_would_only_judge_scored_answers_again(root: Path) -> None:

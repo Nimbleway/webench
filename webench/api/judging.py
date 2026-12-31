@@ -6,7 +6,7 @@ from pathlib import Path
 
 from webench.api.models import Env, JudgeOutcome, JudgePlan, JudgeWithout
 from webench.api.runtime import Runtime
-from webench.models import Response, RunManifest, Verdict
+from webench.models import Response, Verdict
 from webench.rules import counted_verdicts, final_responses, unjudged
 from webench.scoring.locked import score_under_lock
 from webench.scoring.policy import DEFAULT_POLICY, EvidencePolicy
@@ -22,12 +22,11 @@ from webench.vendors.keys import secret_values, vendor_key_missing
 def _judging_without_refused(
     first_error: str | None,
     folder: RunFolder,
-    manifest: RunManifest,
     env: Env,
     *,
     evidence: EvidencePolicy,
     evidence_vendors: Collection[str],
-    unscored: Collection[str],
+    scored: Collection[str],
     runtime: Runtime,
 ) -> JudgeWithout | None:
     """When ``first_error`` says one of the ``evidence_vendors`` refused: what judging without it takes, and without
@@ -43,17 +42,19 @@ def _judging_without_refused(
     scorer = runtime.scorer(env, policy)
     version = scorer.scorer_version
     todo = responses_to_score(folder, version, first_pass(folder, version))
+    # Read after the answers: a run may have added a vendor config since judging started.
+    vendor_configs = read_manifest(folder).vendor_configs
     judged = [
         response
         for response in todo
-        if policy.lets_any_check(scorer.evidence_vendors, [manifest.vendor_configs[response.vendor_config_hash].vendor])
+        if policy.lets_any_check(scorer.evidence_vendors, [vendor_configs[response.vendor_config_hash].vendor])
     ]
-    if not any(response.response_id in unscored for response in judged):
+    if all(response.response_id in scored for response in judged):
         return None
     return JudgeWithout(
         exclude_evidence=list(policy.exclude),
         answers=len(judged),
-        scored_again=sum(response.response_id not in unscored for response in judged),
+        scored_again=sum(response.response_id in scored for response in judged),
         no_neutral=len(todo) - len(judged),
         other_scorer_versions=[other for other in folder.scorer_versions() if other != version],
     )
@@ -111,11 +112,10 @@ def judge(
         else _judging_without_refused(
             first_error,
             folder,
-            manifest,
             env,
             evidence=evidence,
             evidence_vendors=scorer.evidence_vendors,
-            unscored=left.response_ids,
+            scored=ok.difference(left.response_ids),
             runtime=runtime,
         ),
         first_error=redact(first_error) if first_error else None,
