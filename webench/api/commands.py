@@ -165,10 +165,12 @@ async def _run_calls(
 
 
 def _first_our_error(responses: Sequence[Response], redact: Callable[[str], str]) -> str | None:
-    """``auth: HTTP 401: ...``, with ``answer writer`` before the kind when it's what failed; None with no our_error."""
-    failed = next((response for response in responses if response.status == "our_error"), None)
-    if failed is None:
+    """``auth: HTTP 401: ...``, with ``answer writer`` before the kind when it's what failed; None with no our_error.
+    One that a resume asks again comes before a blank reply, which has its own advice (``first_blank_error``)."""
+    failures = sorted((r for r in responses if r.status == "our_error"), key=retried_only_on_request)
+    if not failures:
         return None
+    failed = failures[0]
     writer = "answer writer, " if failed.failed_step == "answer_writer" else ""
     return redact(f"{writer}{failed.error_kind}: {failed.error}")
 
@@ -199,6 +201,7 @@ def _outcome(
             )
         )
     every = list(mine.values())
+    blanks = [r for r in every if r.status == "our_error" and retried_only_on_request(r)]
     return RunOutcome(
         run_dir=folder.root,
         counts=_counts(every),
@@ -207,7 +210,8 @@ def _outcome(
         not_run=len(asked - mine.keys()),
         stopped=tally.stopped if tally else None,
         spent_usd=tally.spent_usd if tally else 0,
-        needs_retry_failed=sum(r.status == "our_error" and retried_only_on_request(r) for r in every),
+        needs_retry_failed=len(blanks),
+        first_blank_error=_first_our_error(blanks, redact),
         named_folder=setup.named_folder,
     )
 

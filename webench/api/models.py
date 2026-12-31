@@ -77,6 +77,7 @@ class RunOutcome(Record):
     stopped: str | None = None  # why no new vendor call started: the spend cap was reached
     spent_usd: float = 0  # this call's known spend (vendor and answer writer); an earlier one's isn't in it
     needs_retry_failed: int = 0  # the our_error calls a resume asks again only with ``--retry-failed``
+    first_blank_error: str | None = None  # why the first of those failed, redacted
     # the new folder ``--name`` asked for, when ``run_dir`` is an earlier one of the same questions, resumed instead
     named_folder: str | None = None
 

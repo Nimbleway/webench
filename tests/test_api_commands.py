@@ -564,6 +564,19 @@ def test_a_blank_answer_is_named_as_the_answer_writers_and_needs_retry_failed(ro
     assert resumed.rows[0].first_our_error == "answer writer, empty: blank ***"
     assert (resumed.counts.our_error, resumed.needs_retry_failed) == (1, 1)
 
+    # Another failure of the same config: each kind needs its own advice, so neither hides the other.
+    refused = VendorFailure("ours", "auth", status_code=401, message="HTTP 401: no")
+
+    @asynccontextmanager
+    async def tools(env: Mapping[str, str], configs: object) -> AsyncIterator[Mapping[Vertical, ToolAdapter]]:
+        yield {"research": FakeTool("research", defaultdict(lambda: FakeVendor([refused])))}
+
+    runtime = Runtime(tools=tools, clock=FakeClock(), sleeper=FakeSleeper())
+    both = api.run(root, req.model_copy(update={"limit": 2}), SECRETS, runtime)
+    assert (both.counts.our_error, both.needs_retry_failed) == (2, 1)
+    assert both.rows[0].first_our_error == "auth: HTTP 401: no"
+    assert both.first_blank_error == "answer writer, empty: blank ***"
+
     retried = api.run(root, req.model_copy(update={"retry_failed": True}), SECRETS, fake_runtime())
     assert (retried.counts.ok, retried.needs_retry_failed) == (1, 0)
 

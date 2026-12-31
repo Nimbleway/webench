@@ -5,6 +5,10 @@ from webench.api import JudgeWithout, Plan, RunOutcome
 ERROR_CHARS = 300  # how much of a failed call's error to print: a vendor's can be a whole page
 
 
+def _one_line(error: str) -> str:
+    return " ".join(error.split())[:ERROR_CHARS]
+
+
 def print_run_dir(out: Plan | RunOutcome) -> None:
     """The run's folder, and a note when it isn't the one ``--name`` asked for."""
     print(out.run_dir)
@@ -26,7 +30,7 @@ def print_run(out: RunOutcome) -> None:
             f"  {row.vendor_config:28} {counts.ok} ok, {counts.vendor_error} vendor_error, {counts.our_error} our_error"
         )
         if row.first_our_error:
-            print(f"    first our_error: {' '.join(row.first_our_error.split())[:ERROR_CHARS]}")
+            print(f"    first our_error: {_one_line(row.first_our_error)}")
     if out.stopped:
         print(f"stopped: {out.stopped}")
     if out.not_run:
@@ -40,8 +44,9 @@ def print_run(out: RunOutcome) -> None:
         print("Some vendor calls ended pending or never ran: run the same command with --run <folder> to resume.")
     if out.needs_retry_failed:
         print(
-            f"{out.needs_retry_failed} blank answer-writer replies aren't asked again by a plain resume. If the "
-            "error names max_tokens, raise it in vendor_configs.toml and start a new run: this folder can't be "
+            f"{out.needs_retry_failed} blank answer-writer replies aren't asked again by a plain resume. The "
+            f"first: {_one_line(out.first_blank_error or 'no reason recorded')}\n"
+            "If it names max_tokens, raise it in vendor_configs.toml and start a new run: this folder can't be "
             "resumed with another max_tokens. If not, resume with --run <folder> --retry-failed, which asks "
             "vendor_error calls again too."
         )
