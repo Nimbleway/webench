@@ -9,10 +9,10 @@ from typing import Any
 import pytest
 
 from tests.fixtures import SCORER, T0, manifest, prompt, response, verdict
-from tests.router_fakes import RELEASE_TOML, write_datasets, write_release
-from webench.api.router_build import BuildToolTableRequest, build_tool_table
+from tests.router_fakes import RELEASE_TOML, write_datasets, write_jsonl, write_manifest, write_release
+from webench.api.router_build import BuildToolTableRequest, build_stage2, build_tool_table
 from webench.cli import __main__ as cli
-from webench.errors import NotAPairedRun
+from webench.errors import NotAPairedRun, ThresholdSweepUnavailable
 from webench.hashing import sha256_hex
 from webench.models import Prompt, Response, RunManifest, Verdict
 from webench.report.board import RunData
@@ -40,6 +40,26 @@ benchmark_test = "test.jsonl"
 [router_e2e]
 seed = 0
 resamples = 200
+"""
+
+STAGE2 = """
+[stage2]
+version = "0.2.0"
+inputs = ["train.jsonl", "train_synthetic.jsonl"]
+labels = ["search", "extract", "research", "browse"]
+benchmark_slice = "benchmark"
+extra_sources = ["synthetic"]
+excluded_sources = ["licensed_out"]
+question_runs = ["first", "second"]
+test_question_runs = ["held"]
+features = ["answer_type", "constraints"]
+research_label = "research"
+question_weight = 0.3
+min_term_rows = 2
+regularization_c = 4.0
+max_iterations = 4000
+tolerance = 0.0001
+threshold = 0.5
 """
 
 
@@ -275,11 +295,33 @@ class _Clock:
         return T0
 
 
-def build_candidate(tmp_path: Path, settings: str = ROUTER_E2E) -> tuple[Path, Path]:
-    release = write_release(
-        tmp_path / "release.toml", RELEASE_TOML.replace("min_count = 2", "min_count = 1") + settings
-    )
+def _add_depth_inputs(datasets: Path) -> Path:
+    questions = {
+        "first": [
+            {"query": "Compare electric cars", "tool": "research"},
+            {"query": "Held out question?", "tool": "search"},
+        ],
+        "second": [
+            {"query": "compare ELECTRIC cars!", "tool": "research"},
+            {"query": "What is the capital of France?", "tool": "search"},
+        ],
+        "held": [{"query": "held-out QUESTION", "tool": "search"}],
+    }
+    names = ["train.jsonl", "train_synthetic.jsonl"]
+    for run, rows in questions.items():
+        name = f"v2/{run}/kept.jsonl"
+        (datasets / name).parent.mkdir(parents=True)
+        write_jsonl(datasets / name, rows)
+        names.append(name)
+    return write_manifest(datasets, names)
+
+
+def build_candidate(tmp_path: Path, settings: str = ROUTER_E2E, *, depth: bool = False) -> tuple[Path, Path]:
+    text = RELEASE_TOML.replace("min_count = 2", "min_count = 1") + (STAGE2 if depth else "") + settings
+    release = write_release(tmp_path / "release.toml", text)
     datasets = write_datasets(tmp_path / "data")
+    if depth:
+        datasets = _add_depth_inputs(datasets)
     request = BuildToolTableRequest(
         datasets=str(datasets),
         cache=tmp_path / "cache",
@@ -288,6 +330,8 @@ def build_candidate(tmp_path: Path, settings: str = ROUTER_E2E) -> tuple[Path, P
         trained_at=date(2026, 12, 1),
     )
     build_tool_table(tmp_path, request)
+    if depth:
+        build_stage2(tmp_path, request)
     return tmp_path / "candidate", release
 
 
@@ -302,6 +346,38 @@ def test_the_command_scores_every_policy_and_writes_router_e2e_json(tmp_path: Pa
     assert [s["router"] for s in data["random_splits"]] == ["table"]
     assert data["candidate_files"] and data["scorer_version"] == SCORER
     assert (data["seed"], data["resamples"]) == (0, 200)
+
+
+def test_threshold_sweep_scores_depth_thresholds_without_changing_the_candidate(tmp_path: Path) -> None:
+    candidate, release = build_candidate(tmp_path, depth=True)
+    before = (candidate / "stage2.json").read_bytes()
+    run = write_run(tmp_path / "run")
+    request = RouterE2ERequest(run=run, candidate=candidate, release=release, threshold_sweep=(0.01, 0.99))
+    result = router_e2e(request).result
+    assert (candidate / "stage2.json").read_bytes() == before
+    assert [row.threshold for row in result.threshold_sweep] == [0.01, 0.99]
+    assert [row.policy.name for row in result.threshold_sweep] == ["two_stage@0.01", "two_stage@0.99"]
+    assert {row.random_split.router for row in result.threshold_sweep} == {"two_stage@0.01", "two_stage@0.99"}
+    assert all(row.policy.n == result.n for row in result.threshold_sweep)
+    assert result.threshold_sweep[0].policy.research_share > result.threshold_sweep[1].policy.research_share
+
+
+def test_threshold_sweep_needs_a_depth_model(tmp_path: Path) -> None:
+    candidate, release = build_candidate(tmp_path)
+    request = RouterE2ERequest(
+        run=write_run(tmp_path / "run"), candidate=candidate, release=release, threshold_sweep=(0.7,)
+    )
+    with pytest.raises(ThresholdSweepUnavailable, match="stage2"):
+        router_e2e(request)
+
+
+def test_threshold_sweep_rejects_values_outside_probability_range(tmp_path: Path) -> None:
+    candidate, release = build_candidate(tmp_path, depth=True)
+    request = RouterE2ERequest(
+        run=write_run(tmp_path / "run"), candidate=candidate, release=release, threshold_sweep=(0.0, 1.0)
+    )
+    with pytest.raises(ThresholdSweepUnavailable, match="0 < threshold < 1"):
+        router_e2e(request)
 
 
 def test_out_in_a_folder_that_is_not_there_yet_is_written(tmp_path: Path) -> None:
@@ -535,3 +611,25 @@ def test_cli_prints_the_policy_table(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert "always_search" in output and "vs random" in output
     assert "both costs known" not in output  # every answer here has a cost
     assert f"wrote {run / ROUTER_E2E_FILE}" in output
+
+
+def test_cli_prints_threshold_sweep(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    candidate, release = build_candidate(tmp_path, depth=True)
+    run = write_run(tmp_path / "run")
+    argv = [
+        "router",
+        "e2e",
+        "--run",
+        str(run),
+        "--candidate",
+        str(candidate),
+        "--release",
+        str(release),
+        "--threshold-sweep",
+        "0.5",
+        "0.7",
+    ]
+    assert cli.run(argv, root=tmp_path) == 0
+    output = capsys.readouterr().out
+    assert "threshold sweep" in output
+    assert "0.70" in output
