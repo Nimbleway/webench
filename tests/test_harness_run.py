@@ -261,7 +261,7 @@ def test_ask_harness_stops_at_the_spend_cap_and_counts_unknown_costs_apart(tmp_p
 
     assert codex_folder != folder
     assert len(codex_agent.seen) == 1
-    assert "OPENAI_API_KEY" not in codex_agent.seen[0].env
+    assert not {"OPENAI_API_KEY", "CODEX_API_KEY"} & set(codex_agent.seen[0].env)
     assert codex_agent.seen[0].env["NIMBLE_API_KEY"] == KEYS["NIMBLE_API_KEY"]
     assert (codex_tally.answered, codex_tally.not_asked) == (1, 3)
     assert codex_tally.stopped is not None and "no known cost" in codex_tally.stopped

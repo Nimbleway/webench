@@ -49,7 +49,10 @@ def test_frozen_subset_reproduces_historical_rows_but_cannot_build_a_release(tmp
                 continue
             arm = provider["name"].replace(".", f".{method}@")
             points[arm] = Measure(
-                provider["quality"]["mean"], round(provider["cost"]["per_request_usd"], 5), provider["latency"]["p50_s"]
+                provider["quality"]["mean"],
+                round(provider["cost"]["per_request_usd"], 5),
+                provider["latency"]["p50_s"],
+                arrivals_s=None,
             )
 
     release = read_release(request.release).method_table

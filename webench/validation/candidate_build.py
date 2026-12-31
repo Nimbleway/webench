@@ -7,7 +7,8 @@ WebRouter's source, before any question is asked.
    sha256 PyPI publishes (``BaselineSource``): WebRouter's own up to 0.19, else the ``webrouter-data-driven``
    version the release pins.
 3. Each candidate file replaces the baseline's file of the same name in a copy of that source. A file the baseline's
-   manifest doesn't name is refused: that WebRouter couldn't read it. A file the candidate lacks is kept.
+   manifest doesn't name is refused: that WebRouter couldn't read it. So is a method table with arrival times when
+   the baseline's code doesn't rank by them. A file the candidate lacks is kept.
 4. ``manifest.json`` is rewritten: each replaced file's entry gets the new sha256 (and what the entry records from the
    file, re-read from it, as WebRouter's importer does), and the release gets its own name,
    ``<baseline release>+<candidate id>``, which every call it routes logs.
@@ -34,6 +35,7 @@ from pydantic import ValidationError
 
 from webench.errors import (
     BaselineCannotRead,
+    BaselineIgnoresArrivals,
     BaselineUnavailable,
     CandidateBuildFailed,
     CandidateFolderUnusable,
@@ -42,6 +44,7 @@ from webench.errors import (
 from webench.hashing import canonical_json, file_sha256, sha256_hex
 from webench.models import Record
 from webench.router.candidate import CANDIDATE_FILE, Candidate, parse_candidate, write_atomically
+from webench.router.method_table import METHOD_TABLE_FILE
 from webench.storage.folder import fetch_folder
 from webench.storage.objects import ObjectStore
 
@@ -200,6 +203,15 @@ def check_baseline_reads(baseline: Baseline, names: Iterable[str]) -> None:
         raise BaselineCannotRead(unread[0], baseline.version)
 
 
+def check_baseline_ranks(baseline: Baseline, files: Mapping[str, bytes]) -> None:
+    """BaselineIgnoresArrivals for a method table with arrival times over router code that never names them."""
+    if METHOD_TABLE_FILE not in files:
+        return
+    timed = any("arrivals_s" in row for row in json.loads(files[METHOD_TABLE_FILE])["rows"])
+    if timed and not any(b"arrivals_s" in code.read_bytes() for code in (baseline.tree / "src").rglob("*.py")):
+        raise BaselineIgnoresArrivals(baseline.version)
+
+
 def _entry(entry: dict[str, Any], data: bytes) -> dict[str, Any]:
     """A manifest entry for a replaced file: its sha256, and what else the entry records re-read from the file
     (``requests`` is the table's total, the rest the file's own keys)."""
@@ -265,6 +277,7 @@ def build_candidate(
     with fetch_folder(candidate_uri, cache=cache / "candidate-folders", store=ports.store) as folder:
         candidate, snapshot = checked_candidate(folder)
     check_baseline_reads(baseline, candidate.files)
+    check_baseline_ranks(baseline, snapshot)
     shipped = _entries(baseline.manifest())
     old = {name: file_sha256(baseline.data / name) for name in candidate.files}
     identical = all(old[name] == sha256 for name, sha256 in candidate.files.items())

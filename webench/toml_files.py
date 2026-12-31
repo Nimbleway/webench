@@ -6,6 +6,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
 
+from webench.field_errors import invalid_fields
+
 
 def load_toml_model[M: BaseModel](
     path: Path, model: type[M], error: Callable[[str], Exception], *, data: bytes | None = None
@@ -26,8 +28,4 @@ def load_toml_model[M: BaseModel](
     try:
         return model.model_validate(parsed)
     except ValidationError as e:
-        problems = "; ".join(
-            f"{'.'.join(map(str, problem['loc']))}: {problem['msg']}" if problem["loc"] else problem["msg"]
-            for problem in e.errors()
-        )
-        raise error(problems) from e
+        raise error(invalid_fields(e, show_keys=True)) from e

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Literal
 
 DATA_DRIVEN_ROUTER_NAME = "data-driven"
@@ -78,6 +80,22 @@ DATA_DRIVEN_REASON_BIG_CALL = "{reason}; {tool} instead of {was}, which would ta
 DATA_DRIVEN_REASON_TIERS = "{reason}; {tool} backends {order}, by the {measured} measures"
 """The reason's tail when the router ranks a measured method's backends and tiers from its method table."""
 
+DATA_DRIVEN_MARGINS: Mapping[str | None, float] = MappingProxyType(
+    {None: 3.0, "accurate": 0.0, "cheap": 5.0, "fast": 5.0}
+)
+"""By the preference: how many quality points below the best a tier may be and still count as its equal, for rows with
+arrival times. A call that prefers ``accurate`` has none: it asked for the best."""
+
+DATA_DRIVEN_IN_TIME_ORDERS: Mapping[str | None, str] = MappingProxyType(
+    {
+        None: "by the quality that arrives in time, the cheapest of the near-best first",
+        "accurate": "by the quality that arrives in time, the best first",
+        "cheap": "the cheapest near the best quality that arrives in time first",
+        "fast": "the fastest near the best quality that arrives in time first",
+    }
+)
+"""How tiers whose rows have arrival times are ranked, by the preference: what the reason says."""
+
 DATA_DRIVEN_ORDER_BUDGET = "best measured quality that fits the budget left first"
 """How backends are ranked under a budget with no preference: what the reason says."""
 
@@ -104,6 +122,13 @@ MSG_DATA_DRIVEN_METHOD_ROW = (
     "the row {row!r} needs an arm, a method it measures, a provider, an effort or null, a mode or null, and "
     "quality, cost and latency, each a finite number of 0 or more; a browse row also needs cost_p90, its "
     "90th-percentile cost per run, at or above its cost, and no other row may have one"
+)
+MSG_DATA_DRIVEN_ARRIVALS = (
+    "the row {arm!r} needs arrivals_s in rising order, one for each question it was asked: a finite number of 0 or "
+    "more, or null for a question it never answered"
+)
+MSG_DATA_DRIVEN_SOME_ARRIVALS = (
+    "only some of its {method} rows have arrivals_s; a method's rows all have them or none do"
 )
 MSG_DATA_DRIVEN_STAGE2 = "the data-driven router's search-or-research model is not usable: {why}."
 MSG_DATA_DRIVEN_STAGE2_SHAPE = (

@@ -13,10 +13,12 @@ first. Two rules then refine the first method:
 Under a cost budget, a research or browse call whose cheapest backend costs more than half the budget left runs search
 instead (extract, for a browse whose URL the call may read). A measured tier costs what its row says, any other backend
 what web-router's price list estimates; when nothing prices any of them, the call keeps its method. Otherwise its tier
-is the best measured quality that fits the budget left, which can be more than half of it.
+is the best measured quality that fits the budget left, which can be more than half of it, or for tiers with arrival
+times the first in :mod:`.in_time`'s order that fits.
 
 The method that runs then has its backends ranked from what a benchmark measured, the method table
-(:mod:`.methods`), with the tier as the call's ``effort`` or a vendor mode. A release with no search rows there
+(:mod:`.methods`), with the tier as the call's ``effort`` or a vendor mode. Rows that say how long their answers took
+are ordered by the quality that arrives in time (:mod:`.in_time`). A release with no search rows there
 ranks search from its provider table (:mod:`.providers`). :mod:`.lines` orders them: with no budget, the best
 quality for its cost (the cheapest tier as good as the best within the measures' confidence intervals); under a
 budget, the best quality that fits the budget left. ``optimize_for`` (or the older ``prefer``) walks the cost or
@@ -35,6 +37,7 @@ from typing import Any, cast, get_args
 from webrouter_data_driven.browse_rule import browse_rule
 from webrouter_data_driven.constants import (
     DATA_DRIVEN_BIG_CALL_SHARE,
+    DATA_DRIVEN_IN_TIME_ORDERS,
     DATA_DRIVEN_LAST_RESORT,
     DATA_DRIVEN_MODE_TIERED,
     DATA_DRIVEN_NEEDS_URL,
@@ -108,8 +111,9 @@ class DataDrivenRouter:
             prefer: The older name of ``optimize_for``: ``cheap``, ``fast`` or ``accurate``.
             optimize_for: How measured backends are ordered: ``cost``, ``speed``, ``quality`` or ``balanced``. It wins
                 over ``prefer``. Unset or ``balanced``, a request's own ``prefer`` is used; with neither, the best
-                quality for its cost goes first, or under a budget the best quality that fits it. A request that
-                carries its own ``optimize_for`` is ordered by that instead.
+                quality for its cost goes first, or under a budget the best quality that fits it (:mod:`.in_time`
+                orders tiers measured with arrival times). A request that carries its own ``optimize_for`` is ordered
+                by that instead.
 
         Raises:
             RouterConfigError: for a ``browse`` that is not a bool, or an unknown goal or preference.
@@ -175,6 +179,8 @@ class DataDrivenRouter:
         rows = tier_rows(req, self.methods.of(runs), prefer) if runs in DATA_DRIVEN_TIERED else []
         if not rows:
             return plain
+        if rows[0].arrivals_s:
+            order = DATA_DRIVEN_IN_TIME_ORDERS[prefer]
         reason = DATA_DRIVEN_REASON_TIERS.format(reason=reason, tool=runs, order=order, measured=self.methods.measured)
         return self._tiered(req, tools, rows, share, reason, prefer)
 

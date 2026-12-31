@@ -1,0 +1,10 @@
+{"count": 4, "results": [
+  {"title": "Schedule of Invented Application Fees", "document_number": "2026-30001", "publication_date": "2026-11-20",
+   "page_length": 5, "abstract": "The agency adjusts its fees."},
+  {"title": "Airworthiness Directives; Invented Airplanes", "document_number": "2026-30002",
+   "publication_date": "2026-11-19", "page_length": 4, "abstract": null},
+  {"title": "A Short Invented Rule", "document_number": "2026-30003", "publication_date": "2026-11-18",
+   "page_length": 2, "abstract": null},
+  {"title": "A Very Long Invented Rule", "document_number": "2026-30004", "publication_date": "2026-11-17",
+   "page_length": 80, "abstract": null}
+]}

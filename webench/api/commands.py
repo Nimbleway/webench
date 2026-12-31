@@ -116,7 +116,7 @@ def plan(root: Path, request: RunRequest, env: Env | None = None, *, prices: Pri
     folders = [setup.run_dir, *sorted(path for path in runs_dir(root).glob("*") if path.is_dir())]
     report = dry_run(
         calls,
-        history=RunsCostHistory.read(folders, writer_model),
+        history=RunsCostHistory.read(folders, writer_model, answer_writer.results_as),
         prices=prices or ListPrices(),
         key_checker=_EnvKeys(env),
         per_vendor_concurrency=setup.configs.concurrency,
@@ -256,14 +256,13 @@ def judge(
         else functools.partial(score_repeat, folder, scorer, repeat, clock=runtime.clock)
     )
     stopped: str | None
-    spent: float | None
     try:
         judge_pass.verdict_file.parent.mkdir(parents=True, exist_ok=True)
         with FileLock(judge_pass.verdict_file, owner=JUDGE_OWNER, clock=runtime.clock):  # a second judge is refused
             scored = score(vendor_of=vendor_of, workers=workers, max_usd=max_usd)
-        stopped, spent = scored.stopped, scored.cost_usd
+        stopped, spent = scored.stopped, scored.known_usd
     except ScoringStopped as error:
-        stopped, spent = error.reason, error.summary.cost_usd
+        stopped, spent = error.reason, error.summary.known_usd
     finals = _finals(folder)
     ok = {response.response_id for response in finals.values() if response.status == "ok"}
     if repeat is not None:
@@ -280,7 +279,7 @@ def judge(
         unscored=len(left.response_ids),
         first_error=redact(first_error) if first_error else None,
         judge_pass="first" if repeat is None else "repeat",
-        spent_usd=spent or 0,
+        spent_usd=spent,
     )
 
 

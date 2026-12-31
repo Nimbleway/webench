@@ -20,6 +20,27 @@ same questions to each selected config.
 Search answers are written by one fixed answer writer, so search vendors are compared on their results. Research
 vendors write their own answers, except configs marked as using the answer writer (`exa.research@*.reader`).
 
+`results_as` in `vendor_configs.toml` says what the answer writer reads of a search:
+
+- `page_starts` (the default): each result's title, address and first 2,500 characters.
+- `server_reply`: the reply an assistant gets from the `search` tool of WebRouter's MCP server. The installed server's
+  own code makes it from the vendor's response, so it is cut, and gives a date or a written answer, exactly as the
+  server does. A vendor webench calls directly (Bright Data, Firecrawl, Jina, Oxylabs) is put through the same code,
+  with the dates Jina gives. One part is left out for every vendor: the data APIs WebRouter lists beside its own
+  searches, which depend on the keys the machine holds. A `WEB_ROUTER_*` setting changes the reply only when the shell
+  sets it, not from an env file. An answer cites only the results the server kept in the reply. A `results_chars`
+  below the server's size limit for a reply is refused before any call.
+
+The two ways never share a run folder, nor the hash of a config the answer writer answers for; a research config that
+writes its own answers keeps its hash. The same holds for two servers that reply differently to webench's fixed sample
+searches: long pages, a written answer, more results than fit, short pages, and pages with no score or date. A
+difference none of these shows keeps the hash; `run.json` records the WebRouter version. The server masks each
+credential's value in its reply, so a credential that is an ordinary word can change the hash too.
+
+The server's reply also shows the answer writer the vendor's name, cost and time, which `page_starts` doesn't. That
+could affect the answer, so keep it in mind when comparing the two. `server_reply` hasn't been measured yet: there are
+no scores, costs or times to compare with `page_starts`.
+
 A research call through WebRouter records cost in this order. A call with none is left out of the mean.
 
 1. WebRouter's reported cost.
@@ -52,6 +73,7 @@ tiers separate most. A fresh reporting run is a new `webench run` of the suite, 
 
 ## Changelog
 
+- 2026-12-26. `results_as`: the answer writer can read the MCP server's own reply. The default is unchanged.
 - 2026-12-13. First public page: quality, cost, latency, the test-split board, and the command that writes each.
 
 ## Where the files are

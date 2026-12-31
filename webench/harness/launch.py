@@ -87,6 +87,8 @@ def _nimble_server(given: _ServerArgs) -> ServerLaunch:
         nimble.url,
         "--bearer-env",
         nimble.bearer_env,
+        "--max-reply-bytes",
+        str(nimble.max_reply_bytes),
         "--price",
         "nimble",
         "--nimble-prices",

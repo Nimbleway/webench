@@ -36,9 +36,13 @@ What blocks what:
 - **Vendor keys:** every vendor config a run selects needs its key. A missing one stops the run before any call
   (`VendorKeysMissing`, naming each config and its env name) and is the dry run's `vendor keys` `NO`. Nothing is
   skipped for a missing key: set it, or narrow the run with `--vendor-configs`.
-- **Search:** needs `ANTHROPIC_API_KEY` for the answer writer (`[answer_writer]` in `vendor_configs.toml`).
+- **Search:** needs `ANTHROPIC_API_KEY` for the answer writer (`[answer_writer]` in `vendor_configs.toml`). Its
+  `results_as` says what the writer reads: `page_starts`, or `server_reply`, WebRouter's MCP server's own reply
+  (`docs/methodology.md`).
   `exa.research@*.reader` is Exa's deep search through WebRouter with the answer writer writing from its results, so
   a research run with it needs the writer's key too.
+- **WebRouter's own settings** (`WEB_ROUTER_*`) count from the shell only: a benchmark run doesn't apply one from
+  an env file. With `server_reply`, a shell one that changes the server's reply changes the run's hash.
 - **Judge:** web-evals (`judge/`). It needs `VALAR_API_KEY` and the keys of the vendors it checks facts on
   (`NIMBLE_API_KEY`, `EXA_API_KEY`, `PARALLEL_API_KEY`).
 
@@ -89,6 +93,7 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   only the configs its table names for the tiers it asks, and refuses a tier no selected config answers. `--labels`, `--ids` and `--limit` aren't recorded: pass them again. One writer per folder.
 - **`run` exits 1** when a call ended `our_error` or `pending`, or never ran: resume it. **`judge` exits 1** when a
   response couldn't be scored and prints the first reason; usually a judge or evidence vendor is out of credit.
+  Run again, `judge` takes the answers no attempt has tried first, then those that failed the fewest times.
 - **Per-label boards:** `board --labels` slices the run's answers by the suite's labels file as it is now, so
   runs of different labels can share one folder. Each `summary-<label>.md` names the label's prompts that weren't run.
 - **Tiers:** the board puts each scored vendor config of a tool in a statistical tier: tier 1 is the quality leader
@@ -106,8 +111,8 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   difference for repeated answers in the board's test split. With no such answers it removes any stale noise file.
   Each pass uses (mean − 1) / 9 over the scored dimensions listed for its tool in the report.
   `judge --dry-run` shows the answers a pass would judge and their estimated cost. Each priced verifier or judge
-  usage row counts toward `--max-usd`, even when another row has an unknown price. At the cap the judge
-  finishes answers already in flight. The noise section survives a resume with no pending calls. After running
+  usage row counts toward `--max-usd`, and so do a fact-check's web calls at list price, even when another cost is
+  unknown. At the cap the judge finishes answers already in flight. The noise section survives a resume with no pending calls. After running
   more calls, `board` writes it back (`judge_noise.json` stays throughout).
 - **One scorer version per verdict file;** `board --scorer-version` picks one when a run has several.
 
@@ -162,6 +167,108 @@ manifest raises `DatasetChanged`. It has no labels or `[tier_hint]`; its `manife
 webench.net are such a dataset (`v2-search`, `v2-research`), not files in this repo. No bucket, host or path is a default anywhere:
 commands take them as inputs. `vendors.keys.require_keys` checks keys before a command spends anything and names every
 missing one (a vendor's `VENDOR_KEYS` entry counts as set when any one of its groups is); no command calls it yet.
+
+## Which questions may test what
+
+A question can't confirm a choice it helped to make, and a closed question may not be asked, counted or tuned on.
+`webench questions` keeps a register of every use, and compares a planned use with it. No key, no paid call.
+
+```sh
+uv run webench questions record --register <file> --use built --subject method_table.json --questions <source> ...
+uv run webench questions record --register <file> --use closed --subject "final set" --questions <source> ...
+uv run webench questions check --register <file> --questions <source> ... [--tests method_table.json stage2.json] [--out <json>]
+uv run webench questions uses --register <file>
+```
+
+- **A source** is a run folder (the questions it has a response to), a `.jsonl` question file (rows with an `id` and a
+  `query`; a job's `task` too, when it also has its `instructions`), or a suite or dataset location; `--split` and
+  `--ids <csv>` narrow it. What a folder holds decides, never its name, so check a run folder before counting over it.
+  A source with no question, or a run whose last response was cut short, is refused, and so is a flag with an empty
+  value. So is a row with no id or no word in its query, and a file that isn't UTF-8. A question several sources hold
+  counts once.
+- **Uses:** `built` (they chose, fitted or tuned the subject), `tested`, `read`, `closed`. A subject is any name, such
+  as a router file's; several are set apart by spaces, and a comma is part of the name. With no question behind it, say
+  why: `--use built --subject stage2.json --none-because "..."`. `--tests` with a subject nothing built is refused: a
+  mistyped name would pass every question.
+- **Matches,** strongest first: `id`, `same wording` (but for case, spacing, ordinary punctuation and the `(Asked as of
+  <date>.)` a run adds; a symbol with a meaning counts: C++ isn't C#, nor 5% 5), `close wording`, `source page`,
+  `similar wording`. Two jobs are compared by their tasks alone, whatever their instructions say; a job whose row has
+  no separate `task` and `instructions` is compared by its whole text, so give both fields where many jobs share their
+  instructions. Every word counts, a rarer one more; Chinese, Japanese and Thai are compared by pairs of characters.
+  Pages come from the row's `source_url`, `linked_urls`, `url`, `source_urls`, `sources` and `required_sources`; two
+  addresses that differ in their query, or in the letter case of their path or query, are two pages; percent-encoding,
+  a default port and tracking tags don't count. A link that holds another address names both pages. A page that more
+  than 30 differently worded questions of the register name is a feed and doesn't count. How rare a word is also comes
+  from the register alone, so a question gets the same verdict in any batch. Thresholds:
+  `webench/questions/matching.py`; the `--out` report records them.
+- **A question that differs from an earlier one only in a name or a period** (Q1, Q2) can count as `close wording`,
+  most often in a register of a few questions. Read a refused question's `likeness` and `earlier_id` in `--out`.
+- **Verdicts:** `invalid` is the same question (one of the first three), when it built what `--tests` names or is
+  closed: `check` exits 1, leave it out. `weaker` shares only a page or a topic with one: report the result with and
+  without it. `harmless` is every other earlier use. A register that is missing, empty or cut short exits 2, never 0.
+  With no closed set in the register nothing counts as closed: `check` names the sets it compared with.
+- **Keep the register outside this repo,** as a local file: an `s3://` one is refused, and so is a register to `record`
+  to, or a `check --out` report (it names closed questions), inside this repo, where a bare file name can lead. It
+  holds ids and hashes, no wording and no address, but someone who guesses words can test them against it: treat a
+  register of closed questions like the questions.
+
+### Is a question set ready?
+
+`webench questions ready` holds a finished set to five checks, and exits 1 when one fails. No key, no paid call. It
+shows ids only, so a closed set can be checked too.
+
+```sh
+uv run webench questions ready --questions <set.jsonl> --register <file> --limits <limits.toml> --use-on 2030-01-31 \
+  [--tests method_table.json] [--out <json>]
+```
+
+| Check | Fails when |
+|---|---|
+| `overlap` | two questions of the set are the same one, or one matches an earlier use in a way `[overlap] refuse` names, whatever else they share. A question that is closed or built what `--tests` names always fails |
+| `agreement` | nobody but the writer checked it, the checker didn't accept it, or question or answer changed since |
+| `dates` | the answer was read too long ago, expires by the day of use, or is said to hold for ever though the question asks for something that moves ("latest", "price") |
+| `difficulty` | too few are hard, or too many were found by nobody, which often means a wrong answer |
+| `mix` | a share, a trait of the wording or the median length is too far from real use |
+
+Each row needs, beside `id` and `query`: `written_by` (or `writer_model`), `checked_by`, `verdict` (`ok`, or why
+not), `checked_sha256`, `found_share` (0 to 1: how much of the answer an independent helper found), `read_on`, and
+`expires` (a day, or `never`) unless the question has a `reference_date`, which fixes its answer to that day. A field
+left out fails its check. `question-generation` writes them all, `found_share` in its `hard` step. The checker writes
+`checked_sha256` for what they read (`answer` is null in a set that holds none):
+
+```python
+hashlib.sha256(json.dumps([row["query"], row.get("answer")], ensure_ascii=False).encode()).hexdigest()
+```
+
+The limits, with made-up numbers. Take the shares from what your own users ask:
+
+```toml
+[overlap]
+refuse = ["id", "same wording", "close wording", "source page"]
+
+[dates]
+oldest_days = 30
+
+[difficulty]
+hard_below = 0.8     # hard: the helper found less than this share of the answer
+min_hard = 0.3       # of the questions
+max_unfound = 0.2
+
+[mix]
+points = 0.05        # how far a share may be from real use's; missing it by one question is always fine
+median_words = [8, 25]
+
+[mix.shares]         # any field of a row
+category = { travel = 0.5, shopping = 0.5 }
+
+[mix.traits.quotes]  # any pattern of the question
+pattern = '"'
+share = 0.1
+points = 0.1
+```
+
+Never pick single questions out for being easy or hard: that bends the set. Change the way they are made, or use one
+rule for all of them that reads no benchmarked vendor's result, as `question-generation hard` does, and say so.
 
 ## Building the router
 
@@ -229,7 +336,11 @@ It counts all questions per tool in the reported split (`n_prompts`). Filtering 
 on the original run folder to regenerate a full-split board for a provider build.
 Each listed tier must match the current vendor config hash and have attempted at least 90% of the full split’s
 questions for its tool, with at least 90% of its answers judged. Search and Research take the mean over
-judged successes, the vendor's mean cost and its median latency. All boards must use the test split and one scorer,
+judged successes, the vendor's mean cost and its median latency. They also take `arrivals_s`: how many seconds
+each question took, in rising order (`null` for one never answered). A method whose rows have them is ordered by the
+quality that arrives within a call's time limit (`webrouter_data_driven.in_time`); a board written before the field
+gives rows without it, ordered as before. A method's rows all have it or none do: regenerate older boards with
+`webench board`. All boards must use the test split and one scorer,
 and the boards that fill one tool's tiers must come from runs of the same suite and answer writer (one run hash).
 A board records, per vendor config, how many questions went to the vendor as a job: instructions and a schema in
 the vendor's own fields, as a job-shaped prompt is sent to Nimble and Parallel (`job_requests`). A tier with any is
@@ -378,7 +489,8 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
     is built into a wheel under `--cache` (`.cache/candidates/<id>/`, with `build.json`; the same candidate reuses
     it) and smoke-checked in a throwaway environment before anything is
     asked. A file the candidate lacks is kept from the baseline; a file the baseline's manifest doesn't name is
-    refused (that WebRouter can't read it). A candidate whose files are the baseline's own is refused unless
+    refused (that WebRouter can't read it), and so is a method table with arrival times over a baseline whose router
+    doesn't rank by them (`BaselineIgnoresArrivals`). A candidate whose files are the baseline's own is refused unless
     `--allow-identical`, which runs it as an A/A check and says so in `report.json` (`a_a_check`).
   - `--candidate-checkout` with `--candidate-release`: a WebRouter checkout with nothing uncommitted or untracked,
     for a release that changes router code. Its commit goes into the agent config, and so into which answers count
@@ -442,6 +554,9 @@ uv run webench release benchmark --out <folder> --max-usd <usd> [--reserve-usd <
   `benchmark_result.json` (`complete` or `incomplete`, why it stopped, each tool's board), written last.
 - **Resuming:** the same command on the same folder asks only what has no final answer and judges only what is
   unjudged: no answer is paid for twice. Exit 0 for `complete`, 1 for `incomplete`, 2 for a refusal.
+  A folder started with another answer writer or suite is refused before any call (the dry run's `run folder` `NO`).
+  With `server_reply`, so is one whose server replied differently: another WebRouter version, `WEB_ROUTER_*` shell
+  setting or credential value.
 - **`--results`** receives the folder without logs, locks and leftover temp files, `index.json` last; an incomplete
   benchmark is uploaded marked incomplete.
 
@@ -612,8 +727,8 @@ uv run webench check --rules harness-health --run runs/agent/<nimble> --run runs
   didn't report. Harness models have their own price table because a model in `agent_configs.toml` is in every
   `webench validate` run. With `--codex-auth <file>` (a ChatGPT login, copied into each home, never into the run
   folder) Codex's model cost is unknown: `--max-usd` counts those answers' web spend only and says so.
-- **Keys:** the CLI gets its model key (`ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` unless `--codex-auth`), and the server
-  `NIMBLE_API_KEY` or the provider keys the build itself names (`python -m webench.harness.providers --key-names`,
+- **Keys:** the CLI gets its model key (`ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` unless `--codex-auth`, passed on as
+  `CODEX_API_KEY`, the only name `codex exec` reads), and the server `NIMBLE_API_KEY` or the provider keys the build itself names (`python -m webench.harness.providers --key-names`,
   run in its environment); nothing else from the environment. A missing model or server key stops a paid run before
   the provider check (`MissingKeys`). Nimble never checks a harness answer as evidence.
 - **Rules:** `webench check --rules <name> --run <first> --run <later> ...` runs a rule set from `harness_rules.toml`
@@ -691,6 +806,7 @@ answer reaches the file. Fields, rows left off and refusals: `docs/site-export.m
 |---|---|
 | `webench/` | `api/` (what the CLI calls), `vendors/`, `runner/`, `store/`, `scoring/`, `report/`, `cli/` |
 | `tests/` | Offline tests with fake vendors and a fake judge |
+| `webench/questions/` | The question register, the overlap check and the check of a finished set (`webench questions`) |
 | `webench/router/`, `release.toml` | Building the router's files (`webench router build`) and what a release builds from |
 | `vendor_configs.toml` | Vendor configs (one vendor at one tier, fixed params) and the answer writer |
 | `agent_configs.toml` | The agent models: budgets, token prices, arms, worker packages |

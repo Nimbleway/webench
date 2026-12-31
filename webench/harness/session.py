@@ -96,7 +96,7 @@ class HarnessPlan(Record):
     settings: HarnessSettings
     programs: Programs
     budgets: dict[str, QuestionBudget]  # by prompt id; a question missing here has no budget
-    keys: dict[str, str]  # the provider and model keys the CLI gets, by variable name
+    keys: dict[str, str]  # the provider and model keys the CLI gets; Codex reads its own under ``cli_key``
     server_key_names: list[str]  # those of ``keys`` its MCP server reads: never the model's
     codex_auth: Path | None = None  # a Codex login file, copied into each home and removed with it
     prices: ModelPrices | None = None  # None (a Codex login): a run's model cost is known only if the CLI reports it
@@ -159,13 +159,15 @@ class HarnessSession:
         try:
             log = home / "calls.jsonl"
             server = server_launch(plan.arm, budget, plan.settings, plan.programs, log, plan.server_key_names)
-            launch = HARNESSES[plan.arm.harness].launch(plan.model, prompt, server, home, plan.settings)
+            kind = HARNESSES[plan.arm.harness]
+            launch = kind.launch(plan.model, prompt, server, home, plan.settings)
+            keys = {kind.cli_key if name == kind.model_key else name: key for name, key in plan.keys.items()}
             await asyncio.to_thread(_furnish, home, launch.files, plan.codex_auth)
             try:
                 result = await self._run(
                     launch.argv,
                     # The CLIs read skills and config from HOME, so it is the clean home.
-                    env={**plan.keys, **launch.env, **plan.inherited, "HOME": str(home)},
+                    env={**keys, **launch.env, **plan.inherited, "HOME": str(home)},
                     stdin=launch.stdin,
                     cwd=home,
                     timeout_s=time_limit_s(budget, plan.settings),

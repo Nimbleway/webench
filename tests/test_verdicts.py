@@ -75,7 +75,12 @@ def test_to_judge_input() -> None:
 
 def test_verdict_ok() -> None:
     v = judgement_to_verdict(
-        item(), ev(), judgement=judgement(dims(8, 6, 7, 9, 10)), scorer_version=SCORER, price=UNPRICED
+        item(),
+        ev(),
+        judgement=judgement(dims(8, 6, 7, 9, 10)),
+        scorer_version=SCORER,
+        price=UNPRICED,
+        web_calls_usd=0.0,
     )
     assert v.status == "ok"
     assert v.dims == {
@@ -93,13 +98,20 @@ def test_verdict_ok() -> None:
 
 
 def test_verdict_rationale_lists_dimension_texts() -> None:
-    v = judgement_to_verdict(item(), ev(), judgement=judgement(dims(8)), scorer_version=SCORER, price=UNPRICED)
+    v = judgement_to_verdict(
+        item(), ev(), judgement=judgement(dims(8)), scorer_version=SCORER, price=UNPRICED, web_calls_usd=0.0
+    )
     assert v.rationale == "factual_accuracy: scored 8\nschema_compliance: n/a"
 
 
 def test_verdict_partial() -> None:
     v = judgement_to_verdict(
-        item(), ev(), judgement=judgement(dims(8, 6, errors=1)), scorer_version=SCORER, price=UNPRICED
+        item(),
+        ev(),
+        judgement=judgement(dims(8, 6, errors=1)),
+        scorer_version=SCORER,
+        price=UNPRICED,
+        web_calls_usd=0.0,
     )
     assert v.status == "partial"
     assert v.dims == {"factual_accuracy": 8, "coverage": 6, "result_quality": None, "schema_compliance": None}
@@ -113,6 +125,7 @@ def test_verdict_error() -> None:
         judgement=judgement(dims(errors=0)),
         scorer_version=SCORER,
         price=UNPRICED,
+        web_calls_usd=0.0,
     )
     assert v.status == "error"
     assert v.dims == {"schema_compliance": None}
@@ -121,7 +134,12 @@ def test_verdict_error() -> None:
 
 def test_tokens_and_cost_unknown_model() -> None:
     v = judgement_to_verdict(
-        item(), ev(), judgement=judgement(dims(8)), scorer_version=SCORER, price=lambda model, *tokens: None
+        item(),
+        ev(),
+        judgement=judgement(dims(8)),
+        scorer_version=SCORER,
+        price=lambda model, *tokens: None,
+        web_calls_usd=0.0,
     )
     assert (v.tokens_in, v.tokens_out) == (120, 15)
     assert v.cost_usd is None
@@ -143,6 +161,7 @@ def test_reuse_counts_judge_tokens_only() -> None:
         scorer_version=SCORER,
         reused=True,
         price=lambda model, *tokens: None,
+        web_calls_usd=0.0,
     )
     assert (v.tokens_in, v.tokens_out) == (20, 5)
 
@@ -159,6 +178,8 @@ def test_cached_prompt_tokens_count_as_input_and_are_priced_at_their_own_rates()
         priced.append(tokens)
         return 1.0
 
-    v = judgement_to_verdict(item(), ev(), judgement=judgement(dims(8), [cached]), scorer_version=SCORER, price=price)
+    v = judgement_to_verdict(
+        item(), ev(), judgement=judgement(dims(8), [cached]), scorer_version=SCORER, price=price, web_calls_usd=0.0
+    )
     assert (v.tokens_in, v.tokens_out, v.cost_usd) == (1050, 10, 1.0)
     assert priced == [(100, 10, 900, 50)]

@@ -9,6 +9,7 @@ from tests.fixtures import (
     config_hash,
     model_turn,
     prompt,
+    prompts,
     response,
     verdict,
     web_call,
@@ -92,6 +93,12 @@ def test_latency_is_the_vendor_step_only() -> None:
         5.0,
         5.0,
     )
+
+
+def test_arrivals_put_a_question_never_answered_last() -> None:
+    timed = [response(f"r{i}", CFG, vendor_s=float(i), writer_s=50.0) for i in range(1, 4)]
+    r = result(prompts(4, "research"), [*timed, response("r4", CFG, status="vendor_error")], [])
+    assert r.arrivals_s == (1.0, 2.0, 3.0, None)
 
 
 def test_cost_source_mixed() -> None:
