@@ -34,6 +34,7 @@ class FakeApi:
         self.check_results = [real_api.Check(name="vendor keys", ok=True, detail="exa.search@high")]
         self.run_counts = real_api.StatusCounts(ok=2)
         self.run_not_run = 0
+        self.run_needs_retry_failed = 0
         self.run_rows: list[real_api.VendorConfigOutcome] = []
         self.named_folder: str | None = None
         self.judge_outcome = real_api.JudgeOutcome(run_dir=RUN_DIR, scorer_version="v@1", scored=2, unscored=0)
@@ -84,6 +85,7 @@ class FakeApi:
             rows=self.run_rows,
             cost_usd=None,
             not_run=self.run_not_run,
+            needs_retry_failed=self.run_needs_retry_failed,
             named_folder=self.named_folder,
         )
 
@@ -256,7 +258,11 @@ def test_run_prints_each_failing_configs_first_error_and_says_to_fix_it_before_r
     (line,) = [line for line in out.splitlines() if "first our_error" in line]
     assert "auth: HTTP 401: invalid API key xxx" in line and len(line) < 400
     assert out.index("exa.search@high") < out.index("first our_error") < out.index("parallel.search@low")
-    assert out.index("Fix the cause") < out.index("--run <folder> to resume")
+    assert out.index("Fix the cause") < out.index("--run <folder> to resume") and "--retry-failed" not in out
+
+    fake.run_needs_retry_failed = 2
+    assert v3("run", "search", "--suite", "v2-search") == 1
+    assert "add --retry-failed: 2 " in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("flags", [(), ("--dry-run",)])

@@ -114,7 +114,8 @@ def _failed_at_answer_writer(final: Response | None) -> bool:
 STUCK_OUR_ERRORS: frozenset[tuple[str | None, str | None]] = frozenset({("answer_writer", "empty")})
 
 
-def _retried_only_on_request(final: Response) -> bool:
+def retried_only_on_request(final: Response) -> bool:
+    """Whether a resume leaves this failure as it is unless it has retry_failed."""
     if final.status == "our_error":
         return (final.failed_step, final.error_kind) in STUCK_OUR_ERRORS
     return final.status == "vendor_error"
@@ -128,6 +129,6 @@ def _reason(final: Response | None, retry_failed: bool) -> Reason | None:
     """Why a vendor call runs, from its final response; None when it doesn't."""
     if final is None:
         return "new"
-    if _retried_only_on_request(final):
+    if retried_only_on_request(final):
         return "retry_failed" if retry_failed else None
     return _REASON_BY_STATUS.get(final.status)

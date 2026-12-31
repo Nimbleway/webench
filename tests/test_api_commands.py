@@ -553,15 +553,18 @@ def test_a_run_gives_each_failing_configs_first_our_error_without_key_values(roo
     }
 
 
-def test_a_first_our_error_says_when_the_answer_writer_failed(root: Path) -> None:
+def test_a_blank_answer_is_named_as_the_answer_writers_and_needs_retry_failed(root: Path) -> None:
     req = RunRequest(tool="research", suite="v2-research", limit=1, vendor_configs=["parallel.research@low"])
     folder = RunFolder(api.run(root, req, SECRETS, fake_runtime()).run_dir)
     *_, answered = read_jsonl(folder.responses, Response)
     failed = {"status": "our_error", "text": None, "failed_step": "answer_writer", "error_kind": "empty"}
-    # A blank answer isn't asked again by a resume, so this one only reports it.
     folder.responses.write_text(answered.model_copy(update={**failed, "error": "blank"}).model_dump_json() + "\n")
-    (row,) = api.run(root, req, SECRETS, fake_runtime()).rows
-    assert row.first_our_error == "answer writer, empty: blank"
+    resumed = api.run(root, req, SECRETS, fake_runtime())
+    assert resumed.rows[0].first_our_error == "answer writer, empty: blank"
+    assert (resumed.counts.our_error, resumed.needs_retry_failed) == (1, 1)
+
+    retried = api.run(root, req.model_copy(update={"retry_failed": True}), SECRETS, fake_runtime())
+    assert (retried.counts.ok, retried.needs_retry_failed) == (1, 0)
 
 
 def test_a_run_and_its_dry_run_say_when_name_resumes_an_earlier_folder(root: Path) -> None:

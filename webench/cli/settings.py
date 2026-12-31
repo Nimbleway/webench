@@ -45,7 +45,9 @@ class Run(BaseModel):
         "its key. Names are in vendor_configs.toml; --dry-run lists the selected ones with calls left.",
     )
     split: Literal["pick", "test"] = Field(default="test", description="Which split of the suite to run.")
-    retry_failed: bool = Field(default=False, description="Also re-run vendor calls that ended in vendor_error.")
+    retry_failed: bool = Field(
+        default=False, description="Also re-run vendor calls that ended in vendor_error or a blank answer-writer reply."
+    )
     name: str | None = Field(
         default=None,
         description="Ends a new run's folder name: runs/v3/<suite>-<hash>-<name>. If another folder already has this "

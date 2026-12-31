@@ -36,7 +36,7 @@ from webench.report.noise import render_noise, write_noise
 from webench.report.summary import render_summary, rewrite_summary, write_summary
 from webench.rules import Key, final_responses, select_prompts
 from webench.runner.limits import Limits
-from webench.runner.plan import PlannedCalls, planned_calls
+from webench.runner.plan import PlannedCalls, planned_calls, retried_only_on_request
 from webench.runner.run import RunTally, run_calls
 from webench.scoring.repeat import judge_noise_by_tool
 from webench.secrets import redactor
@@ -207,6 +207,7 @@ def _outcome(
         not_run=len(asked - mine.keys()),
         stopped=tally.stopped if tally else None,
         spent_usd=tally.spent_usd if tally else 0,
+        needs_retry_failed=sum(r.status == "our_error" and retried_only_on_request(r) for r in every),
         named_folder=setup.named_folder,
     )
 

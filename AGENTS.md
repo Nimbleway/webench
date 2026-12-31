@@ -48,7 +48,7 @@ What blocks what:
 uv run webench datasets                                                  # suites, splits, sha256
 uv run webench run research --suite <dataset folder> --name try1 --limit 5    # every vendor config, opt-in ones aside
 uv run webench run research --run runs/v3/<folder>                       # resume it
-uv run webench run research --run runs/v3/<folder> --retry-failed        # also redo vendor_error calls
+uv run webench run research --run runs/v3/<folder> --retry-failed        # also redo vendor_error calls and blank answers
 uv run webench judge --run runs/v3/<folder>                              # score what isn't scored yet
 uv run webench judge --run runs/v3/<folder> --repeat-sample 100 --seed 0 # judge 100 scored answers again
 uv run webench board --run runs/v3/<folder>                              # board.json and summary.md
@@ -90,7 +90,8 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   on a folder made without it, is refused (`TierHintMismatch`): pick a new `--name`. A `--tier-hint` run selects
   only the configs its table names for the tiers it asks, and refuses a tier no selected config answers. `--labels`, `--ids` and `--limit` aren't recorded: pass them again. One writer per folder.
 - **`run` exits 1** when a call ended `our_error` or `pending`, or never ran: resume it. It prints each failing vendor
-  config's first `our_error`: fix that cause before resuming. **`judge` exits 1** when a
+  config's first `our_error`: fix that cause before resuming. A blank answer-writer reply is asked again only with
+  `--retry-failed`. **`judge` exits 1** when a
   response couldn't be scored and prints the first reason; usually a judge or evidence vendor is out of credit.
   Run again, `judge` takes the answers no attempt has tried first, then those that failed the fewest times.
 - **Per-label boards:** `board --labels` slices the run's answers by the suite's labels file as it is now, so

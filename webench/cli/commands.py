@@ -281,6 +281,11 @@ class Commands:
                 "Fix the cause of each our_error first: a refused key or an account out of credit fails again. Then "
                 "run the same command with --run <folder> to resume."
             )
+            if out.needs_retry_failed:
+                print(
+                    f"To resume, also add --retry-failed: {out.needs_retry_failed} blank answer-writer replies aren't "
+                    "asked again without it. It asks vendor_error calls again too."
+                )
         elif code:
             print("Some vendor calls ended pending or never ran: run the same command with --run <folder> to resume.")
         return code
