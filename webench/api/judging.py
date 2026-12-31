@@ -33,7 +33,7 @@ def _judging_without_refused(
 ) -> JudgeWithout | None:
     """When ``first_error`` says one of the ``evidence_vendors`` refused: what judging without it takes, and without
     any that has no key, since that one would stop the next judge too, after it paid for some answers. None for
-    another error, or when no answer could be judged that way."""
+    another error, or when no unscored answer could be judged that way."""
     refused = refused_evidence_vendor(first_error or "", evidence_vendors)
     if refused is None:
         return None
@@ -49,7 +49,7 @@ def _judging_without_refused(
         for response in todo
         if policy.lets_any_check(scorer.evidence_vendors, [manifest.vendor_configs[response.vendor_config_hash].vendor])
     ]
-    if not judged:
+    if not any(response.response_id in unscored for response in judged):
         return None
     return JudgeWithout(
         exclude_evidence=list(policy.exclude),

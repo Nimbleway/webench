@@ -91,6 +91,15 @@ def test_judging_without_a_vendor_counts_the_answers_the_one_left_wrote(root: Pa
     assert allowed is not None and (allowed.answers, allowed.no_neutral) == (4, 0)
 
 
+def test_judge_suggests_nothing_that_would_only_judge_scored_answers_again(root: Path) -> None:
+    linkup = RunRequest(tool="research", suite="v2-research", limit=2, vendor_configs=["linkup.research@low"])
+    no_nimble = EvidencePolicy(exclude=("nimble",))
+    api.judge(api.run(root, linkup, ENV, fake_runtime()).run_dir, ENV, evidence=no_nimble, runtime=fake_runtime())
+    # Only Parallel would be left, and every unscored answer is its own.
+    refused = _judged_with_exas_key_refused(root, evidence=no_nimble)
+    assert (refused.scored, refused.unscored, refused.without_refused) == (2, 2, None)
+
+
 def test_judge_names_no_vendor_to_leave_out_when_that_would_not_help(root: Path) -> None:
     for left in (("nimble", "parallel"), ("nimble",)):  # no vendor would be left, or only the one that answered
         refused = _judged_with_exas_key_refused(root, evidence=EvidencePolicy(exclude=left))
