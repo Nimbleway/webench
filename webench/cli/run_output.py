@@ -42,10 +42,10 @@ def print_run(out: RunOutcome) -> None:
         )
     elif out.counts.pending or out.not_run:
         print("Some vendor calls ended pending or never ran: run the same command with --run <folder> to resume.")
-    if out.needs_retry_failed:
+    if out.first_blank_error:
         print(
             f"{out.needs_retry_failed} blank answer-writer replies aren't asked again by a plain resume. The "
-            f"first: {_one_line(out.first_blank_error or 'no reason recorded')}\n"
+            f"first: {_one_line(out.first_blank_error)}\n"
             "If it names max_tokens, raise it in vendor_configs.toml and start a new run: this folder can't be "
             "resumed with another max_tokens. If not, resume with --run <folder> --retry-failed, which asks "
             "vendor_error calls again too."

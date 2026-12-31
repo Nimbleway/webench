@@ -36,7 +36,7 @@ def test_a_failing_configs_first_error_follows_its_counts_on_one_short_line(caps
     ("counts", "not_run"), [(StatusCounts(pending=1), 0), (StatusCounts(ok=1, our_error=2), 3)], ids=["pending", "cut"]
 )
 def test_unfinished_calls_are_resumed(capsys: pytest.CaptureFixture[str], counts: StatusCounts, not_run: int) -> None:
-    out = run_output(capsys, counts, not_run=not_run, needs_retry_failed=counts.our_error)
+    out = run_output(capsys, counts, not_run=not_run, needs_retry_failed=counts.our_error, first_blank_error="empty")
     assert f"never ran: {RESUME}" in out and "Fix the cause" not in out
 
 
