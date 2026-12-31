@@ -203,11 +203,14 @@ timeout_s = 3600
 price_usd = 0.60
 opt_in = true
 
+# The trust mode is named so that no account's default decides it; full_trust is Nimble's own.
+# price_usd is Nimble's list price: WebRouter prices no call with provider_options.
 [[vendor_config]]
 vendor = "nimble"
 tool = "research"
 tier = "low"
-params = { effort = "low" }
+params = { effort = "low", provider_options = { trust_mode = "full_trust" } }
+price_usd = 0.025
 site = { label = "Nimble · effort=low", params = "effort=low" }
 timeout_s = 1800
 
@@ -215,7 +218,8 @@ timeout_s = 1800
 vendor = "nimble"
 tool = "research"
 tier = "medium"
-params = { effort = "medium" }
+params = { effort = "medium", provider_options = { trust_mode = "full_trust" } }
+price_usd = 0.10
 site = { label = "Nimble · effort=medium", params = "effort=medium" }
 timeout_s = 3600
 
@@ -223,7 +227,8 @@ timeout_s = 3600
 vendor = "nimble"
 tool = "research"
 tier = "high"
-params = { effort = "high" }
+params = { effort = "high", provider_options = { trust_mode = "full_trust" } }
+price_usd = 0.50
 site = { label = "Nimble · effort=high", params = "effort=high" }
 timeout_s = 3600
 

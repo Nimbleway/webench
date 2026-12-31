@@ -191,7 +191,8 @@ opt_in = true
 vendor = "nimble"
 tool = "research"
 tier = "low"
-params = { effort = "low" }
+params = { effort = "low", provider_options = { trust_mode = "full_trust" } }
+price_usd = 0.025
 site = { label = "Nimble · effort=low", params = "effort=low" }
 timeout_s = 1800
 
@@ -199,7 +200,8 @@ timeout_s = 1800
 vendor = "nimble"
 tool = "research"
 tier = "medium"
-params = { effort = "medium" }
+params = { effort = "medium", provider_options = { trust_mode = "full_trust" } }
+price_usd = 0.10
 site = { label = "Nimble · effort=medium", params = "effort=medium" }
 timeout_s = 3600
 
@@ -207,7 +209,8 @@ timeout_s = 3600
 vendor = "nimble"
 tool = "research"
 tier = "high"
-params = { effort = "high" }
+params = { effort = "high", provider_options = { trust_mode = "full_trust" } }
+price_usd = 0.50
 site = { label = "Nimble · effort=high", params = "effort=high" }
 timeout_s = 3600
 

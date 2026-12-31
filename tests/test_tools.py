@@ -120,15 +120,14 @@ async def _unpriced_cost(vendor_config: VendorConfig, asked: Prompt) -> tuple[fl
 
 
 async def test_an_unpriced_research_call_gets_a_list_price_only_for_the_options_it_was_sent_with() -> None:
-    """The list-price stopgap goes by what the call sent, kept from submit to poll: a job's question adds
-    provider_options for Nimble, which WebRouter won't estimate. A plain question to the same config, and any
-    question to a vendor sent no such options (Linkup), keeps WebRouter's missing cost: a list price there would
-    put a made-up spend on every board."""
+    """The list-price stopgap goes by what the call sent, kept from submit to poll: every question to Nimble adds
+    provider_options, which WebRouter won't estimate. Any question to a vendor sent no such options (Linkup) keeps
+    WebRouter's missing cost: a list price there would put a made-up spend on every board."""
     job = prompt("uc:j:1", "research", text="Q", instructions="I", task="T", output_schema={"type": "object"})
     nimble, linkup = config("nimble.research@high", effort="high"), config("linkup.research@high", effort="high")
     assert price_for(nimble) and price_for(linkup)  # both have a list price to fall back on
     assert await _unpriced_cost(nimble, job) == (price_for(nimble), "estimated")
-    assert await _unpriced_cost(nimble, RESEARCH_PROMPT) == (None, None)
+    assert await _unpriced_cost(nimble, RESEARCH_PROMPT) == (price_for(nimble), "estimated")
     assert await _unpriced_cost(linkup, job) == (None, None)
     assert await _unpriced_cost(linkup, RESEARCH_PROMPT) == (None, None)
 

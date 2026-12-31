@@ -39,6 +39,10 @@ What blocks what:
 - **Search:** needs `ANTHROPIC_API_KEY` for the answer writer (`[answer_writer]` in `vendor_configs.toml`).
   `exa.research@*.reader` is Exa's deep search through WebRouter with the answer writer writing from its results, so
   a research run with it needs the writer's key too.
+- **Settings of a vendor's account:** no answer may depend on them. Nimble's research configs name the level and the
+  trust mode, and each run gets an agent of its own (`SENT_WITH_EVERY_CALL` in `vendors/research_request.py`). Rules an
+  admin sets for a whole account (Nimble's governance, Firecrawl's threat protection) can't be named in a request:
+  check that the account has none before a paid run.
 - **Judge:** web-evals (`judge/`). It needs `VALAR_API_KEY` and the keys of the vendors it checks facts on
   (`NIMBLE_API_KEY`, `EXA_API_KEY`, `PARALLEL_API_KEY`).
 
@@ -349,6 +353,8 @@ placeholder credentials only to read its modes.
 
 `tests/data/router/release_0_2_0/` holds full-split boards with release 0.2.0's 33 measured numbers. Built with the
 installed table as the previous one, they give the shipped `method_table.json` exactly: all 47 rows, 14 carried.
+Nimble's research rows there were measured before its configs named a trust mode, so the builder refuses them against
+today's configs. The test gives those three rows today's hashes.
 
 With `WEBENCH_SITE_DATA` set to the frozen site JSON, the parity test compares the 46 historical rows
 that can be reproduced for release 0.2.0. The site selected 100 questions per tool after scoring.
@@ -357,7 +363,7 @@ Both Perplexity search tiers require a fast depth to send the measured page-toke
 `perplexity-fast+fast` (low) and `fast` (high). The pinned router lacks Jina, Oxylabs and Bright Data search
 backends. Those measured rows remain in the table pending webrouter#460.
 
-Three things the frozen 0.2.0 rows don't show:
+Four things the frozen 0.2.0 rows don't show:
 
 - **Firecrawl.** The direct adapter calls v2 search (`POST /v2/search`, results under `data.web`), with the request
   and the result mapping of the pinned router's backend at its default mode. Firecrawl's v1 search answers HTTP 410
@@ -368,6 +374,7 @@ Three things the frozen 0.2.0 rows don't show:
   routed result can be longer than the measured one. The pinned router offers no candidate for a mode whose body is
   its default's, so the row can't name `lite` yet. Exa deep uses the same full text as its default. The builder refuses unverified depth substitutions
   (`DEFAULT_DROPS_DEPTH` in `router/modes.py`).
+- **Nimble research.** Its configs name a trust mode and each run gets an agent of its own. The row is the level alone.
 - **Research request shape.** The frozen export records no request shape. Its historical row comparison uses the published quality, cost and latency.
 
 ### Evaluating a candidate

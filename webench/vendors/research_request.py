@@ -5,12 +5,12 @@ Nimble and Parallel as the benchmark they were ported from sent it
 (Public-benchmarks ``usecase_bench/arms.py`` at 7181eed):
 
 - **nimble:** the task as the input, the instructions as the run's ``skill``, the schema as its ``output_schema``, and
-  the job's use case. Nimble keeps a use case per agent and refuses a run whose use case isn't its agent's, so a use
-  case other than WebRouter's ``research`` runs on an agent of its own (``NIMBLE_AGENT_PREFIX`` + the use case).
+  the job's use case.
 - **parallel:** the instructions, the task and a line asking for JSON as the input; the schema as the run's output
   schema, in the strict form Parallel takes (``strict_schema``).
 
-Every other vendor, and every other prompt, is sent ``Prompt.asked_text()`` with the config's params, as before.
+Every other vendor, and every other prompt, is sent ``Prompt.asked_text()`` with the config's params, as before. Each
+Nimble run, a job's or not, gets an agent of its own (``SENT_WITH_EVERY_CALL``).
 """
 
 import copy
@@ -35,10 +35,14 @@ class Job:
     schema: dict[str, Any]
 
 
-# What WebRouter's Nimble runs on its own agent (its NIMBLE_RESEARCH_USE_CASE_RESEARCH; this package doesn't import
-# WebRouter, see vendors.ports).
-NIMBLE_DEFAULT_USE_CASE = "research"
-NIMBLE_AGENT_PREFIX = "webench-"
+SENT_WITH_EVERY_CALL: Mapping[str, Mapping[str, Any]] = MappingProxyType(
+    {"nimble": MappingProxyType({"agent_name": None})}
+)
+"""Per vendor, the ``provider_options`` of every research call, over the config's. Nimble: each run gets an agent of its
+own (null, over the name WebRouter gives)."""
+
+STORED_SETTINGS: Mapping[str, frozenset[str]] = MappingProxyType({"nimble": frozenset({"trust_mode"})})
+"""Per vendor, the ``provider_options`` a research config names so that no account's default decides them."""
 
 
 def strict_schema(schema: dict[str, Any]) -> dict[str, Any]:
@@ -62,16 +66,20 @@ def strict_schema(schema: dict[str, Any]) -> dict[str, Any]:
     return strict
 
 
-def _with_provider_options(params: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
+def _with_provider_options(params: dict[str, Any], options: Mapping[str, Any]) -> dict[str, Any]:
     """``params`` with ``options`` over its own ``provider_options``."""
     return {**params, "provider_options": {**params.get("provider_options", {}), **options}}
 
 
+def research_params(config: ResearchConfig) -> dict[str, Any]:
+    """The params a plain question goes to ``config``'s vendor with."""
+    always = SENT_WITH_EVERY_CALL.get(config.vendor)
+    return config.params if always is None else _with_provider_options(config.params, always)
+
+
 def _nimble_job(config: ResearchConfig, prompt: Prompt, job: Job) -> Shaped:
-    options: dict[str, Any] = {"skill": job.instructions}
-    if prompt.use_case and prompt.use_case != NIMBLE_DEFAULT_USE_CASE:
-        options |= {"use_case": prompt.use_case, "agent_name": f"{NIMBLE_AGENT_PREFIX}{prompt.use_case}"}
-    return job.task, _with_provider_options({**config.params, "output_schema": job.schema}, options)
+    options = {"skill": job.instructions} | ({"use_case": prompt.use_case} if prompt.use_case else {})
+    return job.task, _with_provider_options({**research_params(config), "output_schema": job.schema}, options)
 
 
 def _parallel_job(config: ResearchConfig, prompt: Prompt, job: Job) -> Shaped:
@@ -103,5 +111,5 @@ def research_request(config: ResearchConfig, prompt: Prompt) -> Shaped:
     """``(query, params)`` to submit ``prompt`` to ``config``'s vendor with."""
     job = _job_of(config.vendor, prompt)
     if job is None:
-        return prompt.asked_text(), config.params
+        return prompt.asked_text(), research_params(config)
     return _JOB_REQUESTS[config.vendor](config, prompt, job)

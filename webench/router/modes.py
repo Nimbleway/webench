@@ -6,7 +6,8 @@ The benchmark parameters determine the row's mode or effort:
   tier at that depth, and names the first that sends the measured request body, in its canonical spelling. A config
   that sends no ``search_depth`` (Linkup's: its depth is its effort) is matched the same way against the default and
   each bare tier, since a mode with a depth would ask for one the measured call didn't.
-- **research**: the config's ``effort``; no research backend has a vendor mode.
+- **research**: the config's ``effort``; no research backend has a vendor mode. The settings a vendor's account would
+  decide (``STORED_SETTINGS``) are no part of the row.
 
 Three retained direct-search rows have no backend in the pinned WebRouter. See release.toml. One row ships at a
 default that drops the depth it was measured at (``DEFAULT_DROPS_DEPTH``).
@@ -24,6 +25,7 @@ from web_router.types import SearchRequest
 from webench.config import DIRECT_SEARCH, VendorConfig
 from webench.errors import ModeNotSendable
 from webench.models import Record
+from webench.vendors.research_request import STORED_SETTINGS
 
 SEARCH_PARAMS = frozenset({"max_results", "search_depth", "effort"})
 """What a measured search's request may set: WebRouter's measured call is ``search(query, max_results=10,
@@ -103,7 +105,8 @@ def _search_tier(config: VendorConfig) -> Tier:
 
 
 def _research_tier(config: VendorConfig) -> Tier:
-    if extra := sorted(set(config.params) - {"effort"}):
+    options = set(config.params.get("provider_options", {})) - STORED_SETTINGS.get(config.vendor, frozenset())
+    if extra := sorted((set(config.params) - {"effort", "provider_options"}) | options):
         raise ModeNotSendable({config.name: f"params {extra}: a research row is a backend at an effort, nothing more"})
     return Tier(provider=config.vendor, effort=config.params.get("effort"), mode=None)
 
