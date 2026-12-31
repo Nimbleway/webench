@@ -15,7 +15,7 @@ from webench.api.harness_run import HarnessRunPlan
 from webench.api.one_arm import AnsweredPlan
 from webench.cli.harness_report import print_harness_check
 from webench.cli.questions_report import print_check, print_ready, print_use
-from webench.cli.run_output import print_judge_without, print_run, print_run_dir
+from webench.cli.run_output import print_judge, print_run, print_run_dir
 from webench.cli.settings import (
     AgentRun,
     Board,
@@ -265,14 +265,8 @@ class Commands:
         out = self.api.judge(
             run_dir, self.env, workers=cmd.workers, evidence=cmd.policy(), repeat=repeat, max_usd=cmd.max_usd
         )
-        print(out.run_dir)
-        print(f"{out.scorer_version} {out.judge_pass} pass: {out.scored} scored, {out.unscored} not scored")
+        print_judge(out)
         code: int = self.api.exit_code_for_judge(out)
-        if code:
-            print(f"first reason: {out.first_error}")
-            print("Fix the cause (often a judge or evidence vendor out of credit) and run `webench judge` again.")
-        if out.without_refused:
-            print_judge_without(out.without_refused)
         return code
 
     def _board(self, out: Any) -> int:

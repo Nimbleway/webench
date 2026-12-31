@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from webench.api import JudgeWithout, Plan, RunOutcome, StatusCounts, VendorConfigOutcome
-from webench.cli.run_output import print_judge_without, print_run, print_run_dir
+from webench.api import JudgeOutcome, JudgeWithout, Plan, RunOutcome, StatusCounts, VendorConfigOutcome
+from webench.cli.run_output import print_judge, print_run, print_run_dir
 
 RUN_DIR = Path("runs/v3/v2-search-0123abcd")
 RESUME = "run the same command with --run <folder> to resume"
@@ -69,15 +69,21 @@ def test_a_folder_other_than_the_one_named_gets_a_note(capsys: pytest.CaptureFix
 
 
 def test_judging_without_a_refused_vendor_says_what_it_takes(capsys: pytest.CaptureFixture[str]) -> None:
-    print_judge_without(JudgeWithout(exclude_evidence=["exa", "nimble"], answers=5))
-    plain = capsys.readouterr().out
+    def advice(option: JudgeWithout | None) -> str:
+        unscored = JudgeOutcome(run_dir=RUN_DIR, scorer_version="v@2", scored=1, unscored=5, first_error="Exa 402")
+        print_judge(unscored.model_copy(update={"without_refused": option}))
+        out = capsys.readouterr().out
+        assert "1 scored, 5 not scored" in out and "first reason: Exa 402" in out
+        return out.partition("Or judge without ")[2]
+
+    assert advice(None) == ""
+    plain = advice(JudgeWithout(exclude_evidence=["exa", "nimble"], answers=5))
     assert "--exclude-evidence exa nimble" in plain and "5 answers" in plain
     assert not any(words in plain for words in ("paid for again", "stay unscored", "--scorer-version"))
 
-    print_judge_without(
+    full = advice(
         JudgeWithout(exclude_evidence=["exa"], answers=5, scored_again=3, no_neutral=2, other_scorer_versions=["v@1"])
     )
-    full = capsys.readouterr().out
     assert "3 of them" in full and "paid for again" in full
     assert "2 more answers stay unscored" in full
     assert "v@1" in full and "`webench board` then needs --scorer-version" in full

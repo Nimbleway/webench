@@ -1,6 +1,6 @@
 """What ``webench run`` and ``webench judge`` print about a result, and what they say to do next."""
 
-from webench.api import JudgeWithout, Plan, RunOutcome
+from webench.api import JudgeOutcome, JudgeWithout, Plan, RunOutcome
 
 ERROR_CHARS = 300  # how much of a failed call's error to print: a vendor's can be a whole page
 
@@ -52,7 +52,18 @@ def print_run(out: RunOutcome) -> None:
         )
 
 
-def print_judge_without(option: JudgeWithout) -> None:
+def print_judge(out: JudgeOutcome) -> None:
+    """What a judge pass did, why answers stayed unscored, and what to do about it."""
+    print(out.run_dir)
+    print(f"{out.scorer_version} {out.judge_pass} pass: {out.scored} scored, {out.unscored} not scored")
+    if out.unscored:
+        print(f"first reason: {out.first_error}")
+        print("Fix the cause (often a judge or evidence vendor out of credit) and run `webench judge` again.")
+    if out.without_refused:
+        _print_judge_without(out.without_refused)
+
+
+def _print_judge_without(option: JudgeWithout) -> None:
     """How to go on without the evidence vendors that can't be used, and what that costs."""
     print(
         "Or judge without the evidence vendors that refused or have no key: add --exclude-evidence "
