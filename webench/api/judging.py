@@ -7,7 +7,7 @@ from pathlib import Path
 from webench.api.models import Env, JudgeOutcome, JudgePlan, JudgeWithout
 from webench.api.runtime import Runtime
 from webench.errors import ScoringStopped
-from webench.models import Response, Verdict
+from webench.models import Response, RunManifest, Verdict
 from webench.rules import counted_verdicts, final_responses, unjudged
 from webench.scoring.policy import DEFAULT_POLICY, EvidencePolicy
 from webench.scoring.repeat import Repeat, fixed_sample, planned_sample, score_repeat
@@ -20,9 +20,10 @@ from webench.vendors.errors import refused_evidence_vendor
 from webench.vendors.keys import secret_values, vendor_key_missing
 
 
-def _without(
-    refused: str,
-    run_dir: Path,
+def _judging_without_refused(
+    first_error: str | None,
+    folder: RunFolder,
+    manifest: RunManifest,
     env: Env,
     *,
     evidence: EvidencePolicy,
@@ -30,22 +31,23 @@ def _without(
     unscored: Collection[str],
     runtime: Runtime,
 ) -> JudgeWithout | None:
-    """What judging without the ``refused`` one of the ``evidence_vendors`` takes, and without any that has no key:
-    that one would stop the next judge too, after it paid for some answers. None when no answer could be judged that
-    way."""
+    """When ``first_error`` says one of the ``evidence_vendors`` refused: what judging without it takes, and without
+    any that has no key, since that one would stop the next judge too, after it paid for some answers. None for
+    another error, or when no answer could be judged that way."""
+    refused = refused_evidence_vendor(first_error or "", evidence_vendors)
+    if refused is None:
+        return None
     unusable = {refused, *(vendor for vendor in evidence_vendors if vendor_key_missing(vendor, env))}
     if unusable.issuperset(evidence_vendors):
         return None
     policy = EvidencePolicy(exclude=(*evidence.exclude, *unusable), allow_own=evidence.allow_own)
     scorer = runtime.scorer(env, policy)
     version = scorer.scorer_version
-    folder = RunFolder(run_dir)
-    vendor_configs = read_manifest(folder).vendor_configs
     todo = responses_to_score(folder, version, first_pass(folder, version))
     judged = [
         response
         for response in todo
-        if policy.lets_any_check(scorer.evidence_vendors, [vendor_configs[response.vendor_config_hash].vendor])
+        if policy.lets_any_check(scorer.evidence_vendors, [manifest.vendor_configs[response.vendor_config_hash].vendor])
     ]
     if not judged:
         return None
@@ -104,24 +106,23 @@ def judge(
     left = unjudged(read_jsonl(judge_pass.verdict_file, Verdict), finals, version, ok)  # the board's rule
     first_error = stopped or left.first_error
     redact = redactor(secret_values(env))
-    refused = refused_evidence_vendor(first_error or "", scorer.evidence_vendors) if repeat is None else None
-    without_refused = None
-    if refused is not None:
-        without_refused = _without(
-            refused,
-            run_dir,
-            env,
-            evidence=evidence,
-            evidence_vendors=scorer.evidence_vendors,
-            unscored=left.response_ids,
-            runtime=runtime,
-        )
     return JudgeOutcome(
         run_dir=run_dir,
         scorer_version=version,
         scored=len(ok) - len(left.response_ids),
         unscored=len(left.response_ids),
-        without_refused=without_refused,
+        without_refused=None
+        if repeat is not None
+        else _judging_without_refused(
+            first_error,
+            folder,
+            manifest,
+            env,
+            evidence=evidence,
+            evidence_vendors=scorer.evidence_vendors,
+            unscored=left.response_ids,
+            runtime=runtime,
+        ),
         first_error=redact(first_error) if first_error else None,
         judge_pass="first" if repeat is None else "repeat",
         spent_usd=spent,
