@@ -11,7 +11,7 @@ from webench.config import VendorConfig
 from webench.models import CostSource
 from webench.vendors.errors import ErrorClass, VendorFailure
 from webench.vendors.models import SearchResult, VendorOutput
-from webench.vendors.ports import ResearchJob, Router
+from webench.vendors.ports import ResearchJob, Router, SubmitsResearch
 from webench.vendors.prices import price_for
 
 # A search answers in seconds; past a minute the vendor is stuck, and the runner's retry is the better bet. It also
@@ -102,7 +102,7 @@ async def search(config: VendorConfig, query: str, router: Router) -> VendorOutp
 
 
 async def submit_research(
-    config: VendorConfig, query: str, router: Router, params: Mapping[str, Any]
+    config: VendorConfig, query: str, router: SubmitsResearch, params: Mapping[str, Any]
 ) -> tuple[VendorOutput, ResearchJob]:
     """Start the job with ``params`` (``research_request``'s) and return at once: an output holding only the job's id
     (as ``request_id``) and how long submitting took, plus the job to await in :func:`research_result`."""

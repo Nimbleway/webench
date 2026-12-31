@@ -59,12 +59,12 @@ def _export(env: Env) -> None:
 
 
 def _search_timeouts(configs: config.VendorConfigs) -> dict[str, dict[str, Any]]:
-    """WebRouter's HTTP timeout for each vendor whose search answers research (``config.SEARCH_BACKED_RESEARCH``):
+    """WebRouter's HTTP timeout for each vendor whose search answers research (``searches_for_research``):
     its research configs' longest ``timeout_s``. WebRouter's own (60s) would end a deep search before its config's
     limit; a search config is still cut at ``webrouter.SEARCH_TIMEOUT_S``."""
     limits: dict[str, float] = {}
     for chosen in configs.configs.values():
-        if chosen.tool == "research" and chosen.vendor in config.SEARCH_BACKED_RESEARCH and chosen.timeout_s:
+        if chosen.searches_for_research and chosen.timeout_s:
             limits[chosen.vendor] = max(limits.get(chosen.vendor, 0.0), chosen.timeout_s)
     return {vendor: {"timeout": limit} for vendor, limit in limits.items() if limit > SEARCH_TIMEOUT_S}
 

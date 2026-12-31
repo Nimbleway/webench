@@ -5,12 +5,16 @@ from collections.abc import Mapping
 from typing import Any, Protocol
 
 
-class Router(Protocol):
+class SubmitsResearch(Protocol):
+    """Starts research jobs: WebRouter, or a vendor's own agent (``direct.exa_agent``)."""
+
+    async def submit_research(self, query: str, *, provider: str, **params: Any) -> "ResearchJob": ...
+
+
+class Router(SubmitsResearch, Protocol):
     """The part of ``web_router.AsyncWebRouter`` this package calls."""
 
     async def search(self, query: str, *, provider: str, **params: Any) -> Any: ...
-
-    async def submit_research(self, query: str, *, provider: str, **params: Any) -> "ResearchJob": ...
 
 
 class ResearchJob(Protocol):

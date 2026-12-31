@@ -1,7 +1,7 @@
 # The vendor configs behind webench.net today: 18 search tiers and 15 research tiers, with the
 # params the site's runs sent, plus Parallel ultra2x; then Exa's deep search (read by
 # the answer writer) for research. A vendor config's identity is its hash: changing params gives it new responses. New
-# vendors and tiers go here. Exa Agent isn't listed: it comes through WebRouter once WebRouter serves it.
+# vendors and tiers go here.
 # `site` names a config's row for `webench site export` (docs/site-export.md); it isn't hashed, and a config with none
 # stays off the site's data.
 [answer_writer]
@@ -337,3 +337,26 @@ tier = "high"
 variant = "reader"
 params = { max_results = 10, effort = "max" }
 timeout_s = 300
+
+# Exa Agent, Exa's own research product (POST /agent/runs), which writes its own answer: asked over HTTP until
+# WebRouter serves it. A fixed effort has one price a run (exa.ai/docs/admin/pricing, 2026-12-28); the cost Exa states
+# for a run wins. high costs $0.50 a run and isn't listed.
+[[vendor_config]]
+vendor = "exa"
+tool = "research"
+tier = "low"
+variant = "agent"
+params = { api = "agent", effort = "low" }
+site = { label = "Exa Agent · effort=low", params = "effort=low" }
+timeout_s = 3600
+price_usd = 0.025
+
+[[vendor_config]]
+vendor = "exa"
+tool = "research"
+tier = "medium"
+variant = "agent"
+params = { api = "agent", effort = "medium" }
+site = { label = "Exa Agent · effort=medium", params = "effort=medium" }
+timeout_s = 3600
+price_usd = 0.10

@@ -59,10 +59,11 @@ def test_run_hash_ignores_vendor_configs_and_limit() -> None:
 
 def test_site_configs_load() -> None:
     vc = load_vendor_configs(VENDOR_CONFIGS)
-    assert len(vc.configs) == 37
+    assert len(vc.configs) == 39
     assert len(vc.select(None, tool="search")) == 18
-    assert len(vc.select(None, tool="research")) == 18  # the site's 15, Exa read by the writer's 3; ultra2x is opt-in
-    assert len(vc.select(None, tool="research", opted_in=["parallel.research@high.ultra2x"])) == 19
+    # the site's 15, Exa's agent 2, Exa read by the writer's 3; ultra2x is opt-in
+    assert len(vc.select(None, tool="research")) == 20
+    assert len(vc.select(None, tool="research", opted_in=["parallel.research@high.ultra2x"])) == 21
     assert vc.answer_writer.prompt_sha256 == PROMPT_SHA256
     assert vc.concurrency["exa"] == 8
     exa = vc.by_name("exa.search@high")

@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from typing import Protocol
 
-from webench.config import SEARCH_BACKED_RESEARCH, VendorConfig
+from webench.config import VendorConfig
 
 PRICE_MODE_PARAMS = ("effort", "search_depth")
 """The params WebRouter's price table keys a call by (its ``mode``), in the order they're looked up."""
@@ -30,7 +30,7 @@ def price_for(config: VendorConfig, row_of: PriceRowOf | None = None) -> float |
     (Parallel research high is not low's price). When the table lists none of them, the vendor's own price doesn't
     vary by those params, and the call that sets no mode is the row.
 
-    Research by search (``SEARCH_BACKED_RESEARCH``) calls the vendor's search, so its row is a search's.
+    Research by search (``searches_for_research``) calls the vendor's search, so its row is a search's.
 
     A config's own ``price_usd`` isn't read here: callers that honour it (``webrouter._cost``, the dry run) read it
     first.
@@ -48,7 +48,7 @@ def price_for(config: VendorConfig, row_of: PriceRowOf | None = None) -> float |
 def _method(config: VendorConfig) -> str:
     """The WebRouter method a call of ``config`` runs (and is priced as): its tool, but search for research by
     search."""
-    return "search" if config.tool == "research" and config.vendor in SEARCH_BACKED_RESEARCH else config.tool
+    return "search" if config.searches_for_research else config.tool
 
 
 def price_modes(config: VendorConfig) -> list[str]:

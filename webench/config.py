@@ -5,8 +5,9 @@ A vendor config's identity is its hash (``hashing.vendor_config_hash``); its nam
 
 import math
 import tomllib
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, get_args
 
 from pydantic import Field, ValidationError
@@ -22,6 +23,11 @@ DIRECT_SEARCH: frozenset[str] = frozenset({"firecrawl", "jina", "brightdata", "o
 # Research by search: the vendor's search (through WebRouter) returns results but no written answer, so the answer
 # writer writes one from them, as for Search. Exa's deep search types are the case: WebRouter serves them as search.
 SEARCH_BACKED_RESEARCH: frozenset[str] = frozenset({"exa"})
+# Research on a vendor's own agent API, over direct HTTP (``params`` ``api = "agent"``), since WebRouter doesn't serve
+# it: the efforts it sells at one price a run (exa.ai/docs/admin/pricing, 2026-12-28).
+DIRECT_AGENT_EFFORTS: Mapping[str, frozenset[str]] = MappingProxyType(
+    {"exa": frozenset({"minimal", "low", "medium", "high", "xhigh"})}
+)
 
 
 VARIANT_PATTERN = r"^[a-z0-9][a-z0-9_-]*$"  # lowercase, digits, - and _: it goes into names on the command line
@@ -61,8 +67,18 @@ class VendorConfig(Record):
     @property
     def uses_answer_writer(self) -> bool:
         """Whether the answer writer writes this config's response from its vendor's results: every search, and
-        research only by search (``SEARCH_BACKED_RESEARCH``)."""
-        return self.tool == "search" or self.vendor in SEARCH_BACKED_RESEARCH
+        research only by search (``searches_for_research``)."""
+        return self.tool == "search" or self.searches_for_research
+
+    @property
+    def asks_own_agent(self) -> bool:
+        """Whether this research goes to the vendor's own agent API over HTTP (``DIRECT_AGENT_EFFORTS``)."""
+        return self.tool == "research" and "api" in self.params
+
+    @property
+    def searches_for_research(self) -> bool:
+        """Whether this research is the vendor's search, its results written up by the answer writer."""
+        return self.tool == "research" and self.vendor in SEARCH_BACKED_RESEARCH and not self.asks_own_agent
 
 
 class VendorConfigs(Record):
@@ -131,6 +147,9 @@ def _webrouter_rules() -> tuple[dict[str, set[str]], dict[str, set[str]], set[st
 
 def _validate(config: VendorConfig) -> None:
     """InvalidVendorConfigs when WebRouter (or the direct search) can't run the config as written."""
+    if config.asks_own_agent:
+        _validate_agent(config)
+        return
     vendors, params, efforts, depths = _webrouter_rules()
     if config.vendor not in (known := vendors[config.tool]):
         raise InvalidVendorConfigs(
@@ -145,12 +164,20 @@ def _validate(config: VendorConfig) -> None:
     # cut to max_results, where a bad one fails every call as the vendor's error.
     if config.vendor in DIRECT_SEARCH and not _is_count(max_results := config.params.get("max_results", 1)):
         raise InvalidVendorConfigs(f"{config.name}: max_results {max_results!r} isn't a whole number, 1 or more")
-    deep_search = config.tool == "research" and config.vendor in SEARCH_BACKED_RESEARCH
-    if deep_search and (limit := config.timeout_s) is not None and not 0 < limit < math.inf:
+    if config.searches_for_research and (limit := config.timeout_s) is not None and not 0 < limit < math.inf:
         raise InvalidVendorConfigs(f"{config.name}: timeout_s must be positive and finite")
     choices = {"effort": efforts, "search_depth": depths}
     if (bad := next((name for name, values in choices.items() if _not_one_of(config, name, values)), None)) is not None:
         raise InvalidVendorConfigs(f"{config.name}: {bad} {config.params[bad]!r} isn't one of {sorted(choices[bad])}")
+
+
+def _validate_agent(config: VendorConfig) -> None:
+    efforts = DIRECT_AGENT_EFFORTS.get(config.vendor, frozenset())
+    if config.params not in [{"api": "agent", "effort": effort} for effort in efforts]:
+        raise InvalidVendorConfigs(
+            f'{config.name}: a vendor\'s own agent takes api = "agent" and an effort, nothing else; {config.vendor} '
+            f"has {', '.join(sorted(efforts)) or 'none'}"
+        )
 
 
 def _allowed_params(config: VendorConfig, webrouter_params: dict[str, set[str]]) -> set[str]:
@@ -158,7 +185,7 @@ def _allowed_params(config: VendorConfig, webrouter_params: dict[str, set[str]])
     else WebRouter's for its tool."""
     if config.vendor in DIRECT_SEARCH:
         return {"max_results"}
-    if config.tool == "research" and config.vendor in SEARCH_BACKED_RESEARCH:
+    if config.searches_for_research:
         return webrouter_params["search"]
     return webrouter_params[config.tool]
 
