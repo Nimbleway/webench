@@ -242,7 +242,6 @@ class ScoringStopped(WebenchError):
 
     def __init__(self, reason: str, summary: "ScoreSummary") -> None:
         super().__init__(reason)
-        self.reason = reason
         self.summary = summary
 
 

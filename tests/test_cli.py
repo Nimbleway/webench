@@ -238,9 +238,16 @@ def test_resume_needs_no_suite(fake: FakeApi) -> None:
 
 def test_judge_exit_1_when_unscored(fake: FakeApi, capsys: pytest.CaptureFixture[str]) -> None:
     assert v3("judge", "--run", str(RUN_DIR)) == 0
-    fake.judge_outcome = fake.judge_outcome.model_copy(update={"unscored": 1, "first_error": "Parallel 402"})
+    failed = {"unscored": 1, "first_error": "Parallel 402"}
+    fake.judge_outcome = fake.judge_outcome.model_copy(update=failed)
     assert v3("judge", "--run", str(RUN_DIR)) == 1
-    assert "first reason: Parallel 402" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "first reason: Parallel 402" in out and "--exclude-evidence" not in out
+
+    without = real_api.JudgeWithout(exclude_evidence=["parallel"], answers=1)
+    fake.judge_outcome = fake.judge_outcome.model_copy(update={"without_refused": without})
+    assert v3("judge", "--run", str(RUN_DIR)) == 1
+    assert "--exclude-evidence parallel" in capsys.readouterr().out
 
 
 def test_judge_repeat_sample_passes_size_seed_and_cap(fake: FakeApi) -> None:

@@ -25,11 +25,12 @@ from webench import api
 from webench.api import RunRequest, Runtime
 from webench.errors import VendorKeysMissing
 from webench.hashing import sha256_hex
-from webench.models import Vertical
+from webench.models import Response, Vertical
 from webench.report.board import LabelBoard as LabelBoardModel
 from webench.scoring.policy import EvidencePolicy
-from webench.store import RunFolder
+from webench.store import RunFolder, read_jsonl
 from webench.tools import ToolAdapter
+from webench.vendors.errors import VendorFailure
 from webench.vendors.models import VendorOutput
 
 ROOT = V2_ROOT
@@ -532,6 +533,70 @@ def test_exit_code_counts_only_what_was_asked(root: Path) -> None:
     assert [(row.vendor_config, row.counts.ok) for row in high.rows] == [("parallel.research@high", 1)]
     planned = api.plan(root, low.model_copy(update={"vendor_configs": ["parallel.research@high"]}), SECRETS)
     assert (planned.already_done.ok, planned.already_done.our_error) == (1, 0)
+
+
+def test_a_run_gives_each_failing_configs_first_our_error_without_key_values(root: Path) -> None:
+    key = SECRETS["PARALLEL_API_KEY"]
+    refused = VendorFailure("ours", "auth", status_code=401, message=f"HTTP 401: invalid API key {key}")
+    vendors = defaultdict(FakeVendor, {"parallel.research@low": FakeVendor([refused], then=out_of_credit())})
+
+    @asynccontextmanager
+    async def tools(env: Mapping[str, str], configs: object) -> AsyncIterator[Mapping[Vertical, ToolAdapter]]:
+        yield {"research": FakeTool("research", vendors)}
+
+    runtime = Runtime(tools=tools, clock=FakeClock(), sleeper=FakeSleeper())
+    names = ["parallel.research@low", "parallel.research@high"]
+    req = RunRequest(tool="research", suite="v2-research", limit=2, vendor_configs=names)
+    assert {row.vendor_config: row.first_our_error for row in api.run(root, req, SECRETS, runtime).rows} == {
+        "parallel.research@low": "auth: HTTP 401: invalid API key ***",
+        "parallel.research@high": None,
+    }
+
+
+def test_a_blank_answer_is_named_as_the_answer_writers_and_needs_retry_failed(root: Path) -> None:
+    req = RunRequest(tool="research", suite="v2-research", limit=1, vendor_configs=["parallel.research@low"])
+    folder = RunFolder(api.run(root, req, SECRETS, fake_runtime()).run_dir)
+    *_, answered = read_jsonl(folder.responses, Response)
+    failed = {"status": "our_error", "text": None, "failed_step": "answer_writer", "error_kind": "empty"}
+    error = f"blank {SECRETS['PARALLEL_API_KEY']}"  # a stored key value is masked on its way out too
+    folder.responses.write_text(answered.model_copy(update={**failed, "error": error}).model_dump_json() + "\n")
+    resumed = api.run(root, req, SECRETS, fake_runtime())
+    assert resumed.rows[0].first_our_error == "answer writer, empty: blank ***"
+    assert (resumed.counts.our_error, resumed.needs_retry_failed) == (1, 1)
+
+    # Another failure of the same config: each kind needs its own advice, so neither hides the other.
+    refused = VendorFailure("ours", "auth", status_code=401, message="HTTP 401: no")
+
+    @asynccontextmanager
+    async def tools(env: Mapping[str, str], configs: object) -> AsyncIterator[Mapping[Vertical, ToolAdapter]]:
+        yield {"research": FakeTool("research", defaultdict(lambda: FakeVendor([refused])))}
+
+    runtime = Runtime(tools=tools, clock=FakeClock(), sleeper=FakeSleeper())
+    both = api.run(root, req.model_copy(update={"limit": 2}), SECRETS, runtime)
+    assert (both.counts.our_error, both.needs_retry_failed) == (2, 1)
+    assert both.rows[0].first_our_error == "auth: HTTP 401: no"
+    assert both.first_blank_error == "answer writer, empty: blank ***"
+
+    retried = api.run(root, req.model_copy(update={"retry_failed": True}), SECRETS, fake_runtime())
+    assert (retried.counts.ok, retried.needs_retry_failed) == (1, 0)
+
+
+def test_a_run_and_its_dry_run_say_when_name_resumes_an_earlier_folder(root: Path) -> None:
+    req = RunRequest(tool="research", suite="v2-research", limit=1, vendor_configs=["parallel.research@low"])
+    first = api.run(root, req.model_copy(update={"name": "a"}), SECRETS, fake_runtime())
+    assert first.named_folder is None
+
+    other = req.model_copy(update={"name": "b"})
+    asked_for = first.run_dir.name.removesuffix("-a") + "-b"
+    planned, again = api.plan(root, other, SECRETS), api.run(root, other, SECRETS, fake_runtime())
+    assert planned.run_dir == again.run_dir == first.run_dir
+    assert planned.named_folder == again.named_folder == asked_for
+
+    nested = req.model_copy(update={"name": "c/d", "runs": root / "other"})
+    assert api.run(root, nested, SECRETS, fake_runtime()).named_folder is None
+
+    for unnamed in (req, req.model_copy(update={"name": "b", "run": first.run_dir})):
+        assert api.plan(root, unnamed, SECRETS).named_folder is None
 
 
 def test_a_cancelled_run_exits_1_for_the_calls_it_never_made(root: Path) -> None:

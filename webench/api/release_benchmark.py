@@ -17,7 +17,8 @@ from typing import Literal
 from pydantic import Field
 
 from webench.api.checks import checks, selected
-from webench.api.commands import board, judge, plan, plan_judge, run
+from webench.api.commands import board, plan, run
+from webench.api.judging import judge, plan_judge
 from webench.api.key_probe import probe_keys
 from webench.api.layout import load_configs
 from webench.api.models import Check, Env, Plan, RunRequest

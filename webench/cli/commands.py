@@ -15,6 +15,7 @@ from webench.api.harness_run import HarnessRunPlan
 from webench.api.one_arm import AnsweredPlan
 from webench.cli.harness_report import print_harness_check
 from webench.cli.questions_report import print_check, print_ready, print_use
+from webench.cli.run_output import print_judge, print_run, print_run_dir
 from webench.cli.settings import (
     AgentRun,
     Board,
@@ -206,7 +207,7 @@ class Commands:
 
     def _dry_run(self, request: Any, checks: list[Any]) -> int:
         plan = self.api.plan(self.root, request, self.env)
-        print(plan.run_dir)
+        print_run_dir(plan)
         done = plan.already_done
         print(f"already final: {done.ok} ok, {done.vendor_error} vendor_error, {done.our_error} our_error")
         for row in plan.rows:
@@ -246,28 +247,8 @@ class Commands:
         for check in failed:  # judge or judge keys: you can run, but not judge
             print(f"note: {check.name}: {check.detail}")
         out = self.api.run(self.root, request, self.env)
-        print(out.run_dir)
-        counts = out.counts
-        print(
-            f"{counts.ok} ok, {counts.vendor_error} vendor_error, {counts.our_error} our_error, "
-            f"{counts.pending} pending"
-        )
-        for row in out.rows:
-            counts = row.counts
-            print(
-                f"  {row.vendor_config:28} {counts.ok} ok, {counts.vendor_error} vendor_error, "
-                f"{counts.our_error} our_error"
-            )
-        if out.stopped:
-            print(f"stopped: {out.stopped}")
-        if out.not_run:
-            print(f"{out.not_run} not run (the run was cancelled or stopped at its cap, or their vendor was paused)")
+        print_run(out)
         code: int = self.api.exit_code_for_run(out)
-        if code:
-            print(
-                "Some vendor calls ended our_error or pending, or never ran: run the same command with --run <folder> "
-                "to resume."
-            )
         return code
 
     def judge(self, cmd: Judge) -> int:
@@ -284,12 +265,8 @@ class Commands:
         out = self.api.judge(
             run_dir, self.env, workers=cmd.workers, evidence=cmd.policy(), repeat=repeat, max_usd=cmd.max_usd
         )
-        print(out.run_dir)
-        print(f"{out.scorer_version} {out.judge_pass} pass: {out.scored} scored, {out.unscored} not scored")
+        print_judge(out)
         code: int = self.api.exit_code_for_judge(out)
-        if code:
-            print(f"first reason: {out.first_error}")
-            print("Fix the cause (often a judge or evidence vendor out of credit) and run `webench judge` again.")
         return code
 
     def _board(self, out: Any) -> int:

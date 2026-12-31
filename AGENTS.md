@@ -48,7 +48,7 @@ What blocks what:
 uv run webench datasets                                                  # suites, splits, sha256
 uv run webench run research --suite <dataset folder> --name try1 --limit 5    # every vendor config, opt-in ones aside
 uv run webench run research --run runs/v3/<folder>                       # resume it
-uv run webench run research --run runs/v3/<folder> --retry-failed        # also redo vendor_error calls
+uv run webench run research --run runs/v3/<folder> --retry-failed        # also redo vendor_error calls and blank answers
 uv run webench judge --run runs/v3/<folder>                              # score what isn't scored yet
 uv run webench judge --run runs/v3/<folder> --repeat-sample 100 --seed 0 # judge 100 scored answers again
 uv run webench board --run runs/v3/<folder>                              # board.json and summary.md
@@ -76,6 +76,10 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
 - **Run folders:** `runs/v3/<suite>-<hash>[-<name>]/`, gitignored: never commit run output. `run.json` records the
   suite, vendor configs, limit, ids and versions; `responses.jsonl` holds every call with its status (`ok`,
   `vendor_error`, `our_error`, `pending`); `verdicts/<scorer version>.jsonl` the scores.
+- **`--name`** labels a new folder. When a folder of the same suite and answer writer exists under another name, `run`
+  resumes that one, so nothing is paid twice; the run and its dry run print a `note:` saying so. Two exceptions: a
+  suite with `[pair_tools]` always gets the named folder, so a new name asks everything again, and a `--tier-hint` run
+  only resumes a folder of its own kind.
 - **Narrowing a run:** `--vendor-configs exa.search@high parallel.search@low` (spaces or commas), `--split pick|test`,
   `--labels finance,gtm` (prompts with any of those labels, from the suite's `labels.toml`), `--ids <csv>` (only
   those prompt ids), `--limit N` (the first N, after `--labels` and `--ids`), `--tier-hint` (each prompt only on the
@@ -87,7 +91,10 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   resumes it, nor the other way round; `--name` reaching a folder of the other kind, or `--run <folder> --tier-hint`
   on a folder made without it, is refused (`TierHintMismatch`): pick a new `--name`. A `--tier-hint` run selects
   only the configs its table names for the tiers it asks, and refuses a tier no selected config answers. `--labels`, `--ids` and `--limit` aren't recorded: pass them again. One writer per folder.
-- **`run` exits 1** when a call ended `our_error` or `pending`, or never ran: resume it. **`judge` exits 1** when a
+- **`run` exits 1** when a call ended `our_error` or `pending`, or never ran: resume it. It prints each failing vendor
+  config's first `our_error`: fix that cause before resuming. A blank answer-writer reply is asked again only with
+  `--retry-failed`; if its error names `max_tokens`, raise that and start a new run instead, since it changes the
+  run's hash. **`judge` exits 1** when a
   response couldn't be scored and prints the first reason; usually a judge or evidence vendor is out of credit.
   Run again, `judge` takes the answers no attempt has tried first, then those that failed the fewest times.
 - **Per-label boards:** `board --labels` slices the run's answers by the suite's labels file as it is now, so
@@ -111,6 +118,9 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   unknown. At the cap the judge finishes answers already in flight. The noise section survives a resume with no pending calls. After running
   more calls, `board` writes it back (`judge_noise.json` stays throughout).
 - **One scorer version per verdict file;** `board --scorer-version` picks one when a run has several.
+  `judge --exclude-evidence <vendor>` writes to a file of its own; `judge` suggests it when an evidence vendor has no
+  key, or refuses its key or account (401, 402). It names every vendor with no key at once, and says how many scored
+  answers are judged, and billed, again.
 
 ## Checking the judge
 
