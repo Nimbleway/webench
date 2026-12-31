@@ -95,6 +95,13 @@ class ReportVerification(_ReportPart):
     blocked_hallucinations: list[ReportHallucination] = []
 
 
+class ListedClaim(_ReportPart):
+    """A claim of the answer that the verifier chose to check before its first web call."""
+
+    id: str | int
+    claim: str
+
+
 class PageRead(_ReportPart):
     """One read of a page the verifier asked for, and what came of it. A page is read once however often it is asked
     for, and again only after a read that failed: each of those reads has its own entry."""
@@ -123,6 +130,8 @@ class EvidenceReport(BaseModel):
     # Why there was no fact-check to run, so no verifier call and no web call: "empty answer" for an answer with
     # nothing to check (empty, whitespace, or JSON with no populated value: ``schema_check.is_empty_answer``).
     skipped: Literal["empty answer"] | None = None
+    # The claims chosen before the first web call; None for a version without that stage (``claim_list_prompt``).
+    claims_to_check: list[ListedClaim] | None = None
     # The pages asked for; None for a version that reads only a page's first part (``whole_page_chars``).
     pages: list[PageRead] | None = None
 

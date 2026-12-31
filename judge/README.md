@@ -395,7 +395,7 @@ Every model is asked the same way, so models on different providers are compared
   by effort is never sent one, and an older Claude is sent none while it thinks (see [Thinking](#thinking)). No other
   setting is ever dropped to make a model fit. A model that refuses one, like OpenAI's reasoning models (`gpt-5`, the
   o-series), which allow no temperature but 1, can't be the judge, and the run stops with a message saying so.
-- Each dimension's score and each one-off evidence stage (requirements, completeness) send their reply's JSON Schema, and the host holds the reply to it while the model writes (strict structured output):
+- Each dimension's score and each one-off evidence stage (requirements, completeness and, for a version that has one, the claim list) send their reply's JSON Schema, and the host holds the reply to it while the model writes (strict structured output):
   - Valar as Anthropic `output_config.format`;
   - Bedrock as Converse `outputConfig`;
   - LiteLLM as a strict `response_format`, for models whose LiteLLM entry says they take one.
@@ -567,8 +567,8 @@ calls again. `web-evals-v1.0`'s spread is in [Human calibration and consistency]
 ### Debugging one score
 
 `--trace` (with `--run-dir`) writes every call of each answer to `traces/000001.jsonl` and so on, one JSON line per
-call in the order they finished, each with its `step` (`requirements`, `completeness`, `verify`, `judge:coverage`,
-and `repeat 2/...` with `--repeats`) and its time from the answer's start:
+call in the order they finished, each with its `step` (`requirements`, `completeness`, `claim_list` for a version
+that has that stage, `verify`, `judge:coverage`, and `repeat 2/...` with `--repeats`) and its time from the answer's start:
 
 - `model_call`: the model, what the call added to the messages (a tool loop sends its whole history every turn, so
   each turn's new message is kept once), the reply as the model wrote it (thinking included where the host returns
