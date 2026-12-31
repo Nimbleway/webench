@@ -15,6 +15,7 @@ from webench.api.harness_run import HarnessRunPlan
 from webench.api.one_arm import AnsweredPlan
 from webench.cli.harness_report import print_harness_check
 from webench.cli.questions_report import print_check, print_ready, print_use
+from webench.cli.run_output import print_judge_without, print_run, print_run_dir
 from webench.cli.settings import (
     AgentRun,
     Board,
@@ -69,8 +70,6 @@ from webench.validation.config import SideBuild
 from webench.validation.gate import POINTS, decimal, percent
 from webench.validation.run import ValidationTally
 from webench.validation.stages import FULL, ORDER, PILOT, REPLAY
-
-ERROR_CHARS = 300  # how much of a failed call's error to print: a vendor's can be a whole page
 
 
 def resolve(root: Path, path: Path) -> Path:
@@ -206,18 +205,9 @@ class Commands:
         for check in checks:
             print(f"{'ok ' if check.ok else 'NO '} {check.name:14} {check.detail}")
 
-    def _print_run_dir(self, out: Any) -> None:
-        """The run's folder, and a note when it isn't the one ``--name`` asked for."""
-        print(out.run_dir)
-        if out.named_folder:
-            print(
-                f"note: not {out.named_folder}: {out.run_dir.name} already has this suite and answer writer, so it is "
-                "resumed and no answer is paid for twice"
-            )
-
     def _dry_run(self, request: Any, checks: list[Any]) -> int:
         plan = self.api.plan(self.root, request, self.env)
-        self._print_run_dir(plan)
+        print_run_dir(plan)
         done = plan.already_done
         print(f"already final: {done.ok} ok, {done.vendor_error} vendor_error, {done.our_error} our_error")
         for row in plan.rows:
@@ -257,39 +247,8 @@ class Commands:
         for check in failed:  # judge or judge keys: you can run, but not judge
             print(f"note: {check.name}: {check.detail}")
         out = self.api.run(self.root, request, self.env)
-        self._print_run_dir(out)
-        counts = out.counts
-        print(
-            f"{counts.ok} ok, {counts.vendor_error} vendor_error, {counts.our_error} our_error, "
-            f"{counts.pending} pending"
-        )
-        for row in out.rows:
-            counts = row.counts
-            print(
-                f"  {row.vendor_config:28} {counts.ok} ok, {counts.vendor_error} vendor_error, "
-                f"{counts.our_error} our_error"
-            )
-            if row.first_our_error:
-                print(f"    first our_error: {' '.join(row.first_our_error.split())[:ERROR_CHARS]}")
-        if out.stopped:
-            print(f"stopped: {out.stopped}")
-        if out.not_run:
-            print(f"{out.not_run} not run (the run was cancelled or stopped at its cap, or their vendor was paused)")
+        print_run(out)
         code: int = self.api.exit_code_for_run(out)
-        if out.counts.our_error > out.needs_retry_failed:
-            print(
-                "Fix the cause of each our_error first: a refused key or an account out of credit fails again. Then "
-                "run the same command with --run <folder> to resume."
-            )
-        elif out.counts.pending or out.not_run:
-            print("Some vendor calls ended pending or never ran: run the same command with --run <folder> to resume.")
-        if out.needs_retry_failed:
-            print(
-                f"{out.needs_retry_failed} blank answer-writer replies aren't asked again by a plain resume. If the "
-                "error names max_tokens, raise it in vendor_configs.toml and start a new run: this folder can't be "
-                "resumed with another max_tokens. If not, resume with --run <folder> --retry-failed, which asks "
-                "vendor_error calls again too."
-            )
         return code
 
     def judge(self, cmd: Judge) -> int:
@@ -313,25 +272,8 @@ class Commands:
             print(f"first reason: {out.first_error}")
             print("Fix the cause (often a judge or evidence vendor out of credit) and run `webench judge` again.")
         if out.without_refused:
-            self._print_judge_without(out.without_refused)
+            print_judge_without(out.without_refused)
         return code
-
-    def _print_judge_without(self, option: Any) -> None:
-        """How to go on without the evidence vendors that can't be used, and what that costs."""
-        print(
-            "Or judge without the evidence vendors that refused or have no key: add --exclude-evidence "
-            f"{' '.join(option.exclude_evidence)}. It judges "
-            f"{option.answers} answers into a verdict file of their own, not comparable with the full set's."
-        )
-        if option.scored_again:
-            print(f"  {option.scored_again} of them are already scored and are paid for again; --max-usd caps it.")
-        if option.no_neutral:
-            print(f"  {option.no_neutral} more answers stay unscored: the only evidence vendor left wrote them.")
-        if option.other_scorer_versions:
-            print(
-                f"  This folder also has verdicts from {', '.join(option.other_scorer_versions)}, so `webench board` "
-                "then needs --scorer-version."
-            )
 
     def _board(self, out: Any) -> int:
         print(out.run_dir)
