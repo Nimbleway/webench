@@ -117,7 +117,7 @@ def _production_scorer(env: Env, policy: EvidencePolicy) -> Scorer:
 
 
 def _production_judge(env: Env, policy: EvidencePolicy, version: str) -> WebEvalsScorer:
-    """``_production_scorer`` at one judge version (``judge-check calibrate``)."""
+    """``_production_scorer`` at a judge version asked for by name."""
     _export(env)
     return web_evals_scorer(policy=policy, version=version)
 
@@ -140,7 +140,7 @@ class Runtime:
     tools: ToolsFactory = _production_tools
     searcher: Searcher = _production_searcher  # --check-keys' one search per vendor
     scorer: Callable[[Env, EvidencePolicy], Scorer] = _production_scorer
-    judges: Callable[[Env, EvidencePolicy, str], WebEvalsScorer] = _production_judge  # one judge version of calibrate's
+    judges: Callable[[Env, EvidencePolicy, str], WebEvalsScorer] = _production_judge  # at a judge version asked for
     clock: Clock = field(default_factory=_SystemClock)
     sleeper: Sleeper = _sleep
     versions: Callable[[], dict[str, str]] = _versions

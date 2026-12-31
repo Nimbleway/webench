@@ -171,7 +171,7 @@ def web_evals_scorer(
     import web_evals
     from web_evals.scoring.judge_version import MisnamedJudgeVersion, load_version
 
-    chosen = version or web_evals.JUDGE_VERSION
+    chosen = web_evals.JUDGE_VERSION if version is None else version
     real: Any = judge
     dimensions = version_values = None
     try:

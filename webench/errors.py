@@ -206,6 +206,10 @@ class CalibrationChanged(WebenchError):
     a folder whose plan is gone or whose saved choice its verdicts no longer give. Nothing was judged or written."""
 
 
+class JudgeVersionChanged(WebenchError):
+    """A judge version's file isn't the one that made this run's verdicts under its name. Nothing was judged."""
+
+
 class ScoringStopped(WebenchError):
     """A billing or auth failure mid-run. Carries the reason and the summary so far."""
 

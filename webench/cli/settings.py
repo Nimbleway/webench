@@ -89,6 +89,11 @@ class Judge(EvidenceFlags):
 
     run: Path
     workers: int = 16
+    judge_version: str | None = Field(
+        default=None,
+        description="The judge version to score with; web-evals' default if unset. Another version's scores go to a "
+        "file of their own, not comparable with the default's.",
+    )
     repeat_sample: int | None = Field(
         default=None,
         gt=0,

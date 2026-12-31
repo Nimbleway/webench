@@ -7,7 +7,7 @@ import pytest
 import web_evals
 
 from tests.fixtures import prompt, response
-from webench.errors import InvalidEvidencePolicy, NoNeutralEvidenceVendor
+from webench.errors import InvalidCalibration, InvalidEvidencePolicy, NoNeutralEvidenceVendor
 from webench.scoring.policy import EvidencePolicy
 from webench.scoring.protocol import ScoreItem
 from webench.scoring.web_evals import to_judge_input, web_evals_scorer
@@ -107,3 +107,9 @@ def test_the_real_judge_never_picks_an_excluded_provider_nor_its_own_unless_allo
         web_evals_scorer(policy=EvidencePolicy(exclude=("exa", "parallel"))).evidence_vendor(nimbles_answer())
     own = web_evals_scorer(policy=EvidencePolicy(exclude=("exa", "parallel"), allow_own=True))
     assert own.evidence_vendor(nimbles_answer()) == "nimble"
+
+
+@pytest.mark.parametrize("name", ["", " ", "web-evals-v1", "WEB-EVALS-V1.0"])
+def test_a_judge_version_that_doesnt_ship_is_refused_not_replaced_by_the_default(name: str) -> None:
+    with pytest.raises(InvalidCalibration, match="unknown judge version"):
+        web_evals_scorer(version=name)

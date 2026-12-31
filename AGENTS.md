@@ -51,6 +51,7 @@ uv run webench run research --run runs/v3/<folder>                       # resum
 uv run webench run research --run runs/v3/<folder> --retry-failed        # also redo vendor_error calls
 uv run webench judge --run runs/v3/<folder>                              # score what isn't scored yet
 uv run webench judge --run runs/v3/<folder> --repeat-sample 100 --seed 0 # judge 100 scored answers again
+uv run webench judge --run runs/v3/<folder> --judge-version <name>       # score with another judge version
 uv run webench board --run runs/v3/<folder>                              # board.json and summary.md
 uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also board-<label>.json, summary-<label>.md
 ```
@@ -111,6 +112,8 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   unknown. At the cap the judge finishes answers already in flight. The noise section survives a resume with no pending calls. After running
   more calls, `board` writes it back (`judge_noise.json` stays throughout).
 - **One scorer version per verdict file;** `board --scorer-version` picks one when a run has several.
+  `verdicts/<scorer version>.version.json` records the judge version file that made them: `judge` refuses the same name
+  with another file (`JudgeVersionChanged`), so give an edited version a new name.
 
 ## Checking the judge
 
