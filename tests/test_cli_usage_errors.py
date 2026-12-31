@@ -11,6 +11,7 @@ from webench.cli import __main__ as cli
 SUBCOMMAND_NAMES = {
     "": [
         "datasets",
+        "questions",
         "run",
         "judge",
         "board",

@@ -1,8 +1,10 @@
 """webench: run and judge the WebBench benchmark. ``python -m webench.cli`` or the ``webench`` script."""
 
 import sys
+from itertools import pairwise
 from pathlib import Path
 from typing import get_args, get_origin
+from urllib.parse import quote
 
 from pydantic import BaseModel, ValidationError
 from pydantic_settings import CliPositionalArg, get_subcommand
@@ -13,6 +15,8 @@ from webench.cli.settings import Check, SiteExport, Webench
 
 # Their list option is given once per value (``--run a --run b``), as their help says.
 ONE_VALUE_PER_FLAG = (Check, SiteExport)
+# Lists of names, in which a comma is part of the name. ``settings`` decodes what ``join_lists`` encodes.
+SUBJECT_FLAGS = ("--subject", "--tests")
 
 _, POSITIONAL = get_args(CliPositionalArg)  # what pydantic-settings leaves in a positional field's metadata
 
@@ -80,21 +84,34 @@ def list_flags(command: type[BaseModel]) -> set[str]:
 
 
 def join_lists(argv: list[str]) -> list[str]:
-    """``--labels a b`` -> ``--labels a,b``: the parser takes a list as one comma-joined value."""
+    """``--labels a b`` -> ``--labels a,b``: the parser takes a list as one comma-joined value, so a comma inside a
+    subject is percent-encoded."""
+    is_questions = argv[:1] == ["questions"]
+    if is_questions:
+        subject_values = tuple(f"{flag}=" for flag in SUBJECT_FLAGS)
+        argv = [part for word in argv for part in (word.split("=", 1) if word.startswith(subject_values) else [word])]
     flags = list_flags(command_model(argv))
     out: list[str] = []
     i = 0
     while i < len(argv):
         out.append(argv[i])
-        if argv[i] in flags:
+        if (flag := argv[i]) in flags:
             values = []
             while i + 1 < len(argv) and not argv[i + 1].startswith("-"):
                 i += 1
                 values.append(argv[i])
             if values:
-                out.append(",".join(values))
+                encoded = is_questions and flag in SUBJECT_FLAGS
+                out.append(",".join(quote(value, safe="") if encoded else value for value in values))
         i += 1
     return out
+
+
+def _empty_flag(argv: list[str]) -> str | None:
+    """The first word with an empty value after it, or ``--flag=`` with none."""
+    if bare := next((word for word in argv if word.startswith("--") and word.endswith("=")), None):
+        return bare.removesuffix("=")
+    return next((before for before, value in pairwise(argv) if not value), None)
 
 
 def error_lines(exc: ValidationError) -> list[str]:
@@ -108,6 +125,10 @@ def error_lines(exc: ValidationError) -> list[str]:
 
 def run(argv: list[str], root: Path | None = None) -> int:
     """Parse ``argv`` (and WEBENCH_* variables), run the command, and return its exit code."""
+    # The parser reads an empty value as a flag left out: ``--split "$UNSET"`` would record every split.
+    if argv[:1] == ["questions"] and (flag := _empty_flag(argv)):
+        print(f"webench: an empty value after {flag} names nothing; give one, or leave the flag out", file=sys.stderr)
+        return 2
     try:
         settings = Webench(_cli_parse_args=join_lists(argv))
     except ValidationError as exc:

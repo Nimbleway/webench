@@ -1,0 +1,12 @@
+# An example to copy: every key is in the README, under "A recipe file".
+# Build: uv run question-generation --recipe-file recipes/example.toml --out runs/example
+tool = "search"
+categories = ["sports", "shopping"]
+kept_per_category = 5
+designs = ["longtail", "one_figure"]
+styles = ["none"]
+difficulties = ["medium", "hard"]
+fresh_share = 0.5
+
+[own_designs]
+one_figure = "Ask for one figure or date that the page gives, in the words of someone who needs it today."
