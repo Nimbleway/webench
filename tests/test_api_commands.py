@@ -579,6 +579,9 @@ def test_a_run_and_its_dry_run_say_when_name_resumes_an_earlier_folder(root: Pat
     assert planned.run_dir == again.run_dir == first.run_dir
     assert planned.named_folder == again.named_folder == asked_for
 
+    nested = req.model_copy(update={"name": "c/d", "runs": root / "other"})
+    assert api.run(root, nested, SECRETS, fake_runtime()).named_folder is None
+
     for unnamed in (req, req.model_copy(update={"name": "b", "run": first.run_dir})):
         assert api.plan(root, unnamed, SECRETS).named_folder is None
 

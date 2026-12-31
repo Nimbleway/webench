@@ -227,15 +227,11 @@ def run_setup(root: Path, request: RunRequest, env: Env | None = None) -> RunSet
         check_run_hash(RunFolder(request.run), manifest, expected_hash)
         run_dir = request.run
     else:
+        runs = request.runs or runs_dir(root)
         run_dir = run_folder_path(
-            request.runs or runs_dir(root),
-            suite.name,
-            expected_hash,
-            request.name,
-            tier_hint=request.tier_hint,
-            pair_tools=suite.pair_tools,
+            runs, suite.name, expected_hash, request.name, tier_hint=request.tier_hint, pair_tools=suite.pair_tools
         )
-        if request.name and run_dir.name != (named := folder_name(suite.name, expected_hash, request.name)):
+        if request.name and run_dir != runs / (named := folder_name(suite.name, expected_hash, request.name)):
             named_folder = named
         # the same --suite (and --name) again: that folder, resumed
         manifest = read_json_record(RunFolder(run_dir).manifest, RunManifest)
