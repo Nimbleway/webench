@@ -11,12 +11,12 @@ from webench import datasets, rules
 from webench.api.layout import data_sets_dir, runs_dir
 from webench.api.models import CheckOutcome, CheckPlan, Env
 from webench.api.runtime import Runtime
-from webench.errors import InvalidRunName, NothingToCheck, ScoringStopped
+from webench.errors import InvalidRunName, NothingToCheck
 from webench.models import Prompt, Record, Response, RunManifest, Split, Verdict, Vertical
-from webench.ports import Clock
 from webench.scoring.checks import closed_book, pairwise, planted_errors
 from webench.scoring.checks.common import check_dir, write_report
 from webench.scoring.checks.models import estimated_cost, require_model_key
+from webench.scoring.locked import score_under_lock
 from webench.scoring.policy import DEFAULT_POLICY, EvidencePolicy
 from webench.scoring.repeat import Repeat, fix_sample, judge_noise_by_tool, planned_sample
 from webench.scoring.run import DEFAULT_WORKERS, ScoreSummary, score_run
@@ -103,16 +103,6 @@ def _counted(folder: RunFolder, judge_pass: JudgePass, version: str) -> dict[str
         return {}
     finals = rules.final_responses(read_jsonl(folder.responses, Response))
     return rules.counted_verdicts(read_jsonl(judge_pass.verdict_file, Verdict), finals, version)
-
-
-def _judge(judge_pass: JudgePass, clock: Clock, score: Callable[[], ScoreSummary]) -> str | None:
-    """``score`` under the pass's judge lock (a second judge is refused); why it stopped, else None."""
-    judge_pass.verdict_file.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        with FileLock(judge_pass.verdict_file, owner=JUDGE_OWNER, clock=clock):
-            return score().stopped
-    except ScoringStopped as error:
-        return error.reason
 
 
 def _tools(folder: RunFolder) -> dict[str, Vertical]:
@@ -262,7 +252,7 @@ def _planted_errors(request: PlantedErrorsRequest, env: Env, runtime: Runtime) -
                 copies, scorer, vendor_of=sample.vendor_of, workers=request.workers, max_usd=request.max_usd
             )
 
-        stopped = _judge(judge_pass, runtime.clock, score)
+        stopped = score_under_lock(judge_pass, runtime.clock, score).stopped
         first = _counted(folder, first_pass(folder, version), version)
         planted = _counted(copies, judge_pass, version)
         rows = planted_errors.planted_scores(made, first, planted, _tools(folder))
@@ -366,7 +356,7 @@ def _closed_book(root: Path, request: ClosedBookRequest, env: Env, runtime: Runt
         stopped = meter.reached()
     if stopped is None:
         wanted = frozenset(_keys(folder, prompts))
-        stopped = _judge(
+        stopped = score_under_lock(
             judge_pass,
             runtime.clock,
             lambda: score_run(
@@ -377,7 +367,7 @@ def _closed_book(root: Path, request: ClosedBookRequest, env: Env, runtime: Runt
                 workers=request.workers,
                 max_usd=left,
             ),
-        )
+        ).stopped
     by_id = _finals_by_id(folder)
     counted = _counted(folder, judge_pass, scorer.scorer_version)
     qualities = {

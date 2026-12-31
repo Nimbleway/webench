@@ -3,15 +3,15 @@
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
-from webench.errors import ScoringStopped
 from webench.models import Prompt
 from webench.ports import Clock
 from webench.rules import Key
+from webench.scoring.locked import score_under_lock
 from webench.scoring.protocol import Scorer
 from webench.scoring.run import ScoreSummary, responses_to_score, score_run
 from webench.scoring.store import first_pass
 from webench.scoring.used import vendors_used
-from webench.store import JUDGE_OWNER, FileLock, RunFolder
+from webench.store import RunFolder
 from webench.validation.setup import Setup
 
 
@@ -24,15 +24,13 @@ def score_owned(
 ) -> ScoreSummary:
     """Score the unscored ok answers of these prompts and agent configs. The summary's ``stopped`` names why
     scoring ended early, or is None when it finished."""
-    verdict_file = folder.verdicts(scorer.scorer_version)
-    verdict_file.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        with FileLock(verdict_file, owner=JUDGE_OWNER, clock=clock):
-            return score_run(
-                folder, scorer, vendor_of=lambda _: "", also_used_of=vendors_used, only=_own(prompts, config_hashes)
-            )
-    except ScoringStopped as error:
-        return error.summary
+    return score_under_lock(
+        first_pass(folder, scorer.scorer_version),
+        clock,
+        lambda: score_run(
+            folder, scorer, vendor_of=lambda _: "", also_used_of=vendors_used, only=_own(prompts, config_hashes)
+        ),
+    )
 
 
 @dataclass(frozen=True)
