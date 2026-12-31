@@ -8,11 +8,13 @@ from webench.api.models import Env, JudgeOutcome, JudgePlan, JudgeWithout
 from webench.api.runtime import Runtime
 from webench.errors import ScoringStopped
 from webench.models import Response, RunManifest, Verdict
+from webench.ports import Clock
 from webench.rules import counted_verdicts, final_responses, unjudged
 from webench.scoring.policy import DEFAULT_POLICY, EvidencePolicy
+from webench.scoring.protocol import Scorer
 from webench.scoring.repeat import Repeat, fixed_sample, planned_sample, score_repeat
-from webench.scoring.run import DEFAULT_WORKERS, responses_to_score, score_run
-from webench.scoring.store import first_pass, repeat_pass
+from webench.scoring.run import DEFAULT_WORKERS, ScoreSummary, responses_to_score, score_run
+from webench.scoring.store import JudgePass, first_pass, repeat_pass
 from webench.secrets import redactor
 from webench.store import RunFolder, read_jsonl, read_manifest
 from webench.store.locks import JUDGE_OWNER, FileLock
@@ -60,6 +62,35 @@ def _judging_without_refused(
     )
 
 
+def _scored_pass(
+    judge_pass: JudgePass,
+    folder: RunFolder,
+    manifest: RunManifest,
+    scorer: Scorer,
+    repeat: Repeat | None,
+    *,
+    workers: int,
+    max_usd: float | None,
+    clock: Clock,
+) -> ScoreSummary:
+    """Scores what the pass still lacks, under its lock; the summary says why when it stopped early."""
+
+    def vendor_of(vendor_config_hash: str) -> str:
+        return manifest.vendor_configs[vendor_config_hash].vendor
+
+    score = (
+        functools.partial(score_run, folder, scorer)
+        if repeat is None
+        else functools.partial(score_repeat, folder, scorer, repeat, clock=clock)
+    )
+    judge_pass.verdict_file.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with FileLock(judge_pass.verdict_file, owner=JUDGE_OWNER, clock=clock):  # a second judge is refused
+            return score(vendor_of=vendor_of, workers=workers, max_usd=max_usd)
+    except ScoringStopped as error:
+        return error.summary
+
+
 def judge(
     run_dir: Path,
     env: Env,
@@ -80,23 +111,10 @@ def judge(
     scorer = runtime.scorer(env, evidence)
     version = scorer.scorer_version
 
-    def vendor_of(vendor_config_hash: str) -> str:
-        return manifest.vendor_configs[vendor_config_hash].vendor
-
     judge_pass = first_pass(folder, version) if repeat is None else repeat_pass(folder, version)
-    score = (
-        functools.partial(score_run, folder, scorer)
-        if repeat is None
-        else functools.partial(score_repeat, folder, scorer, repeat, clock=runtime.clock)
+    summary = _scored_pass(
+        judge_pass, folder, manifest, scorer, repeat, workers=workers, max_usd=max_usd, clock=runtime.clock
     )
-    stopped: str | None
-    try:
-        judge_pass.verdict_file.parent.mkdir(parents=True, exist_ok=True)
-        with FileLock(judge_pass.verdict_file, owner=JUDGE_OWNER, clock=runtime.clock):  # a second judge is refused
-            scored = score(vendor_of=vendor_of, workers=workers, max_usd=max_usd)
-        stopped, spent = scored.stopped, scored.known_usd
-    except ScoringStopped as error:
-        stopped, spent = error.reason, error.summary.known_usd
     finals = final_responses(read_jsonl(folder.responses, Response))
     ok = {response.response_id for response in finals.values() if response.status == "ok"}
     if repeat is not None:
@@ -104,7 +122,7 @@ def judge(
         # draw would take, and none of that was ever this pass's to judge.
         ok &= set(fixed_sample(folder, version))
     left = unjudged(read_jsonl(judge_pass.verdict_file, Verdict), finals, version, ok)  # the board's rule
-    first_error = stopped or left.first_error
+    first_error = summary.stopped or left.first_error
     redact = redactor(secret_values(env))
     return JudgeOutcome(
         run_dir=run_dir,
@@ -125,7 +143,7 @@ def judge(
         ),
         first_error=redact(first_error) if first_error else None,
         judge_pass="first" if repeat is None else "repeat",
-        spent_usd=spent,
+        spent_usd=summary.known_usd,
     )
 
 
