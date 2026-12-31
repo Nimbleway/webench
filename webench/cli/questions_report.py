@@ -5,6 +5,7 @@ from typing import get_args
 
 from webench.questions.matching import FEED_QUESTIONS, MatchKind
 from webench.questions.overlap import OverlapReport, UseOverlap, Verdict
+from webench.questions.ready import ReadyReport
 from webench.questions.register import QuestionUse
 
 _SHOWN_IDS = 5
@@ -56,3 +57,13 @@ def print_check(report: OverlapReport) -> None:
     _print_compared(report)
     if counts["invalid"]:
         print("REFUSED: leave the invalid questions out (--out lists them all), or ask others")
+
+
+def print_ready(report: ReadyReport) -> None:
+    for check in report.checks:
+        print(f"{'ok' if check.passed else 'NO':<3} {check.name:<11} {check.summary}")
+        for problem in check.problems:
+            print(f"      {problem}")
+    passed = sum(check.passed for check in report.checks)
+    word = "READY" if report.passed else "NOT READY"
+    print(f"{word}: {report.questions} questions, {passed} of {len(report.checks)} checks passed")

@@ -153,6 +153,10 @@ class NoQuestionsToCheck(WebenchError):
     """No question was found where the command was told to look: checking none would pass."""
 
 
+class InvalidReadyLimits(WebenchError):
+    """The ``--limits`` file is missing, isn't TOML, or has a limit that makes no sense."""
+
+
 # --- vendor configs --------------------------------------------------------------------------------------------------
 
 

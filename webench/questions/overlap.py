@@ -24,6 +24,8 @@ class Match(Record):
     question_id: str
     earlier_id: str
     kind: MatchKind
+    also: tuple[MatchKind, ...] = ()
+    """The weaker ways it matches the same use."""
     verdict: Verdict
     likeness: float | None = None
 
@@ -93,10 +95,11 @@ def overlap_report(
         matches = tuple(
             Match(
                 question_id=question.id,
-                earlier_id=found.earlier_id,
-                kind=found.kind,
-                verdict=_verdict(use, found.kind, tests),
-                likeness=None if found.likeness is None else round(found.likeness, 3),
+                earlier_id=found[0].earlier_id,
+                kind=found[0].kind,
+                also=tuple(weaker.kind for weaker in found[1:]),
+                verdict=_verdict(use, found[0].kind, tests),
+                likeness=None if found[0].likeness is None else round(found[0].likeness, 3),
             )
             for question in questions
             if (found := earlier.find(question))

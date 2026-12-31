@@ -114,18 +114,36 @@ class Earlier:
         length = self.known.length(wording.words)
         return {held: weight / (length * held.length) for held, weight in shared.items()}
 
-    def find(self, question: RegisteredQuestion) -> Found | None:
-        """The strongest match of ``question``, None when nothing is shared."""
+    def find(self, question: RegisteredQuestion) -> list[Found]:
+        """Every way ``question`` matches, the strongest first."""
+        found = []
         if question.id in self.ids:
-            return Found("id", question.id)
+            found.append(Found("id", question.id))
         if same := next((sha for sha in question.wording_sha256 if sha in self.by_wording), None):
-            return Found("same wording", self.by_wording[same])
+            found.append(Found("same wording", self.by_wording[same]))
         alike = self.likenesses(question)
-        nearest = max(alike, key=alike.__getitem__, default=None)
-        if nearest is not None and alike[nearest] >= CLOSE:
-            return Found("close wording", self.questions[nearest].id, alike[nearest])
+        nearest = max(alike, key=alike.__getitem__, default=-1)
+        likeness = alike.get(nearest, 0)
+        if likeness >= CLOSE:
+            found.append(Found("close wording", self.questions[nearest].id, likeness))
         if page := next((page for page in question.page_sha256 if page in self.by_page), None):
-            return Found("source page", self.by_page[page])
-        if nearest is not None and alike[nearest] >= SIMILAR:
-            return Found("similar wording", self.questions[nearest].id, alike[nearest])
-        return None
+            found.append(Found("source page", self.by_page[page]))
+        if likeness >= SIMILAR:
+            found.append(Found("similar wording", self.questions[nearest].id, likeness))
+        return found
+
+
+def repeated(questions: Sequence[RegisteredQuestion]) -> list[tuple[str, str]]:
+    """The ids of each two of ``questions`` that are the same one. How rare a word is comes from them alone."""
+    held = Earlier(questions, Known(questions))
+    pairs = []
+    for place, question in enumerate(questions):
+        alike = held.likenesses(question)
+        pairs += [
+            (other.id, question.id)
+            for index, other in enumerate(questions[:place])
+            if other.id == question.id
+            or not set(other.wording_sha256).isdisjoint(question.wording_sha256)
+            or alike.get(index, 0) >= CLOSE
+        ]
+    return pairs
