@@ -2,7 +2,7 @@
 
 # ruff: noqa: F811  (tests take the imported fixture as an argument)
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from tests.fixtures import FakeClock
@@ -12,26 +12,33 @@ from webench import api
 from webench.api import RunRequest, Runtime
 from webench.models import Response
 from webench.scoring.policy import DEFAULT_POLICY, EvidencePolicy
+from webench.scoring.protocol import Scorer
 from webench.store import RunFolder, read_jsonl
+
+ENV = {**SECRETS, "NIMBLE_API_KEY": "nimble-secret-value-123456", "LINKUP_API_KEY": "linkup-secret-value-123456"}
 
 
 def _judged_with_exas_key_refused(
     root: Path,
     *,
+    env: Mapping[str, str] = ENV,
     evidence: EvidencePolicy = DEFAULT_POLICY,
     repeat: api.Repeat | None = None,
     vendor_configs: Sequence[str] = ("parallel.research@low",),
 ) -> api.JudgeOutcome:
     """A run of two answers per vendor config, judged with Exa's key refused."""
     req = RunRequest(tool="research", suite="v2-research", limit=2, vendor_configs=list(vendor_configs))
-    env = {**SECRETS, "LINKUP_API_KEY": "linkup-secret-value-123456"}
-    folder = RunFolder(api.run(root, req, env, fake_runtime()).run_dir)
+    folder = RunFolder(api.run(root, req, ENV, fake_runtime()).run_dir)
     judge = FakeJudge()
-    judge.providers = [vendor for vendor in judge.providers if vendor not in evidence.exclude]
     refusal = "exa rejected the request (401): invalid API key"
     judge.fatal = {answer.text: refusal for answer in read_jsonl(folder.responses, Response) if answer.text}
-    runtime = Runtime(scorer=lambda env, policy: scorer(judge, policy=policy), clock=FakeClock())
-    return api.judge(folder.root, SECRETS, workers=1, evidence=evidence, repeat=repeat, runtime=runtime)
+
+    def build(env: Mapping[str, str], policy: EvidencePolicy) -> Scorer:
+        judge.providers = [vendor for vendor in FakeJudge().providers if vendor not in policy.exclude]
+        return scorer(judge, policy=policy)
+
+    runtime = Runtime(scorer=build, clock=FakeClock())
+    return api.judge(folder.root, env, workers=1, evidence=evidence, repeat=repeat, runtime=runtime)
 
 
 def test_judge_says_which_evidence_vendors_to_leave_out_when_one_refuses_its_key(root: Path) -> None:
@@ -41,6 +48,17 @@ def test_judge_says_which_evidence_vendors_to_leave_out_when_one_refuses_its_key
 
     kept = _judged_with_exas_key_refused(root, evidence=EvidencePolicy(exclude=("parallel",)))
     assert kept.without_refused == api.JudgeWithout(exclude_evidence=["exa", "parallel"], answers=2)
+
+
+def test_an_evidence_vendor_without_a_key_is_left_out_with_the_one_that_refused(root: Path) -> None:
+    """Else the suggested command would stop at it, and the next one would pay for the same answers again."""
+    no_nimble_key = {**ENV, "NIMBLE_API_KEY": " "}
+    others = _judged_with_exas_key_refused(root, env=no_nimble_key, vendor_configs=["linkup.research@low"])
+    assert others.without_refused == api.JudgeWithout(exclude_evidence=["exa", "nimble"], answers=2)
+
+    no_other_key = {**no_nimble_key, "PARALLEL_API_KEY": ""}
+    none_left = _judged_with_exas_key_refused(root, env=no_other_key, vendor_configs=["linkup.research@low"])
+    assert none_left.without_refused is None
 
 
 def test_judging_without_a_vendor_counts_the_scored_answers_it_judges_again(root: Path) -> None:

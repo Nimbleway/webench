@@ -304,7 +304,7 @@ def test_judge_names_the_option_that_goes_on_without_a_refused_evidence_vendor(
         option = real_api.JudgeWithout(exclude_evidence=["exa", "nimble"], answers=5, **without)
         fake.judge_outcome = fake.judge_outcome.model_copy(update={"without_refused": option})
         assert v3("judge", "--run", str(RUN_DIR)) == 1
-        return capsys.readouterr().out.partition("Or judge without that vendor: ")[2]
+        return capsys.readouterr().out.partition("Or judge without ")[2]
 
     plain = advice()
     assert "--exclude-evidence exa nimble" in plain and "5 answers" in plain

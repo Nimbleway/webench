@@ -5,7 +5,7 @@ may also let it check an answer written from its own results. Both change what t
 policy, and it names the verdicts it produces: scores made under different policies never share a file.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Self
 
 from pydantic import Field, field_validator
@@ -36,6 +36,10 @@ class EvidencePolicy(Record):
         """From command-line values: names given as ``a b`` or ``a,b`` (or both)."""
         names = tuple(part for value in excluded or () for part in value.split(","))
         return cls(exclude=names, allow_own=allow_own)
+
+    def lets_any_check(self, vendors: Collection[str], kept_out: Collection[str]) -> bool:
+        """Whether one of the evidence ``vendors`` may check an answer that ``kept_out`` are behind."""
+        return self.allow_own or self.exclude_only_when_none_left or not set(vendors) <= set(kept_out)
 
     @property
     def is_default(self) -> bool:

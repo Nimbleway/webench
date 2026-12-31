@@ -86,12 +86,12 @@ class WebEvalsScorer:
         When every vendor is behind the answer, a policy with ``exclude_only_when_none_left`` picks again keeping out
         only its own exclusions."""
         kept_out = item.kept_out()
+        if not self.policy.lets_any_check(self.evidence_vendors, kept_out):
+            raise NoNeutralEvidenceVendor(", ".join(kept_out), self.evidence_vendors)
         question = to_judge_input(item, as_asked=False)
         pick = self.judge.evidence_provider_for(question, exclude=kept_out or None)
         if pick in kept_out and self.policy.exclude_only_when_none_left:
             return self.judge.evidence_provider_for(question, exclude=list(self.policy.exclude) or None)
-        if pick in kept_out and not self.policy.allow_own:
-            raise NoNeutralEvidenceVendor(", ".join(kept_out), self.evidence_vendors)
         return pick
 
     def gather_evidence(self, item: ScoreItem, evidence_vendor: str) -> EvidenceRecord:

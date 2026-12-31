@@ -118,7 +118,8 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   more calls, `board` writes it back (`judge_noise.json` stays throughout).
 - **One scorer version per verdict file;** `board --scorer-version` picks one when a run has several.
   `judge --exclude-evidence <vendor>` writes to a file of its own; `judge` suggests it when an evidence vendor has no
-  key, or refuses its key or account (401, 402), with how many scored answers it judges, and bills, again.
+  key, or refuses its key or account (401, 402). It names every vendor with no key at once, and says how many scored
+  answers are judged, and billed, again.
 
 ## Checking the judge
 

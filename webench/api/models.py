@@ -86,10 +86,10 @@ JudgePassName = Literal["first", "repeat"]
 
 
 class JudgeWithout(Record):
-    """Judging the run without the evidence vendor that refused: a verdict file of its own, so the answers already
-    scored are judged again."""
+    """Judging the run without the evidence vendor that refused, or any other with no key: a verdict file of its own,
+    so the answers already scored are judged again."""
 
-    exclude_evidence: list[str]  # what ``--exclude-evidence`` takes: that vendor and those already left out
+    exclude_evidence: list[str]  # what ``--exclude-evidence`` takes: those vendors and the ones already left out
     answers: int  # how many it would judge
     scored_again: int = 0  # of those, how many already have a score from the policy that was refused
     no_neutral: int = 0  # answers it can't judge: written by the only evidence vendor left

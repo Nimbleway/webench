@@ -315,9 +315,10 @@ class Commands:
         return code
 
     def _print_judge_without(self, option: Any) -> None:
-        """How to go on without the evidence vendor that refused, and what that costs."""
+        """How to go on without the evidence vendors that can't be used, and what that costs."""
         print(
-            f"Or judge without that vendor: add --exclude-evidence {' '.join(option.exclude_evidence)}. It judges "
+            "Or judge without the evidence vendors that refused or have no key: add --exclude-evidence "
+            f"{' '.join(option.exclude_evidence)}. It judges "
             f"{option.answers} answers into a verdict file of their own, not comparable with the full set's."
         )
         if option.scored_again:
