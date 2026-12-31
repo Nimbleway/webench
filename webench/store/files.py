@@ -139,9 +139,14 @@ def atomic_write(path: Path, data: bytes) -> None:
 
 
 def read_json_record[M: BaseModel](path: Path, model: type[M]) -> M | None:
-    """The one record a JSON file holds, checked like a JSONL line; None when the file doesn't exist."""
-    if not path.is_file():
+    """The one record a JSON file holds, checked like a JSONL line; None when nothing is at ``path``. CorruptRecord when
+    what is there isn't a file (a directory, a symlink to nothing): that doesn't count as nothing."""
+    try:
+        path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
         return None
+    if not path.is_file():
+        raise CorruptRecord(f"{path}: not a file")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:

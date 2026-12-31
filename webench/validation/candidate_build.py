@@ -12,7 +12,7 @@ WebRouter's source, before any question is asked.
    file, re-read from it, as WebRouter's importer does), and the release gets its own name,
    ``<baseline release>+<candidate id>``, which every call it routes logs.
 5. A wheel is built from that tree (``WheelBuilder``) into the cache, with ``build.json`` beside it; the same
-   candidate on the same baseline reuses it.
+   candidate on the same baseline and the same version of its tables reuses it.
 6. The wheel is smoke-checked: installed alone, it loads its router and reports the candidate's release.
 
 WebRouter checks each data file's sha256 when its router is built, which is why the manifest is rewritten rather
@@ -97,6 +97,12 @@ class Baseline(Record):
         """The router release this baseline logs on every call."""
         return str(self.manifest()["version"])
 
+    @property
+    def tables_release(self) -> str | None:
+        """The ``webrouter-data-driven`` version that ships its tables: the same WebRouter can resolve to a newer one
+        later. None when WebRouter ships its own."""
+        return self.sdist_version if self.package == TABLES_PACKAGE else None
+
 
 class BaselineSource(Protocol):
     """Where a released WebRouter's table source comes from (PyPI in production)."""
@@ -109,6 +115,20 @@ class BaselineSource(Protocol):
         """The sdist that ships that release's tables, checked against its published sha256 and unpacked under
         ``cache``."""
         ...
+
+
+@dataclass(frozen=True)
+class FetchedBaseline:
+    """A ``BaselineSource`` of the one ``baseline`` already fetched, for a command whose steps must all be about the
+    same release of its tables: PyPI can publish a newer one between two of them."""
+
+    baseline: Baseline
+
+    def latest(self) -> str:
+        return self.baseline.version
+
+    def fetch(self, version: str, cache: Path) -> Baseline:
+        return self.baseline
 
 
 class WheelBuilder(Protocol):
@@ -234,6 +254,11 @@ def candidate_id(baseline_version: str, files: dict[str, str]) -> str:
     return sha256_hex(canonical_json(body))[:CANDIDATE_ID_CHARS]
 
 
+def id_in_release(release: str) -> str:
+    """The candidate id in a ``release`` that ``build_candidate`` named; no id for a checkout's own release."""
+    return release.rpartition("+")[2]
+
+
 def _reused(out: Path) -> tuple[CandidateBuild, Path] | None:
     """The build already in ``out``, when its wheel is still the one build.json records."""
     try:
@@ -271,7 +296,8 @@ def build_candidate(
     if identical and not allow_identical:
         raise IdenticalCandidate(baseline.version)
     new_id = candidate_id(baseline.version, candidate.files)
-    out = cache / "candidates" / new_id
+    # The same files over the tables of another sdist are another build under the same id.
+    out = cache / "candidates" / f"{new_id}-{baseline.sdist_version}"
     features = {key: artifact.web_router_version for key, artifact in candidate.artifacts.items()}
     out.mkdir(parents=True, exist_ok=True)
     with (out / ".build.lock").open("a") as lock:

@@ -136,6 +136,7 @@ def test_a_line_says_which_stage_fixed_the_thresholds(
         stage=fixed_by,
         fixed_at=datetime(2026, 12, 1, tzinfo=UTC),
         thresholds=Thresholds(),
+        agent_configs={"m@base": "0123456789abcdef"},
     )
     fixed = starting(dry_run(stage, capsys), "fixed")
     assert len(fixed) == 1, "not one line that starts with fixed"

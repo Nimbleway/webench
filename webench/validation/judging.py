@@ -15,7 +15,7 @@ from webench.store import JUDGE_OWNER, FileLock, RunFolder
 from webench.validation.setup import Setup
 
 
-def _own(prompts: Sequence[Prompt], config_hashes: Collection[str]) -> set[Key]:
+def own_keys(prompts: Sequence[Prompt], config_hashes: Collection[str]) -> set[Key]:
     return {(prompt.id, config_hash) for prompt in prompts for config_hash in config_hashes}
 
 
@@ -29,7 +29,7 @@ def score_owned(
     try:
         with FileLock(verdict_file, owner=JUDGE_OWNER, clock=clock):
             return score_run(
-                folder, scorer, vendor_of=lambda _: "", also_used_of=vendors_used, only=_own(prompts, config_hashes)
+                folder, scorer, vendor_of=lambda _: "", also_used_of=vendors_used, only=own_keys(prompts, config_hashes)
             )
     except ScoringStopped as error:
         return error.summary
@@ -63,5 +63,5 @@ def judge(folder: RunFolder, setup: Setup, scorer: Scorer | None, clock: Clock) 
 def has_unjudged(folder: RunFolder, setup: Setup, scorer: Scorer) -> bool:
     """Whether an answer of this stage still needs a verdict."""
     version = scorer.scorer_version
-    own = _own(setup.staged, setup.configs)
+    own = own_keys(setup.staged, setup.configs)
     return bool(responses_to_score(folder, version, first_pass(folder, version), own))

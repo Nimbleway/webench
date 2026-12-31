@@ -3,20 +3,29 @@ answers may cost and take, against base.
 
 Each limit is passed, failed or not shown. A difference that isn't shown is no evidence that there is none, so a small
 or noisy run ends as not shown, never as passed. Few questions can all go one way by chance, so the whole comparison,
-a model or a kind of question fails a limit only on ``min_group_questions`` compared questions or more.
+a model or a kind of question fails a limit only on ``min_group_questions`` compared questions or more. For cost and
+time, a model or a kind of question also needs that many pairs of answers its typical answer averages.
 
 Cost and time are held to the limit by the typical answer and by the total. Either fails it once its whole range is past
 it. To pass, the typical answer's whole range has to be within it, and for cost the measured total too. A few very slow
-answers can decide the total time, so its measured value alone never keeps time from passing: a note gives it."""
+answers can decide the total time, so its measured value alone never keeps time from passing: a note gives it. They
+decide the total of one model or kind of question more easily still, so it is only ever noted.
+
+Around an answer that never came, cost is compared twice (``changes.Assumed``). The comparison most favourable to the
+candidate decides whether it fails, over every model or for one model or kind of question. The least favourable one
+decides whether it passes. A note says what was assumed. A model or kind of question whose cost can't be compared, for
+an answer that never came with nothing to assume its cost from or a web call with no known price, is left out: a note
+names it and says why."""
 
 import math
 from collections.abc import Mapping, Sequence
+from functools import partial
 from types import MappingProxyType
 from typing import Literal
 
 from webench.models import Record
 from webench.stats import TOLERANCE, PairedDiff
-from webench.validation.changes import Change, Share
+from webench.validation.changes import Change, Share, UnknownCost
 from webench.validation.report import ValidationReport
 from webench.validation.thresholds import Thresholds
 
@@ -56,7 +65,16 @@ class LimitResult(Record):
     ci95: tuple[float, float] | None
     total: float | None = None  # the measured change of the summed cost or time
     reasons: list[str] = []  # why it isn't passed, naming a model or kind of question that is shown past the limit
-    notes: list[str] = []  # what is past the limit but not counted: a group on too few questions, or the total time
+    # what is past the limit but not counted: a group on too few questions or pairs, a group's total, the total time;
+    # what answers that never came are assumed to have cost; and each group left out of the limit on cost
+    notes: list[str] = []
+
+
+class _GroupFindings(Record):
+    """What is past a limit among the groups: ``past`` fails it, ``notes`` don't."""
+
+    past: list[str]
+    notes: list[str]
 
 
 def _number(measure: Measure, limit: float, value: float) -> str:
@@ -126,6 +144,37 @@ def _too_few(questions: int | None, min_group_questions: int) -> str | None:
     return None
 
 
+def _check_groups(
+    measure: Measure, limit: float, groups: Sequence[tuple[str, PairedDiff | Change]], min_group_questions: int
+) -> _GroupFindings:
+    """Each named group held to ``limit`` by its typical answer; its total, which a few answers decide, is noted."""
+    allowed = _allowed(measure, limit)
+    past: list[str] = []
+    notes: list[str] = []
+    for name, compared in groups:
+        few = _too_few(compared.questions, min_group_questions)
+        if _is_past(compared, limit, with_total=False):
+            changed = _changes(measure, limit, compared, with_total=False)
+            found = f"{measure} for {name} is past the limit ({allowed}): {changed}"
+            uncounted = few
+            if few is None and isinstance(compared, Change) and compared.typical_pairs < min_group_questions:
+                uncounted = (
+                    f"too few pairs of answers with a {measure} on both sides ({compared.typical_pairs}, "
+                    f"min_group_questions is {min_group_questions})"
+                )
+            if uncounted is None:
+                past.append(found)
+                continue
+            notes.append(f"{found}; not counted: {uncounted}")
+        if few is None and isinstance(compared, Change) and compared.total.ci95[0] > limit + TOLERANCE:
+            changed = _with_range(measure, limit, compared.total.change, compared.total.ci95)
+            notes.append(
+                f"{measure} in total for {name} is past the limit ({allowed}): changed by {changed}; not counted: a "
+                "few answers can decide one group's total"
+            )
+    return _GroupFindings(past=past, notes=notes)
+
+
 def _check(
     measure: Measure,
     limit: float,
@@ -135,45 +184,39 @@ def _check(
     min_group_questions: int,
     few: str | None,
     unusable: str | None = None,
+    worst: Change | None = None,
 ) -> LimitResult:
-    """``whole`` and each named group held to ``limit``, a group without its total: that swings with a few answers.
-    ``few`` says why the stage can't show the limit to be kept, ``unusable`` why ``whole`` can't show anything. A pass
-    with the measured total past the limit has a note on it."""
+    """``whole`` and each named group held to ``limit``. ``few`` says why the stage can't show the limit to be kept,
+    ``unusable`` why ``whole`` can't show anything. ``worst`` is what has to be within the limit to pass, when that
+    isn't ``whole``. A pass with the measured total past the limit has a note on it."""
     allowed = _allowed(measure, limit)
     unshown = f"{measure} is not shown to be within the limit ({allowed})"
     if whole is None:
         reason = f"{unshown}: {few or 'nothing to compare'}"
         return LimitResult(measure=measure, verdict="not_shown", limit=limit, change=None, ci95=None, reasons=[reason])
-    changes = _changes(measure, limit, whole, with_total=True)
-    past: list[str] = []
-    notes: list[str] = []
+    found = _check_groups(measure, limit, groups, min_group_questions)
+    past, notes = found.past, found.notes
     uncounted = None
     if _is_past(whole, limit, with_total=True):
         uncounted = _too_few(whole.questions, min_group_questions)
         if uncounted is None:
-            past.append(f"{measure} is past the limit ({allowed}): {changes}")
-    for name, compared in groups:
-        if not _is_past(compared, limit, with_total=False):
-            continue
-        changed = _changes(measure, limit, compared, with_total=False)
-        found = f"{measure} for {name} is past the limit ({allowed}): {changed}"
-        if why := _too_few(compared.questions, min_group_questions):
-            notes.append(f"{found}; not counted: {why}")
-        else:
-            past.append(found)
+            changes = _changes(measure, limit, whole, with_total=True)
+            past = [f"{measure} is past the limit ({allowed}): {changes}", *past]
     doubts = [why for why in (unusable, few, uncounted) if why]
     verdict: LimitVerdict = "passed"
     reasons: list[str] = []
+    decided = worst or whole
     if past and not unusable:
-        verdict, reasons = "failed", past
-    elif doubts or not _is_within(measure, whole, limit):
+        verdict, reasons, decided = "failed", past, whole
+    elif doubts or not _is_within(measure, decided, limit):
+        changes = _changes(measure, limit, decided, with_total=True)
         verdict, reasons = "not_shown", [f"{unshown}: {'; '.join([*doubts, changes])}"]
-    if isinstance(whole, PairedDiff):
-        typical, total = Share(change=whole.mean_diff, ci95=whole.ci95), None
+    if isinstance(decided, PairedDiff):
+        typical, total = Share(change=decided.mean_diff, ci95=decided.ci95), None
     else:
-        typical, total = whole.typical, whole.total.change
+        typical, total = decided.typical, decided.total.change
         if verdict == "passed" and total > limit + TOLERANCE:
-            changed = _with_range(measure, limit, total, whole.total.ci95)
+            changed = _with_range(measure, limit, total, decided.total.ci95)
             notes.append(
                 f"{measure} in total is past the limit ({allowed}) as measured: changed by {changed}; not counted: its "
                 "range isn't wholly past the limit"
@@ -188,6 +231,47 @@ def _check(
         reasons=reasons,
         notes=notes,
     )
+
+
+def _why_unusable(cost: Change | UnknownCost | None) -> str | None:
+    """What is unknown of a cost, so that it can't show anything; None when nothing is, or it is assumed."""
+    if cost is None or (isinstance(cost, Change) and cost.assumed):
+        return None
+    if cost.without_bounds:
+        came = "answer never came, and its" if cost.without_bounds == 1 else "answers never came, and their"
+        return (
+            f"{cost.without_bounds} {came} model has no other answer among these on that side that cost anything to "
+            "assume it from"
+        )
+    if cost.unpriced_steps:
+        return f"no known price for some steps ({cost.unpriced_steps})"
+    return None
+
+
+def _check_cost(report: ValidationReport, limit: float, *, min_group_questions: int, few: str | None) -> LimitResult:
+    """The report's cost held to ``limit``: around answers that never came, at both ends of what was assumed. Each group
+    left out has a note."""
+    groups = [
+        (group.name, group.cost.assumed.favourable if group.cost.assumed else group.cost)
+        for group in report.groups
+        if group.cost and not _why_unusable(group.cost)
+    ]
+    left_out = [
+        f"cost for {group.name} is left out of the limit: {why}"
+        for group in report.groups
+        if (why := _why_unusable(group.cost or group.unknown_cost))
+    ]
+    held = partial(_check, "cost", limit, min_group_questions=min_group_questions, few=few)
+    if report.cost is None or report.cost.assumed is None:
+        result = held(report.cost, groups, unusable=_why_unusable(report.cost))
+        return result.model_copy(update={"notes": [*left_out, *result.notes]})
+    assumed = report.cost.assumed
+    result = held(assumed.favourable, groups, worst=assumed.unfavourable)
+    came = "answer never came, so its" if assumed.answers == 1 else "answers never came, so their"
+    each = "" if assumed.answers == 1 else " each"
+    least, most = (decimal(round(usd, 4), 2) for usd in (assumed.least_usd, assumed.most_usd))
+    note = f"{assumed.answers} {came} cost isn't known: assumed between ${least} and ${most}{each}"
+    return result.model_copy(update={"notes": [note, *left_out, *result.notes]})
 
 
 def check_limits(report: ValidationReport, thresholds: Thresholds) -> list[LimitResult]:
@@ -207,20 +291,7 @@ def check_limits(report: ValidationReport, thresholds: Thresholds) -> list[Limit
             _check("quality", thresholds.max_quality_loss, report.pooled, qualities, min_group_questions=least, few=few)
         )
     if thresholds.max_cost_rise is not None:
-        costs = [(group.name, group.cost) for group in report.groups if group.cost and not group.cost.unpriced_steps]
-        unpriced = report.cost.unpriced_steps if report.cost is not None else 0
-        unusable = f"no known price for some steps ({unpriced})" if unpriced else None
-        results.append(
-            _check(
-                "cost",
-                thresholds.max_cost_rise,
-                report.cost,
-                costs,
-                min_group_questions=least,
-                few=few,
-                unusable=unusable,
-            )
-        )
+        results.append(_check_cost(report, thresholds.max_cost_rise, min_group_questions=least, few=few))
     if thresholds.max_time_rise is not None:
         times = [(group.name, group.time) for group in report.groups if group.time is not None]
         results.append(_check("time", thresholds.max_time_rise, report.time, times, min_group_questions=least, few=few))

@@ -22,8 +22,9 @@ from typing import Literal, Protocol
 
 ATTEMPTS = 3
 # An error worth another attempt, by its text. As loose as the 0.2.0 run's own loop (`main_agent.py`), which this one
-# reproduces: "rate" also matches words like "generate", and that run retried those too.
-RETRIED = re.compile(r"429|rate|overloaded", re.IGNORECASE)
+# reproduces: "rate" also matches words like "generate", and that run retried those too. "server_error" is the code
+# of an OpenAI reply that failed on the vendor's side.
+RETRIED = re.compile(r"429|rate|overloaded|server_error", re.IGNORECASE)
 RETRY_WAIT_S = 30  # times the attempt's number: 30 s, then 60 s
 ERROR_CHARS = 300  # of an attempt's error message that are kept
 
@@ -109,7 +110,8 @@ class Call:
 @dataclass
 class Attempt:
     """One run of the loop. After a crash ``error`` says why, the text is empty, and the turns and calls made before
-    it are kept: they were paid for. So is what a turn was billed before it failed itself (``TurnFailed``)."""
+    it are kept: they were paid for. So is the turn it broke off in: its seconds, and what it was billed when that is
+    known (``TurnFailed``)."""
 
     text: str = ""
     error: str | None = None
@@ -169,8 +171,12 @@ def as_is(text: str) -> str:
 
 def described(error: BaseException, redact: Callable[[str], str], chars: int) -> str:
     """``<Type>: <message>``, redacted and then cut to ``chars``: cut first, half a key could be left, which no
-    longer matches what to redact."""
-    return f"{type(error).__name__}: {redact(str(error))[:chars]}"
+    longer matches what to redact. A code the error has as an attribute and what is kept doesn't hold goes before the
+    message: ``<Type>: <code>: <message>``."""
+    message, code = redact(str(error)), getattr(error, "code", None)
+    if isinstance(code, str) and redact(code) not in message[:chars]:
+        message = f"{redact(code)}: {message}"
+    return f"{type(error).__name__}: {message[:chars]}"
 
 
 async def attempt(
@@ -197,6 +203,9 @@ async def attempt(
                 spent = ModelReply("", [], failed.tokens_in, failed.tokens_out, failed.searches)
                 made.turns.append(_turn(spent, clock() - started, limits))
                 raise failed.error from failed
+            except Exception:
+                made.turns.append(_turn(ModelReply("", [], tokens_in=0, tokens_out=0), clock() - started, limits))
+                raise
             made.turns.append(_turn(reply, clock() - started, limits))
             made.text = reply.text
             if not reply.requests:
@@ -222,12 +231,14 @@ def _left(made: Attempt, limits: Limits) -> float:
     return limits.budget_usd - spent
 
 
-def _worth_another_attempt(made: Attempt, number: int) -> bool:
-    """A rate limit or an overloaded model is worth another attempt, at any attempt. An empty answer with no error is
-    worth one more, once. Any other error is final."""
-    if made.error is not None:
-        return bool(RETRIED.search(made.error))
-    return number == 0 and not made.text.strip()
+def _worth_another_attempt(tried: Sequence[Attempt]) -> bool:
+    """Whether to try again after the last of ``tried``. A rate limit, an overloaded model or a failed server is worth
+    another attempt, at any attempt. The first empty answer with no error is worth one more. Any other error is
+    final."""
+    last = tried[-1]
+    if last.error is not None:
+        return bool(RETRIED.search(last.error))
+    return not last.text.strip() and sum(made.error is None for made in tried) == 1
 
 
 async def answer(
@@ -246,7 +257,7 @@ async def answer(
     for number in range(ATTEMPTS):
         made = await attempt(new_session(), web, limits, clock=clock, redact=redact)
         tried.append(made)
-        if not _worth_another_attempt(made, number) or number == ATTEMPTS - 1:
+        if not _worth_another_attempt(tried) or number == ATTEMPTS - 1:
             break
         if made.error is not None and sleep is not None:
             await sleep(RETRY_WAIT_S * (number + 1))

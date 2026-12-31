@@ -1,11 +1,11 @@
 """``webench validate``: one stage of a validation, start to finish.
 
 A stage is a pipeline: set up (``setup.set_up``: the baseline fetched and the candidate WebRouter built), open the
-folder, fix the gate's thresholds when it is the candidate's first past the pilot (``fixed_thresholds``), ask every
-model on both sides and alone what it hasn't answered yet, judge the answers, write the stage's
-``report.json``, gate it into ``gate.json``, write ``outcome.json``, and upload the folder to ``--results`` when
-given. The stages share one folder, named for the suite unless ``--out`` names it, so a later stage keeps an earlier
-one's answers, and the same command again resumes. Each stage's own files are in ``stages/<stage>/``.
+folder, fix the gate's thresholds and the agent configs when it is the candidate's first past the pilot
+(``fixed_thresholds``), ask every model on both sides and alone what it hasn't answered yet, judge the answers, write
+the stage's ``report.json``, gate it into ``gate.json``, write ``outcome.json``, and upload the folder to
+``--results`` when given. The stages share one folder, named for the suite unless ``--out`` names it, so a later stage
+keeps an earlier one's answers, and the same command again resumes. Each stage's own files are in ``stages/<stage>/``.
 
 The stage's cap holds answers and judging of the questions it adds to the stage before, over every attempt: what
 earlier attempts spent is read back from the folder (``stage_spend``), so running again never resets it. No new
@@ -26,7 +26,7 @@ from typing import Literal
 from webench.errors import ModelKeyMissing, ScorerNotConfigured
 from webench.models import AgentConfig, Record, Response
 from webench.ports import Clock
-from webench.rules import final_responses, unanswered
+from webench.rules import Key, final_responses, not_settled, unanswered
 from webench.scoring.policy import EvidencePolicy
 from webench.scoring.protocol import Scorer
 from webench.secrets import redactor
@@ -38,7 +38,7 @@ from webench.validation.candidate_build import BuildPorts, record_candidate
 from webench.validation.environments import CandidateInstall
 from webench.validation.fixed_thresholds import FixedThresholds, fix_thresholds
 from webench.validation.gate import GateResult, gate
-from webench.validation.judging import has_unjudged, judge
+from webench.validation.judging import has_unjudged, judge, own_keys
 from webench.validation.manifest import is_leftover, open_validation
 from webench.validation.report import ValidationReport, build_report, write_report
 from webench.validation.run import StartWorker, ValidationTally, run_validation
@@ -82,14 +82,15 @@ class ValidatePlan(Record):
 
 
 class StageOutcome(Record):
-    """A stage's ``outcome.json``: how far it got, and what it may spend, was estimated to and did. Written last, so
-    a stage that has one finished a run; ``webench release report`` reads it."""
+    """A stage's ``outcome.json``: how far it got, and what it may spend, was estimated to and did. Written last, and
+    an earlier attempt's removed before the report, so a stage that has one finished a run and its other files are of
+    that run; ``webench release report`` reads it."""
 
     schema_version: Literal[1] = 1
     stage: Stage
-    answered: int
-    failed: int
-    lost: int
+    answered: int  # in this attempt
+    failed: int  # final failures among all the stage's questions, whichever attempt or stage asked them
+    lost: int  # in this attempt: no answer came, or it ended on the connection to the model
     not_asked: int
     stopped: str | None
     scored: int
@@ -98,7 +99,7 @@ class StageOutcome(Record):
     """Of the unscored, those whose judging failed in this run, wholly or in part: the next run judges them again."""
     passed: bool  # the gate's verdict; its reasons are in gate.json
     unfinished: bool
-    """Whether a question wasn't asked or got nothing back, or judging stopped."""
+    """Whether a question wasn't asked or its answer was lost, or judging stopped."""
     max_usd: float
     estimate_usd: float  # its own questions at each model's whole budget, and judging them
     spend: StageSpend  # every question it asks, every attempt, less what earlier stages recorded
@@ -122,8 +123,7 @@ class ValidateOutcome(StageOutcome):
 
     @property
     def exit_code(self) -> Literal[0, 1]:
-        """0 when the gate passed and every question was asked and got an answer back (ok or failed); 1 otherwise.
-        A failed answer is asked again by the next run, but it came back, so the stage ran to its end."""
+        """0 when the gate passed and every question has its final answer (ok or failed); 1 otherwise."""
         return 0 if self.passed and not self.unfinished else 1
 
 
@@ -168,12 +168,24 @@ def _estimate(setup: Setup) -> float:
     return round(own * per_question, 6)
 
 
+def _finals(setup: Setup) -> dict[Key, Response]:
+    return final_responses(read_jsonl(setup.inputs.folder.responses, Response))
+
+
 def _to_make(setup: Setup) -> list[AgentConfig]:
-    """The agent config of every (question, agent config) of the stage with no ok answer yet."""
-    finals = final_responses(read_jsonl(setup.inputs.folder.responses, Response))
+    """The agent config of every (question, agent config) of the stage with no final answer yet."""
+    finals = _finals(setup)
     return [
-        config for config_hash, config in setup.configs.items() for _ in unanswered(setup.staged, finals, config_hash)
+        config
+        for config_hash, config in setup.configs.items()
+        for _ in unanswered(setup.staged, finals, config_hash, not_settled)
     ]
+
+
+def _n_failed(setup: Setup) -> int:
+    """How many of the stage's (question, agent config) pairs ended in a failed answer that stands."""
+    own = own_keys(setup.staged, setup.configs)
+    return sum(key in own and final.status == "vendor_error" for key, final in _finals(setup).items())
 
 
 def plan_validation(
@@ -223,6 +235,8 @@ def _answer(
             meter=meter,
             clock=runtime.clock,
             redact=redact,
+            redo=not_settled,
+            failures_stand=True,
             reserve_usd=setup.inputs.judge_usd_per_answer,
         )
     )
@@ -240,10 +254,11 @@ def _report_and_gate(
         config_hashes=list(setup.configs),  # the folder may hold earlier candidates' agent configs too
         a_a_check=setup.sides.built is not None and setup.sides.built.build.identical,
     )
+    own = stage_folder(folder.root, request.stage)
+    (own / OUTCOME_FILE).unlink(missing_ok=True)  # an earlier attempt's would call this one finished if it is killed
     write_report(folder, report)
     gated = gate(report, setup.inputs.thresholds)
-    path = stage_folder(folder.root, request.stage) / GATE_FILE
-    atomic_write(path, (gated.model_dump_json(indent=2) + "\n").encode("utf-8"))
+    atomic_write(own / GATE_FILE, (gated.model_dump_json(indent=2) + "\n").encode("utf-8"))
     return report, gated
 
 
@@ -333,7 +348,8 @@ def _stage(
     before = total(_spent(setup, folder).values())
     if setup.stage != PILOT:
         candidate = setup.sides.candidate.webrouter
-        fix_thresholds(folder, candidate, setup.stage, setup.inputs.thresholds, runtime.clock)
+        thresholds = setup.inputs.thresholds
+        fix_thresholds(folder, candidate, setup.stage, thresholds, setup.config_hashes, runtime.clock)
     tally = _answer(root, setup, folder, env, runtime, before)
     # Every answer paid for is judged: asking stopped with its judging held back from the cap.
     judged = judge(folder, setup, scorer, runtime.clock)
@@ -345,7 +361,7 @@ def _stage(
         stage=request.stage,
         run_dir=folder.root,
         answered=tally.answered,
-        failed=tally.failed,
+        failed=_n_failed(setup),
         lost=tally.lost,
         not_asked=tally.not_asked,
         stopped=stopped,

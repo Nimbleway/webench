@@ -10,14 +10,16 @@ Each stage also has a direction check, pooled over the models. The pilot fails a
 ``pilot_min_diff``), so it stops the run before most of the money is spent. Half and full fail a regression the
 data shows: a 95% interval of candidate minus base wholly below 0, by more than float noise. A ``max_quality_loss`` in
 the release file replaces that rule: a loss shown to be smaller passes, with a note. Full also holds the candidate's
-lift over the agent alone to ``min_lift``, when the release file sets one; when it doesn't, the gate notes that it
-wasn't checked.
+lift over the agent alone to ``min_lift``, when the release file sets one. It notes each limit the release file doesn't
+set, ``min_lift`` and those below: it wasn't checked.
 
 Past the pilot, every limit the release file sets is checked (``validation/limits.py``). Half fails on a limit shown to
 be broken and notes one that isn't shown to be kept; full needs each one shown to be kept. Both note a model or kind of
 question past a limit on too few questions to count.
 """
 
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Literal
 
 from webench.metrics import UNKNOWN, AgentConfigResult
@@ -30,6 +32,15 @@ from webench.validation.stages import FULL, PILOT, Stage
 from webench.validation.thresholds import Thresholds
 
 POINTS = 100  # a quality difference of 0.01 is one point
+OPTIONAL_LIMITS: Mapping[str, str] = MappingProxyType(
+    {
+        "min_lift": "lift over alone",
+        "max_quality_loss": "limit on quality loss",
+        "max_cost_rise": "limit on cost rise",
+        "max_time_rise": "limit on time rise",
+    }
+)
+"""Each threshold the release file may leave out, and what full then doesn't check."""
 
 
 def percent(share: float) -> str:
@@ -93,8 +104,12 @@ def _interval(diff: PairedDiff) -> str:
 
 def _notes(report: ValidationReport, thresholds: Thresholds, limits: list[LimitResult]) -> list[str]:
     notes = []
-    if report.stage == FULL and thresholds.min_lift is None:
-        notes.append("lift over alone not checked: the release file sets no [validation.gate] min_lift")
+    if report.stage == FULL:
+        notes += [
+            f"{what} not checked: the release file sets no [validation.gate] {setting}"
+            for setting, what in OPTIONAL_LIMITS.items()
+            if getattr(thresholds, setting) is None
+        ]
     for result in limits:
         if result.measure == "quality" and result.ci95 is not None and result.ci95[1] < -TOLERANCE:
             notes.append(f"quality is shown to be worse: {described(result)}")

@@ -91,7 +91,7 @@ async def test_a_crash_keeps_the_turns_and_calls_made_before_it() -> None:
     session = FakeSession(asks("a"), RuntimeError("connection reset"))
     made = await attempt(session, tool(), LIMITS)
     assert made.error == "RuntimeError: connection reset" and made.text == ""
-    assert len(made.turns) == 1 and len(made.calls) == 1
+    assert [turn.tokens_in for turn in made.turns] == [1000, 0] and len(made.calls) == 1
 
 
 @pytest.mark.parametrize(

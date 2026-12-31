@@ -734,10 +734,10 @@ class Commands:
         print(f"result: {result.result}")
         for failure in result.failures:
             print(f"  {failure}")
+        for note in result.notes:
+            print(f"  note: {note}")
         if result.result == "incomplete":
             print("Some questions have no answer or verdict yet: run the same command again to finish.")
-        elif result.result == "gate_failed" and result.failed:
-            print("Some answers failed: run the same command again to ask those questions again.")
 
     def validate(self, cmd: Validate) -> int:
         if cmd.stage == REPLAY:
@@ -787,6 +787,8 @@ class Commands:
             print(f"  {limit.measure}: {limit.verdict.replace('_', ' ')}, {described(limit)}")
         for failure in out.gate.failures:
             print(f"  {failure}")
+        for note in out.gate.notes:
+            print(f"  note: {note}")
         code: int = out.exit_code
         if code and out.gate.passed:
             print("Some questions have no answer yet: run the same command again to ask them.")

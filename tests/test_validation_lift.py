@@ -60,7 +60,7 @@ def test_the_alone_arm_is_held_to_answered_and_judged_but_not_to_a_router(tmp_pa
 
 def test_full_without_min_lift_passes_and_says_the_lift_was_not_checked(tmp_path: Path) -> None:
     result = gate(report(tmp_path, *three_arms(), configs=ARMS, stage="full"), Thresholds())
-    assert (result.passed, result.notes) == (True, [NOT_CHECKED])
+    assert (result.passed, result.notes.count(NOT_CHECKED)) == (True, 1)
 
 
 def test_half_never_checks_the_lift(tmp_path: Path) -> None:
@@ -77,7 +77,7 @@ def test_full_holds_the_candidates_lift_over_alone_to_min_lift(
     tmp_path: Path, min_lift: float, failures: list[str]
 ) -> None:
     result = gate(report(tmp_path, *three_arms(), configs=ARMS, stage="full"), Thresholds(min_lift=min_lift))
-    assert (result.failures, result.notes) == (failures, [])
+    assert (result.failures, NOT_CHECKED in result.notes) == (failures, False)
 
 
 def test_full_with_min_lift_and_no_alone_answers_fails(tmp_path: Path) -> None:
