@@ -35,7 +35,7 @@ PROGRAMS = Programs(
 HELLO = Hello(webrouter="0.19.0", router="0.3.0")
 WAIT_S = 10.0
 PATH = "/opt/agent/bin:/usr/bin"
-MODEL_KEYS = {"ANTHROPIC_API_KEY", "OPENAI_API_KEY"}
+MODEL_KEYS = {"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CODEX_API_KEY"}
 
 
 def job(prompt_id: str, text: str) -> Job:
@@ -306,8 +306,7 @@ async def test_session_never_writes_a_key_into_the_config_home(tmp_path: Path) -
         for name, content in seen.files.items():
             for value in keys.values():
                 assert value not in content, f"{value[:6]}... written into {name}"
-        for name, value in keys.items():
-            assert seen.env[name] == value
+        assert set(keys.values()) <= set(seen.env.values())
         assert not seen.cwd.exists()
 
 
@@ -494,6 +493,12 @@ async def test_session_gives_uv_its_python_install_dir_outside_the_clean_home(ha
     await answer_of(arm, again, scratch, inherited_env(pythons))
     assert len(again.envs) == 1
     assert again.envs[0].get("UV_PYTHON_INSTALL_DIR") == str(tmp_path / "uv-pythons")
+
+
+async def test_codex_gets_its_model_key_only_under_the_name_it_reads(tmp_path: Path) -> None:
+    run = AnsweringRun(stream_of("codex", "webrouter", "Lima."), log="")
+    await answer_of(HarnessArm(harness="codex", server="webrouter-mcp"), run, tmp_path)
+    assert [{name for name, value in env.items() if value == "sk-2"} for env in run.envs] == [{"CODEX_API_KEY"}]
 
 
 @pytest.mark.parametrize("harness", ["claude-code", "codex"])

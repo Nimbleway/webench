@@ -47,6 +47,13 @@ from webench.api.models import (
     VendorConfigPlan,
 )
 from webench.api.one_arm import OneArmPlan, ask_one_arm, judge_one_arm, judge_ready, plan_one_arm
+from webench.api.questions import (
+    QuestionSelection,
+    check_questions,
+    exit_code_for_questions,
+    questions_ready,
+    record_questions,
+)
 from webench.api.release_benchmark import BenchmarkRequest, benchmark, exit_code_for_benchmark, plan_benchmark
 from webench.api.release_models import ReleaseResult, ReleaseRunOutcome, ReleaseRunPlan, ReleaseRunRequest
 from webench.api.release_report import release_report
@@ -60,6 +67,7 @@ from webench.api.router_build import (
 )
 from webench.api.router_build_providers import BuildMethodTableRequest, MethodTableOutcome, build_method_table
 from webench.api.runtime import Runtime, ToolsFactory
+from webench.api.runtime import _export as export_env
 from webench.api.setup import read_ids, validate_request
 from webench.api.site_export import SiteExportOutcome, SiteExportRequest, export_site
 from webench.api.validation import plan_validation, replay, validate, validation_runtime
@@ -67,7 +75,7 @@ from webench.errors import WebenchError
 from webench.harness.arms import HarnessArm
 from webench.harness.build_check import CHECKED_SERVERS
 from webench.harness.environment import UvEnvironment
-from webench.report.site import ReleaseStamp
+from webench.questions.register import read_register
 from webench.router.e2e import RouterE2EOutcome, RouterE2ERequest, router_e2e
 from webench.router.eval import RouterEvalOutcome, RouterEvalRequest, evaluate_router
 from webench.scoring.repeat import Repeat
@@ -98,6 +106,7 @@ __all__ = [
     "MethodTableOutcome",
     "PairwiseRequest",
     "PlantedErrorsRequest",
+    "QuestionSelection",
     "Repeat",
     "Plan",
     "ReconcileOutcome",
@@ -106,7 +115,6 @@ __all__ = [
     "ReleaseRunOutcome",
     "ReleaseRunPlan",
     "ReleaseRunRequest",
-    "ReleaseStamp",
     "ReplayOutcome",
     "ReplayRequest",
     "RunHealthOutcome",
@@ -138,13 +146,16 @@ __all__ = [
     "build_tool_table",
     "check",
     "check_harness",
+    "check_questions",
     "checks",
     "compare_depth",
     "data_sets_dir",
     "exit_code_for_check",
     "exit_code_for_dry_run",
     "exit_code_for_judge",
+    "exit_code_for_questions",
     "evaluate_router",
+    "export_env",
     "export_site",
     "exit_code_for_run",
     "judge",
@@ -173,7 +184,10 @@ __all__ = [
     "plan_benchmark",
     "plan_validation",
     "read_ids",
+    "read_register",
     "reconcile_costs",
+    "questions_ready",
+    "record_questions",
     "redactor",
     "release_report",
     "release_run",

@@ -26,20 +26,18 @@ from webench.validation.environments import CandidateInstall, build_args
 from webench.validation.process import kill_group
 from webench.validation.replay import Build, Pick, Price, price_table, terminal_text
 from webench.validation.replay_worker import WORKER_MODULE
-from webench.vendors.keys import is_secret
+from webench.vendors.keys import without_keys
 
 LOG_TAIL_CHARS = 600
-STORAGE_PREFIXES = ("AWS_", "AGENTCORE_")  # an access key id, a profile, a credentials file: planning reads no storage
 START_TIMEOUT_S = 600.0  # for the first line: uv installs the build before it, as long as the smoke check may take
 PLAN_TIMEOUT_S = 60.0  # for one plan: it is arithmetic over tables in memory, so a minute of silence is a hang
 CLOSE_TIMEOUT_S = 10.0  # for the worker to end once its input is closed, before it is killed
 
 
 def planner_env(env: Mapping[str, str], *, src: Path) -> dict[str, str]:
-    """The caller's environment with every key and every storage setting (``STORAGE_PREFIXES``) taken out, and this
+    """The caller's environment with every key and storage setting taken out, and this
     repo's ``src`` on the Python path for the worker module."""
-    kept = {name: value for name, value in env.items() if not is_secret(name) and not name.startswith(STORAGE_PREFIXES)}
-    return {**kept, "PYTHONPATH": str(src)}
+    return {**without_keys(env), "PYTHONPATH": str(src)}
 
 
 def planner_command(side: SideBuild, install: CandidateInstall | None) -> list[str]:

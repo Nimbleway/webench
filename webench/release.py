@@ -212,7 +212,7 @@ class ValidationRelease(Record):
     gate: Thresholds = Field(default_factory=Thresholds)
     # What judging one answer costs, in USD: the plan's estimate adds it per answer, and answering holds it back from
     # the cap for each answer made, so the cap leaves room to judge every answer it paid for.
-    judge_usd_per_answer: float = Field(default=0.04, ge=0, allow_inf_nan=False)
+    judge_usd_per_answer: float = Field(default=0.08, ge=0, allow_inf_nan=False)
 
 
 class BenchmarkRelease(Record):

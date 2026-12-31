@@ -82,8 +82,12 @@ class IdsFileWithoutIdColumn(WebenchError):
     """An ids file (a suite's, or ``--ids``) has no ``id`` column."""
 
 
+class IdsFileNotUtf8(WebenchError):
+    """An ids file (a suite's, or ``--ids``) isn't UTF-8 text."""
+
+
 class InvalidPrompt(WebenchError):
-    """A prompt file's line isn't valid JSON or isn't a valid prompt."""
+    """A prompt file isn't UTF-8, or a line of it isn't valid JSON or isn't a valid prompt."""
 
 
 class PromptWithoutSplit(WebenchError):
@@ -119,6 +123,38 @@ class TierHintMismatch(WebenchError):
     """A run asks a folder of the other kind: ``--tier-hint`` on a folder of every config (by ``--name`` or
     ``--run``), or a folder made with ``--tier-hint`` named without it (``--name``; ``--run`` resumes it by the table
     it recorded). Each would plan the other's run by the wrong rule."""
+
+
+# --- question register -----------------------------------------------------------------------------------------------
+
+
+class RegisterMissing(WebenchError):
+    """``--register`` names no file. Read as empty, it would pass every question."""
+
+
+class NotALocalFile(WebenchError):
+    """An ``s3://`` location or a folder where ``webench questions`` reads or writes a local file."""
+
+
+class PrivateFileInRepo(WebenchError):
+    """``webench questions`` was told to write a register or a report inside this public repo, where a commit could
+    publish which questions are closed."""
+
+
+class NothingBuiltTheSubject(WebenchError):
+    """``--tests`` names something the register has no ``built`` use for, so no overlap with it could be found."""
+
+
+class QuestionsNotFound(WebenchError):
+    """An ids file, or a run's responses, name questions that aren't among those read."""
+
+
+class NoQuestionsToCheck(WebenchError):
+    """No question was found where the command was told to look: checking none would pass."""
+
+
+class InvalidReadyLimits(WebenchError):
+    """The ``--limits`` file is missing, isn't TOML, or has a limit that makes no sense."""
 
 
 # --- vendor configs --------------------------------------------------------------------------------------------------
@@ -533,6 +569,10 @@ class NotAPairedRun(WebenchError):
     """``router e2e`` on a run without exactly one Search and one Research config of one vendor to pair."""
 
 
+class ThresholdSweepUnavailable(WebenchError):
+    """``router e2e --threshold-sweep`` needs a candidate with a depth model and valid thresholds."""
+
+
 class ReportOverwritesInput(WebenchError):
     """The report destination aliases an input used to compute it."""
 
@@ -666,6 +706,17 @@ class BaselineCannotRead(WebenchError):
             "release that reads it (--baseline), or use --candidate-checkout"
         )
         self.name = name
+
+
+class BaselineIgnoresArrivals(WebenchError):
+    """The candidate's method table has arrival times, which the baseline release's router code doesn't rank by."""
+
+    def __init__(self, version: str) -> None:
+        super().__init__(
+            f"method_table.json has arrival times (arrivals_s), which webrouter {version}'s router ignores, so the run "
+            "would test an order that never ships; validate against a release that ranks by them (--baseline), or use "
+            "--candidate-checkout"
+        )
 
 
 class IdenticalCandidate(WebenchError):

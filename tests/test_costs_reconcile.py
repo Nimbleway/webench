@@ -295,7 +295,7 @@ def test_past_costs_count_a_reconciled_response_once(tmp_path: Path) -> None:
     folder = run_folder(tmp_path, [TAVILY], [original])
     reconcile_costs(folder.root, ENV, http=RoutedHttp({tavily_url("req-1"): credits(50)}))
 
-    history = RunsCostHistory.read([folder.root], answer_writer_model="none")
+    history = RunsCostHistory.read([folder.root], answer_writer_model="none", results_as="page_starts")
 
     assert history.costs[original.vendor_config_hash] == [pytest.approx(50 * TAVILY_CREDIT_USD)]
 

@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Mapping
+from datetime import date
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -11,7 +12,7 @@ from webench.config import VendorConfig, load_vendor_configs
 from webench.errors import SiteExportRefused
 from webench.models import Record, Vertical
 from webench.report.board import Board, board_of, load_run, parse_board
-from webench.report.site import KeptRow, LeftOff, ReleaseStamp, site_export
+from webench.report.site import KeptRow, LeftOff, site_export
 from webench.store import RunFolder, atomic_write
 
 
@@ -19,7 +20,7 @@ class SiteExportRequest(Record):
     boards: dict[Vertical, Path]
     base: Path
     out: Path
-    stamp: ReleaseStamp
+    run_date: date
     vendor_configs: Path
     ids: Path | None = None
 
@@ -70,7 +71,7 @@ def export_site(request: SiteExportRequest) -> SiteExportOutcome:
         base = json.loads(_read(request.base))
     except ValueError as error:
         raise SiteExportRefused(f"{request.base}: not JSON: {error}") from error
-    export = site_export(base, boards, configs, request.stamp)
+    export = site_export(base, boards, configs, request.run_date)
     changed = not request.out.is_file() or request.out.read_bytes() != export.content
     if changed:
         atomic_write(request.out, export.content)

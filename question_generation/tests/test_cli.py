@@ -4,9 +4,13 @@ import json
 from pathlib import Path
 
 import pytest
+from conftest import make_event
 
 from question_generation import cli
+from question_generation.assistants import Answer
 from question_generation.cli import command, main, merge_settings, parser, require_keys, run_merge
+from question_generation.pages import Fetched
+from question_generation.records import Json
 
 
 def test_missing_keys_name_the_variables(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -160,3 +164,40 @@ def test_fit_summary_says_nothing_of_failures_when_none_failed(
     out = fit_summary(BothFamiliesUp, tmp_path, monkeypatch, capsys)
     assert "2 of 2 Research questions" in out
     assert "failed" not in out
+
+
+class NobodyFinds:
+    """Assistants and marker in one: every answer misses the only item, and each prompt is kept."""
+
+    prompts: list[str] = []
+
+    def __init__(self, *_: object) -> None:
+        self.prompts.clear()
+
+    async def answer(self, family: str, model: str, prompt: str) -> Answer:
+        return Answer("nothing found", 4)
+
+    async def ask(self, family: str, model: str, prompt: str, stage: str, max_tokens: int = 1500) -> str:
+        self.prompts.append(prompt)
+        return '{"items": [{"item": "rate", "mark": "missing"}]}'
+
+
+def test_a_joined_question_is_marked_against_every_page_it_needs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def fetch(urls: list[str]) -> Fetched:
+        return Fetched({url: f"invented rates of {url} " * 20 for url in urls}, frozenset())
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    for name, fake in {"LLM": NobodyFinds, "Assistants": NobodyFinds, "fetch_pages": fetch}.items():
+        monkeypatch.setattr(cli, name, fake)
+    event = make_event("gov/legal", "https://u/a", recipe="joined")
+    event["linked_urls"] = ["https://u/b"]
+    row: Json = {"id": "v2:search:a", "tool": "search", "category": "gov/legal", "query": "invented widget duty rates"}
+    row |= {"reference_date": "2026-11-24", "source_url": "https://u/a", "linked_urls": ["https://u/b"]}
+    (tmp_path / "events.jsonl").write_text(json.dumps(event) + "\n")
+    (tmp_path / "kept.jsonl").write_text(json.dumps(row) + "\n")
+    cli.run_hard(command(["hard", "--run", str(tmp_path), "--out", str(tmp_path / "hard"), "--max-usd", "1"]))
+    assert "1 of 1 questions are hard" in capsys.readouterr().out
+    assert all("rates of https://u/a" in p and "rates of https://u/b" in p for p in NobodyFinds.prompts)
