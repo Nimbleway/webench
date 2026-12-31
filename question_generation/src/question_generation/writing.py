@@ -1,6 +1,7 @@
 """Step 3: the write prompt, its style and recipe blocks, and the writer call."""
 
 import random
+from collections.abc import Mapping
 
 from question_generation.llm import Asker, parse_json
 from question_generation.records import Candidate, Json
@@ -77,7 +78,34 @@ A fresh value or one exact figure is not enough: a quick search already finds th
 Still one realistic professional need, not a puzzle, and checkable on the web. Say in why_challenging how a quick
 search would fall short.
 """
-RECIPE_BLOCKS = {"longtail": LONGTAIL_BLOCK, "linked": LINKED_BLOCK, "breadth": BREADTH_BLOCK, "depth": DEPTH_BLOCK}
+SHORT_ASK = """- Write it as people type it into a search box: about 12 words and never more than 25, mostly keywords, without saying
+  why you ask. A short list is best: 3 to 8 entries, each with its figure.
+- The text below must settle the whole answer, every entry and figure of it. Name the method, product, country, year or
+  rule that keeps the question inside that text, so no other document could add an entry.
+- Ask about companies, products, methods and public bodies. Never about a private person, an author or an address.
+Where these lines and the rules above differ, follow these lines.
+"""
+FULL_TEXT_BLOCK = f"""
+Deep-document design (most important): the answer stands in the body of a long document, in a results table, a schedule
+of fees or limits, or an annex, where the few lines a search engine shows of it don't reach.
+- Ask for what someone in that field would open the document for, to compare or decide: one measure for several named
+  methods or products, the limit or fee for each class, the values before and after.
+- Never ask for what its title, abstract or summary says, or what a press release about it would say.
+{SHORT_ASK}"""
+JOINED_BLOCK = f"""
+Joined-pages design (most important): the text below holds several linked public documents, each under its address.
+- The answer must take a part from at least two of them, for example each company's rate from each country's notice, so
+  whoever finds only one page has only part of the answer.
+- Ask for what someone who works with these documents would put side by side, not for a puzzle.
+{SHORT_ASK}"""
+RECIPE_BLOCKS = {
+    "longtail": LONGTAIL_BLOCK,
+    "linked": LINKED_BLOCK,
+    "breadth": BREADTH_BLOCK,
+    "depth": DEPTH_BLOCK,
+    "full_text": FULL_TEXT_BLOCK,
+    "joined": JOINED_BLOCK,
+}
 """The block an effort-designed candidate's recipe adds; any other recipe gets EFFORT_BLOCK."""
 LEVERS = "newest_vs_stale|primary_exact|linked_pages|complete_list|long_tail_source|none"
 
@@ -125,14 +153,15 @@ def style_examples(cand: Candidate, exemplars: Exemplars) -> list[tuple[str, str
     return random.Random(cand["cid"]).sample(pool, min(EXEMPLARS_PER_PROMPT, len(pool)))
 
 
-def style_block(cand: Candidate, examples: list[tuple[str, str]]) -> str:
-    """The style block (when the candidate has a style) and the recipe block (when it is effort-designed)."""
+def style_block(cand: Candidate, examples: list[tuple[str, str]], designs: Mapping[str, str] = RECIPE_BLOCKS) -> str:
+    """The style block (when the candidate has a style) and its recipe's lines from `designs` (when it is
+    effort-designed)."""
     block = ""
     if cand["style_source"]:
         shown = "\n".join(f"- {q[:EXEMPLAR_CHARS]}" for _, q in examples) or "(no examples: follow the description)"
         block = STYLE_BLOCK.format(desc=STYLES[cand["tool"]][cand["style_source"]], examples=shown)
     if cand["effort_design"]:
-        block += RECIPE_BLOCKS.get(cand["recipe"] or "", EFFORT_BLOCK)
+        block += designs.get(cand["recipe"] or "", EFFORT_BLOCK)
     return block
 
 

@@ -48,6 +48,15 @@ Judge, strictly:
 Reply with JSON only: {{"grounded": true, "gives_away": false, "makes_sense": true, "category": "...", "real_person": true,
 "smart": 4, "noweb_correct": false, "notes": "one sentence"}}"""
 
+DEEP_RECIPES = ("full_text", "joined")
+"""Recipes whose source text must hold the whole answer, below what a search result shows."""
+DEEP_CHECK = """
+
+Put two more judgements in the same JSON, as "settled" and "buried", each true or false:
+- settled: the source text gives every entry and figure the question asks for, and no other document could add one.
+- buried: none of the answer's figures stands in the title, abstract or summary of the source. If the source holds several
+  documents, each under its address, the answer also needs at least two of them."""
+
 type Gate = Callable[[Candidate, Json, Json], bool]
 
 GATES: list[tuple[Gate, str]] = [
@@ -58,6 +67,8 @@ GATES: list[tuple[Gate, str]] = [
     (lambda c, w, chk: bool(chk.get("real_person")), "not_realistic"),
     (lambda c, w, chk: (chk.get("smart") or 0) >= MIN_SMART, "not_smart"),
     (lambda c, w, chk: not (chk.get("noweb_correct") and fresh_or_hard(w)), "memorised"),
+    (lambda c, w, chk: c["recipe"] not in DEEP_RECIPES or bool(chk.get("settled")), "not_settled"),
+    (lambda c, w, chk: c["recipe"] not in DEEP_RECIPES or bool(chk.get("buried")), "not_buried"),
 ]
 """The checks a question must pass, in order, and the drop reason when it fails one."""
 
@@ -75,7 +86,8 @@ async def noweb(llm: Asker, cand: Candidate, query: str) -> str:
 
 def check_prompt(cand: Candidate, w: Json, noweb_answer: str, page: str) -> str:
     """The checker prompt: the question, its intent as the writer labelled it, the no-web answer and the page."""
-    return CHECK_PROMPT.format(
+    prompt = CHECK_PROMPT + DEEP_CHECK if cand["recipe"] in DEEP_RECIPES else CHECK_PROMPT
+    return prompt.format(
         tool=cand["tool"],
         reference_date=cand["reference_date"],
         query=w["query"],

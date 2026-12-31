@@ -2,6 +2,7 @@
 
 import json
 from decimal import Decimal, localcontext
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from fakes import (
     JudgeFakes,
     answers_file,
     gather,
+    installed_litellm,
     prices_file,
     score_record,
     text_reply,
@@ -236,12 +238,12 @@ def test_every_verifier_tool_has_a_web_call_price_kind() -> None:
 
 
 def test_a_provider_without_a_search_price_leaves_the_web_calls_unknown() -> None:
-    cost = costs.answer_cost([], {"web_search": 1, "fetch_page": 1}, "parallel", costs.Prices())
-    assert (cost.web_calls_usd, cost.total_usd, cost.unpriced) == (None, None, ["web_calls:parallel"])
+    cost = costs.answer_cost([], {"web_search": 1, "fetch_page": 1}, "custom", costs.Prices())
+    assert (cost.web_calls_usd, cost.total_usd, cost.unpriced) == (None, None, ["web_calls:custom"])
     page_read = web_router_prices.estimate("parallel", "extract")
     assert page_read is not None
     assert costs.answer_cost([], {"fetch_page": 2}, "parallel", costs.Prices()).web_calls_usd == round(2 * page_read, 6)
-    assert costs.missing_prices([MODEL], ["nimble", "exa", "parallel"], costs.Prices()) == ["web_calls:parallel"]
+    assert costs.missing_prices([MODEL], ["nimble", "exa", "custom"], costs.Prices()) == ["web_calls:custom"]
 
 
 def test_a_prices_files_web_call_price_is_every_call_to_that_provider(tmp_path: Path) -> None:
@@ -314,3 +316,12 @@ def test_first_price_lookup_preserves_cached_rates_under_low_decimal_precision()
         assert costs.token_cost_usd(MODEL, 0, 0, cache_read_tokens=1_000_000) == 0.104
     finally:
         costs._list_prices.cache_clear()
+
+
+@pytest.mark.parametrize("installed", [None, "1.107.9"], ids=["missing", "outside-the-range"])
+def test_a_litellm_the_judge_refuses_gives_no_price(installed: str | None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(catalog, "price", cache(catalog.price.__wrapped__))  # prices are kept for the process
+    assert costs.token_cost_usd("gpt-4.1", 100, 10) is not None
+    monkeypatch.setattr(catalog, "price", cache(catalog.price.__wrapped__))
+    installed_litellm(monkeypatch, installed)
+    assert costs.token_cost_usd("gpt-4.1", 100, 10) is None

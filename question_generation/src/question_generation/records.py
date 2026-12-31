@@ -17,6 +17,12 @@ class Event(TypedDict):
     event_date: str | None
     summary: str
     page_text: NotRequired[str]
+    read_on: NotRequired[str]
+    """The day the feed gave it."""
+    recipe: NotRequired[str]
+    """Set by a feed made for one recipe, whose pages are read far past their opening."""
+    linked_urls: NotRequired[list[str]]
+    """The other pages a joined question needs."""
 
 
 class FeedStat(TypedDict):

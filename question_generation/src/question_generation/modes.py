@@ -11,6 +11,8 @@ MODES = (
     "research_v21",
     "research_v22",
     "search_v21",
+    "search_deep",
+    "research_deep",
 )
 TOOLS = ("search", "research")
 CATEGORIES = [
@@ -65,7 +67,16 @@ EFFORT_MODES = (
     "research_v22",
     "search_v21",
 )
-BALANCED_MODES = ("round3", "research_e2e", "search_e2e", "research_v21", "research_v22", "search_v21")
+BALANCED_MODES = (
+    "round3",
+    "research_e2e",
+    "search_e2e",
+    "research_v21",
+    "research_v22",
+    "search_v21",
+    "search_deep",
+    "research_deep",
+)
 # Round 1 (effort-separation loop): only fresh, hard questions, written so that a quick search gets a stale or partial
 # answer and a thorough one gets it fully right. Categories mix pilot ones where high effort beat low (sports, weather,
 # publications, people, macro, gov/legal) with ones where it didn't (finance, companies, coding, news).
@@ -97,6 +108,11 @@ V21_CATS = ["academic/research", "location/geo", "companies", "coding/developer"
 V21_STYLES: list[str | None] = ["widesearch", "deepsearchqa"]
 # Search v2.1: the same breadth / linked-pages recipe on the Search categories, BrowseComp-style or free.
 SEARCH_V21_STYLES: list[str | None] = [None, "browsecomp"]
+# Deep sources: press releases, recalls and release notes are on top of every index, so an assistant's own search
+# settles what is asked of them. These modes read long public documents whole, for figures a search result doesn't show,
+# and ask as people type: short, without a benchmark's style.
+SEARCH_DEEP_CATS = ["academic/research", "gov/legal"]
+RESEARCH_DEEP_CATS = ["gov/legal"]
 # Research end to end (DATASHEET "Categories: keep the ones that separate"): the 10 Research categories that separate.
 E2E_CATS = [
     "weather",
@@ -131,16 +147,24 @@ SEARCH_E2E_CATS = [
     "personal sites",
 ]
 SEARCH_E2E_STYLES: list[str | None] = [None, "simpleqa_verified", "browsecomp", "hle"]
-BALANCED_STYLE_PICKS = {
+BALANCED_STYLE_PICKS: dict[str, list[str | None]] = {
     "research_e2e": E2E_STYLES,
     "search_e2e": SEARCH_E2E_STYLES,
     "research_v21": V21_STYLES,
     "research_v22": V21_STYLES,
     "search_v21": SEARCH_V21_STYLES,
+    "search_deep": [None],
+    "research_deep": [None],
 }
 """Style draws per balanced mode; round 3 draws evenly from None and its own styles."""
-PROBE_RECIPES = {"research_v21": "breadth", "search_v21": "breadth", "research_v22": "depth"}
-"""Separation probes: every candidate hard, with this recipe."""
+PROBE_RECIPES = {
+    "research_v21": "breadth",
+    "search_v21": "breadth",
+    "research_v22": "depth",
+    "search_deep": "full_text",
+    "research_deep": "joined",
+}
+"""Separation probes: every candidate hard, with this recipe unless its event names another."""
 SEARCH_RECIPE_MIX = {"search_e2e": ["longtail", "linked"]}
 """Search recipes alternated in a balanced mode; other balanced modes mix effort and long tail."""
 DEFAULT_SEARCH_RECIPE_MIX = ["effort", "longtail"]

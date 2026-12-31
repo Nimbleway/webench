@@ -29,6 +29,14 @@ def test_spend_prices_per_million_tokens() -> None:
     assert spend.total() == pytest.approx(5.0)
 
 
+def test_a_long_prompt_costs_more_on_the_small_model_only() -> None:
+    spend = Spend()
+    for model in ("claude-haiku-5-5", "claude-sonnet-5-5"):
+        spend.add(model, 100_000, 0, f"{model} short")
+        spend.add(model, 200_000, 0, f"{model} long")
+    assert [round(usd, 2) for usd in spend.usd.values()] == [0.01, 0.10, 0.20, 0.40]
+
+
 def test_ask_once_makes_one_call_and_raises_its_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")

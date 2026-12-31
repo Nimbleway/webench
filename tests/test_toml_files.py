@@ -28,6 +28,7 @@ class SettingsUnusable(Exception):
         (b"[inner\n", "not valid TOML"),
         (b'[inner]\nlimit = "many"\n', "inner.limit: Input should be a valid integer"),
         (b"[inner]\nlimit = 3\nsurprise = 1\n", "inner.surprise: Extra inputs are not permitted"),
+        (b'[inner]\nlimit = 3\n"gpt-5.6" = 1\n', r"inner\.gpt-5\.6: Extra inputs are not permitted"),
     ],
 )
 def test_a_file_that_cant_be_used_raises_the_callers_error_with_the_reason(
