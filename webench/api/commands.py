@@ -1,10 +1,9 @@
-"""The commands the CLI runs: ``suites``, ``plan``, ``run``, ``judge``, ``board`` and ``summary``.
+"""The commands the CLI runs: ``suites``, ``plan``, ``run``, ``board`` and ``summary`` (``api.judging`` has ``judge``).
 
 Each wraps the records, configs, runner and scoring and returns a model from ``api.models``.
 """
 
 import asyncio
-import functools
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -15,8 +14,6 @@ from webench.api.layout import data_sets_dir, runs_dir, suites_dir
 from webench.api.models import (
     BoardOutcome,
     Env,
-    JudgeOutcome,
-    JudgePlan,
     Plan,
     RunOutcome,
     RunRequest,
@@ -30,27 +27,23 @@ from webench.api.setup import RunSetup, run_setup
 from webench.dry_run.costs import ListPrices, RunsCostHistory
 from webench.dry_run.ports import KeyStatus, PriceTable
 from webench.dry_run.report import dry_run
-from webench.errors import PinnedFileChanged, ScoringStopped
+from webench.errors import PinnedFileChanged
 from webench.hashing import vendor_config_hash
 from webench.metrics import status_counts, total_cost_usd
-from webench.models import Prompt, Response, RunManifest, Split, Verdict
+from webench.models import Prompt, Response, RunManifest, Split
 from webench.report.board import Board, LabelBoard, board_of, load_run, write_board
 from webench.report.noise import render_noise, write_noise
 from webench.report.summary import render_summary, rewrite_summary, write_summary
-from webench.rules import Key, counted_verdicts, final_responses, select_prompts, unjudged
+from webench.rules import Key, final_responses, select_prompts
 from webench.runner.limits import Limits
 from webench.runner.plan import PlannedCalls, planned_calls
 from webench.runner.run import RunTally, run_calls
-from webench.scoring.policy import DEFAULT_POLICY, EvidencePolicy
-from webench.scoring.repeat import Repeat, fixed_sample, judge_noise_by_tool, planned_sample, score_repeat
-from webench.scoring.run import DEFAULT_WORKERS, responses_to_score, score_run
-from webench.scoring.store import first_pass, repeat_pass
+from webench.scoring.repeat import judge_noise_by_tool
 from webench.secrets import redactor
-from webench.store import RunFolder, read_jsonl, read_manifest
+from webench.store import RunFolder, read_jsonl
 from webench.store.folder import open_run
-from webench.store.locks import JUDGE_OWNER, RUN_OWNER, FileLock
+from webench.store.locks import RUN_OWNER, FileLock
 from webench.store.records import FolderRawIndex, FolderSink
-from webench.vendors.errors import refused_evidence_vendor
 from webench.vendors.keys import secret_values, vendor_key_missing
 
 
@@ -244,107 +237,6 @@ def run(root: Path, request: RunRequest, env: Env, runtime: Runtime | None = Non
         finals = _finals(folder)
         rewrite_summary(folder, finals.values(), tally, redact=redact, split=request.split)
     return _outcome(folder, setup, finals, calls.asked, redact, tally)
-
-
-def judge(
-    run_dir: Path,
-    env: Env,
-    *,
-    workers: int = DEFAULT_WORKERS,
-    evidence: EvidencePolicy = DEFAULT_POLICY,
-    repeat: Repeat | None = None,
-    max_usd: float | None = None,
-    runtime: Runtime | None = None,
-) -> JudgeOutcome:
-    """Scores every final ok response with no verdict from the current web-evals version, under the ``evidence``
-    policy: its verdicts go to a file named for it, so scores under different policies never mix. With ``repeat``,
-    instead judges a seeded sample of the answers already scored again, into the repeat pass the board never counts
-    (``scoring.repeat``). ``max_usd`` stops starting answers once that much known judge spend is reached."""
-    runtime = runtime or Runtime()
-    folder = RunFolder(run_dir)
-    manifest = read_manifest(folder)
-    scorer = runtime.scorer(env, evidence)
-    version = scorer.scorer_version
-
-    def vendor_of(vendor_config_hash: str) -> str:
-        return manifest.vendor_configs[vendor_config_hash].vendor
-
-    judge_pass = first_pass(folder, version) if repeat is None else repeat_pass(folder, version)
-    score = (
-        functools.partial(score_run, folder, scorer)
-        if repeat is None
-        else functools.partial(score_repeat, folder, scorer, repeat, clock=runtime.clock)
-    )
-    stopped: str | None
-    try:
-        judge_pass.verdict_file.parent.mkdir(parents=True, exist_ok=True)
-        with FileLock(judge_pass.verdict_file, owner=JUDGE_OWNER, clock=runtime.clock):  # a second judge is refused
-            scored = score(vendor_of=vendor_of, workers=workers, max_usd=max_usd)
-        stopped, spent = scored.stopped, scored.known_usd
-    except ScoringStopped as error:
-        stopped, spent = error.reason, error.summary.known_usd
-    finals = _finals(folder)
-    ok = {response.response_id for response in finals.values() if response.status == "ok"}
-    if repeat is not None:
-        # The sample this pass fixed, not one drawn again now: a first pass scoring meanwhile changes what a new
-        # draw would take, and none of that was ever this pass's to judge.
-        ok &= set(fixed_sample(folder, version))
-    left = unjudged(read_jsonl(judge_pass.verdict_file, Verdict), finals, version, ok)  # the board's rule
-    first_error = stopped or left.first_error
-    redact = redactor(secret_values(env))
-    refused = refused_evidence_vendor(first_error or "", scorer.evidence_vendors) if repeat is None else None
-    others_left = len(scorer.evidence_vendors) > 1
-    return JudgeOutcome(
-        run_dir=run_dir,
-        scorer_version=version,
-        scored=len(ok) - len(left.response_ids),
-        unscored=len(left.response_ids),
-        exclude_evidence=sorted({refused, *evidence.exclude}) if refused and others_left else [],
-        scorer_versions=folder.scorer_versions(),
-        first_error=redact(first_error) if first_error else None,
-        judge_pass="first" if repeat is None else "repeat",
-        spent_usd=spent,
-    )
-
-
-def plan_judge(
-    run_dir: Path,
-    env: Env,
-    *,
-    evidence: EvidencePolicy = DEFAULT_POLICY,
-    repeat: Repeat | None = None,
-    runtime: Runtime | None = None,
-) -> JudgePlan:
-    """``judge --dry-run``: the answers ``judge`` would score in that pass and their estimated cost, with no call and
-    nothing written. A repeat answer is estimated at its own first verdict's cost, which leaves out the evidence
-    that verdict reused (the repeat pass gathers its own); a first-pass answer at the mean known cost of the verdicts
-    so far. None when any needed cost is unknown."""
-    runtime = runtime or Runtime()
-    folder = RunFolder(run_dir)
-    read_manifest(folder)  # NotARunFolder before anything else
-    version = runtime.scorer(env, evidence).scorer_version
-    finals = _finals(folder)
-    first = counted_verdicts(read_jsonl(first_pass(folder, version).verdict_file, Verdict), finals, version)
-    costs: list[float | None]
-    if repeat is None:
-        todo = responses_to_score(folder, version, first_pass(folder, version))
-        known = [verdict.cost_usd for verdict in first.values() if verdict.cost_usd is not None]
-        mean = sum(known) / len(known) if known else None
-        costs = [mean] * len(todo)
-        source = "mean judge cost of this run's verdicts so far"
-    else:
-        sample = planned_sample(folder, version, repeat)
-        todo = responses_to_score(folder, version, repeat_pass(folder, version), response_ids=frozenset(sample))
-        costs = [first[response.response_id].cost_usd if response.response_id in first else None for response in todo]
-        source = "each answer's first verdict, less any evidence that one reused"
-    return JudgePlan(
-        run_dir=run_dir,
-        scorer_version=version,
-        judge_pass="first" if repeat is None else "repeat",
-        calls=len(todo),
-        estimated_cost_usd=None if any(cost is None for cost in costs) else sum(c for c in costs if c is not None),
-        estimated_cost_source=source,
-    )
 
 
 def _tiers(board: Board) -> dict[str, int] | None:

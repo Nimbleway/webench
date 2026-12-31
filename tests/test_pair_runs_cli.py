@@ -76,6 +76,7 @@ def vendor(monkeypatch: pytest.MonkeyPatch) -> FakeRouter:
         )
 
     monkeypatch.setattr("webench.api.commands.Runtime", offline)
+    monkeypatch.setattr("webench.api.judging.Runtime", offline)
     return router
 
 
