@@ -39,8 +39,9 @@ A worked example with invented data is in
 | 3. New tokens | counts | Search text, page text, paging, polling and markup that web results added to the context |
 | 4. Where the cost and time differences come from | exact accounting | "Search cost fell by $0.02 and model cost rose by $0.05"; "page reads took 10 s more." The parts add up to the change |
 | 5. What goes with better or worse answers | observation | "The gap is largest where it ran research." Not that research caused it: an arm picks its tools after seeing the question |
-| 6. Matched examples | illustration | What the largest gains and losses looked like |
-| 7. Record | provenance | How it counts, versions, prices, exclusions, and what the traces don't say |
+| 6. Bottlenecks to test next | measured losses | Only measures with a worse verdict, and the next one-change test that could explain them |
+| 7. Matched examples | illustration | What the largest gains and losses looked like |
+| 8. Record | provenance | How it counts, versions, prices, exclusions, and what the traces don't say |
 
 A table with no data for it is left out: no start times means no time table. The report's last section lists what the
 traces didn't record, and the contrasts and shifts that had no question to compare.

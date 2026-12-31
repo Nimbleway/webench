@@ -291,6 +291,28 @@ def _examples(report: ContrastReport, units: Units) -> str:
     return "\n\n".join(lines)
 
 
+def _bottlenecks(report: ExplainReport) -> str:
+    units = Units(report)
+    if not report.bottlenecks:
+        return "None: no measure had a worse verdict."
+    rows = [
+        [
+            heading(row.contrast, row.condition),
+            row.part,
+            row.label,
+            units.change(row.metric, row.change, row.questions),
+            str(row.questions),
+            row.certainty,
+            row.next_test,
+        ]
+        for row in report.bottlenecks[:MAX_ROWS]
+    ]
+    lines = [table(["Contrast", "What got worse", "Metric", "Change", "Questions", "Certainty", "Next test"], rows)]
+    if extra := len(report.bottlenecks) - MAX_ROWS:
+        lines.append(f"{extra} more measured losses are in the JSON report.")
+    return "\n\n".join(lines)
+
+
 def _in_short(report: ContrastReport) -> str:
     cost = report.cost
     account = (
@@ -345,9 +367,12 @@ def render(report: ExplainReport) -> str:
         "the question, so a group can score as it does because its questions are harder: compare the reference "
         "arm's score. To show a cause, run the same questions with only that choice changed.",
         *(_associations(contrast, units) for contrast in contrasts),
-        "## 6. Matched examples\n\nThe same question and setup in both arms: score, total cost, time and calls. They "
+        "## 6. Bottlenecks to test next\n\nOnly measures whose verdict is worse appear here. These are not summed: "
+        "lifts can overlap. The next test changes one likely driver while keeping the same questions.\n\n"
+        f"{_bottlenecks(report)}",
+        "## 7. Matched examples\n\nThe same question and setup in both arms: score, total cost, time and calls. They "
         "illustrate; they were picked for the size of the change.",
         *(_examples(contrast, units) for contrast in contrasts),
-        f"## 7. Record\n\n{record_text(report)}",
+        f"## 8. Record\n\n{record_text(report)}",
     ]
     return "\n\n".join(sections) + "\n"

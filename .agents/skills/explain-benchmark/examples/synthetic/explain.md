@@ -447,7 +447,27 @@ Observed, not caused. An arm picks its tools after seeing the question, so a gro
 | extract · cygnus | -5.7 (-13.8 to +1.2) | -2.3 (-7.7 to +2.0) | 87.1 / 91.3 | 7 / 5 |
 | search · acme | -4.5 (-12.5 to +1.9) | -4.0 (-8.8 to -0.1) | 89.4 / 87.8 | 9 / 7 |
 
-## 6. Matched examples
+## 6. Bottlenecks to test next
+
+Only measures whose verdict is worse appear here. These are not summed: lifts can overlap. The next test changes one likely driver while keeping the same questions.
+
+| Contrast | What got worse | Metric | Change | Questions | Certainty | Next test |
+| --- | --- | --- | --- | --- | --- | --- |
+| router vs direct, 300 s | response time | Response time | +23.0 s (+6.1 s to +45.6 s) | 10 | measured difference | Use the time split to pick the largest delay, then replay that change. |
+| router vs direct, 300 s, asked twice | response time | Response time | +26.3 s (+6.7 s to +57.6 s) | 6 | measured difference | Use the time split to pick the largest delay, then replay that change. |
+| router vs direct, 60 s | response time | Response time | +10.6 s (+5.0 s to +18.1 s) | 10 | measured difference | Use the time split to pick the largest delay, then replay that change. |
+| router vs router-acme, 60 s | response time | Response time | +8.8 s (+1.5 s to +17.3 s) | 10 | measured difference | Use the time split to pick the largest delay, then replay that change. |
+| router vs direct, 300 s | model cost | Model cost | +$0.0407 (+$0.0305 to +$0.0517) | 10 | measured difference | Use the cost split to pick the largest cost driver, then replay that change. |
+| router vs direct, 300 s | total cost | Total cost | +$0.0430 (+$0.0274 to +$0.0611) | 10 | measured difference | Use the cost split to pick the largest cost driver, then replay that change. |
+| router vs direct, 300 s, asked twice | model cost | Model cost | +$0.0243 (+$0.0163 to +$0.0324) | 6 | measured difference | Use the cost split to pick the largest cost driver, then replay that change. |
+| router vs direct, 300 s, asked twice | total cost | Total cost | +$0.0278 (+$0.0095 to +$0.0471) | 6 | measured difference | Use the cost split to pick the largest cost driver, then replay that change. |
+| router vs direct, 60 s | model cost | Model cost | +$0.0344 (+$0.0244 to +$0.0454) | 10 | measured difference | Use the cost split to pick the largest cost driver, then replay that change. |
+| router vs direct, 60 s | total cost | Total cost | +$0.0374 (+$0.0200 to +$0.0575) | 10 | measured difference | Use the cost split to pick the largest cost driver, then replay that change. |
+| router vs router-acme, 60 s | model cost | Model cost | +$0.0122 (+$0.0023 to +$0.0229) | 10 | measured difference | Use the cost split to pick the largest cost driver, then replay that change. |
+
+-1 more measured losses are in the JSON report.
+
+## 7. Matched examples
 
 The same question and setup in both arms: score, total cost, time and calls. They illustrate; they were picked for the size of the change.
 
@@ -539,7 +559,7 @@ Largest losses:
 | q10 | agent-b/model-large | -12.8 | 64.8, $0.1660, 57.0 s: 3× search · borealis · fast, 1× extract · cygnus, 1× read_more (page), 1× research · cygnus · high, 3× job_status · cygnus (poll) | 77.6, $0.1338, 28.1 s: 4× search · acme, 1× extract · acme, 1× read_more (page) |
 | q06 | agent-a/model-small | -10.1 | 81.0, $0.0461, 25.4 s: 3× search · borealis · fast, 1× search · acme, 1× extract · cygnus | 91.1, $0.0450, 26.9 s: 2× search · acme, 1× extract · acme, 2× read_more (page) |
 
-## 7. Record
+## 8. Record
 
 **How it counts**
 
