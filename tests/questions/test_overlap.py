@@ -359,6 +359,13 @@ def test_the_page_a_link_leads_to_counts_too() -> None:
     assert pages(f"https://r.example/url?q={REPORT_PAGE}") > pages(REPORT_PAGE)
 
 
+@pytest.mark.parametrize("target", [REPORT_PAGE, "https%3A%2F%2Fexample.org%2Freports%2Fcoast-1911"])
+def test_a_redirect_query_names_its_target_without_its_own_flags(target: str) -> None:
+    redirect = f"https://r.example/url?q={target}&sa=D"
+    assert pages(REPORT_PAGE) <= pages(redirect)
+    assert not pages(f"{REPORT_PAGE}&sa=D") & pages(redirect)
+
+
 def test_an_address_alone_in_its_field_is_never_cut(register: Path, tmp_path: Path) -> None:
     built = question_file(tmp_path / "pages.jsonl", [prompt("a", text="Who?", source_url="https://example.org/a)one")])
     assert webench("record", "--register", register, "--use", "built", "--subject", TABLE, "--questions", built) == 0

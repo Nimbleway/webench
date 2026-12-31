@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal, Self
-from urllib.parse import quote, unquote_to_bytes
+from urllib.parse import quote, unquote, unquote_to_bytes
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -159,7 +159,25 @@ def _addresses(named: object) -> Iterator[str]:
     elif isinstance(named, str):
         whole = _WHOLE_ADDRESS.fullmatch(named.strip())
         for address in [whole.group()] if whole else _ADDRESS_IN_TEXT.findall(named):
-            yield from (address[start.start() :] for start in _ADDRESS_START.finditer(address))
+            yield from _address_and_targets(address)
+
+
+def _address_and_targets(address: str) -> Iterator[str]:
+    """An address and the page addresses nested inside it.
+
+    Query strings are split before looking for targets, so a redirect's own flags do not become part of the target
+    page: ``?q=https://example.org/a&sa=D`` names ``https://example.org/a``, not ``https://example.org/a&sa=D``.
+    """
+    yield address
+    parts = _PARTS.match(address)
+    if parts is None:
+        return
+    for start in _ADDRESS_START.finditer(parts["path"]):
+        yield from _addresses(parts["path"][start.start() :])
+    for item in (parts["query"] or "").split("&"):
+        value = item.split("=", 1)[-1]
+        if value:
+            yield from _addresses(unquote(value.replace("+", " ")))
 
 
 def page_sha256(address: str) -> str:
