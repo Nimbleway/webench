@@ -115,6 +115,7 @@ class CheckOutcome(Record):
     stopped: str | None = None
     first_error: str | None = None
     cost_usd: float = 0.0
+    result: str | None = None  # what the check concluded, in one line, when it concludes something
 
 
 class CheckPlan(Record):

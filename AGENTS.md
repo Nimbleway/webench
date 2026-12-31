@@ -51,6 +51,7 @@ uv run webench run research --run runs/v3/<folder>                       # resum
 uv run webench run research --run runs/v3/<folder> --retry-failed        # also redo vendor_error calls
 uv run webench judge --run runs/v3/<folder>                              # score what isn't scored yet
 uv run webench judge --run runs/v3/<folder> --repeat-sample 100 --seed 0 # judge 100 scored answers again
+uv run webench judge --run runs/v3/<folder> --judge-version <name>       # score with another judge version
 uv run webench board --run runs/v3/<folder>                              # board.json and summary.md
 uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also board-<label>.json, summary-<label>.md
 ```
@@ -111,6 +112,8 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   unknown. At the cap the judge finishes answers already in flight. The noise section survives a resume with no pending calls. After running
   more calls, `board` writes it back (`judge_noise.json` stays throughout).
 - **One scorer version per verdict file;** `board --scorer-version` picks one when a run has several.
+  `verdicts/<scorer version>.version.json` records the judge version file that made them: `judge` refuses the same name
+  with another file (`JudgeVersionChanged`), so give an edited version a new name.
 
 ## Checking the judge
 
@@ -129,6 +132,7 @@ move the named sample file aside before redrawing.
 uv run webench judge-check pairwise --run runs/v3/<folder> [--model openai/gpt-6.1-sol] [--both-orders] [--seed 0]
 uv run webench judge-check closed-book --suite <suite or dataset location> [--model anthropic/claude-opus-5-5] [--limit 50]
 uv run webench judge-check planted-errors --run runs/v3/<folder> [--size 30] [--kinds number date name no_sources half control]
+uv run webench judge-check calibrate --config <file.toml>
 ```
 
 - **pairwise:** prompts with a vendor's low and high answers both scored; a model sees both side by side (A/B order
@@ -145,6 +149,17 @@ uv run webench judge-check planted-errors --run runs/v3/<folder> [--size 30] [--
   cannot verify those edits. The report gives each kind's mean drop and the share scored lower. The answers are picked
   for a good first score, so an unchanged copy judged again tends to score lower on average: add the kind `control` to
   measure that, and read the other kinds' drops against it.
+- **calibrate:** judge versions compared with a reference version on answers whose errors are known (a cases file, or
+  errors planted in a run's good answers), and one chosen, or none, by the config's rule. It has a folder of its own,
+  `runs/v3/calibrate-<name>/`, with the report in `checks/` and the choice in `choice.json`; no default judge changes.
+  `plan.json` fixes the rule, seed, versions and answers before the first verdict: changing one afterwards is refused
+  (`CalibrationChanged`); use another `name`. Every version checks an answer with the evidence vendor the reference
+  picks. A saved choice is final: running again judges nothing, and is refused when the verdicts no longer give that
+  choice or `plan.json` is gone. An unfinished or undecided run reports counts only and saves no choice; running it
+  again judges the answers whose verdict failed or lacks a needed score, each at most `[rule] max_tries` times (a
+  failure clearly on our side doesn't count: credit, key, network). With too many out of tries it ends undecided, for
+  good. A candidate must pass with its missing scores counted against it too. The config, cases file, report and
+  limits: `docs/calibrate.md`; the whole check offline: `uv run pytest tests/test_calibrate_example.py`.
 
 ## Datasets and results outside the repo
 

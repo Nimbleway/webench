@@ -31,6 +31,7 @@ class FakeApi:
         self.judge_policies: list[EvidencePolicy] = []
         self.judge_repeats: list[real_api.Repeat | None] = []
         self.judge_caps: list[float | None] = []
+        self.judge_versions: list[str | None] = []
         self.check_results = [real_api.Check(name="vendor keys", ok=True, detail="exa.search@high")]
         self.run_counts = real_api.StatusCounts(ok=2)
         self.run_not_run = 0
@@ -87,17 +88,25 @@ class FakeApi:
         evidence: EvidencePolicy = DEFAULT_POLICY,
         repeat: real_api.Repeat | None = None,
         max_usd: float | None = None,
+        judge_version: str | None = None,
     ) -> real_api.JudgeOutcome:
         self.calls.append("judge")
+        self.judge_versions.append(judge_version)
         self.judge_policies.append(evidence)
         self.judge_repeats.append(repeat)
         self.judge_caps.append(max_usd)
         return self.judge_outcome
 
     def plan_judge(
-        self, run_dir: Path, env: Any, evidence: EvidencePolicy = DEFAULT_POLICY, repeat: real_api.Repeat | None = None
+        self,
+        run_dir: Path,
+        env: Any,
+        evidence: EvidencePolicy = DEFAULT_POLICY,
+        repeat: real_api.Repeat | None = None,
+        judge_version: str | None = None,
     ) -> real_api.JudgePlan:
         self.calls.append("plan_judge")
+        self.judge_versions.append(judge_version)
         self.judge_repeats.append(repeat)
         return real_api.JudgePlan(
             run_dir=run_dir,
@@ -248,6 +257,13 @@ def test_judge_repeat_sample_passes_size_seed_and_cap(fake: FakeApi) -> None:
     assert (fake.judge_repeats, fake.judge_caps) == ([real_api.Repeat(size=50, seed=7)], [3.0])
     assert v3("judge", "--run", str(RUN_DIR)) == 0
     assert (fake.judge_repeats[-1], fake.judge_caps[-1]) == (None, None)
+
+
+def test_judge_passes_the_judge_version_it_is_asked_for_and_none_without_the_flag(fake: FakeApi) -> None:
+    argv = ["judge", "--run", str(RUN_DIR)]
+    assert v3(*argv, "--judge-version", "exp-other", "--dry-run") == v3(*argv, "--judge-version", "exp-other") == 0
+    assert v3(*argv, "--dry-run") == v3(*argv) == 0
+    assert fake.judge_versions == ["exp-other", "exp-other", None, None]
 
 
 def test_judge_dry_run_prints_the_repeat_calls_and_cost_without_judging(

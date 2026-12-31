@@ -4,12 +4,12 @@ web-evals is imported only by ``web_evals_scorer``: the adapter works on ``judge
 fake judge.
 """
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
-from webench.errors import InvalidEvidencePolicy, NoNeutralEvidenceVendor, ScorerNotConfigured
+from webench.errors import InvalidCalibration, InvalidEvidencePolicy, NoNeutralEvidenceVendor, ScorerNotConfigured
 from webench.models import Verdict, asked
 from webench.scoring.judge_shapes import Citation, EvidenceLike, JudgeInput, JudgeLike, JudgeTokenPrice, WebCallsPrice
 from webench.scoring.policy import DEFAULT_POLICY, EvidencePolicy
@@ -48,11 +48,15 @@ class WebEvalsScorer:
         price: JudgeTokenPrice,
         web_price: WebCallsPrice,
         policy: EvidencePolicy = DEFAULT_POLICY,
+        dimensions: tuple[str, ...] | None = None,
+        version_values: Mapping[str, Any] | None = None,
     ) -> None:
         """In production: ``release`` is ``web_evals.__version__``; ``tools_for`` is ``web_evals.WebRouterEvidence``;
         ``load_evidence`` is ``web_evals.Evidence.model_validate``; ``not_configured`` is
         ``web_evals.JudgeNotConfigured`` and ``web_evals.EvidenceAuthError`` (``tools_for`` raises it, outside the
-        judge, for an evidence vendor it can't serve), which every call turns into ScorerNotConfigured.
+        judge, for an evidence vendor it can't serve), which every call turns into ScorerNotConfigured;
+        ``dimensions`` are those the judge's version scores, and ``version_values`` all its file holds but its name and
+        description, which no judge call reads (None: not known, for a judge the caller made).
         """
         self.judge = judge
         self.release = release
@@ -62,8 +66,18 @@ class WebEvalsScorer:
         self.price = price
         self.web_price = web_price
         self.policy = policy
+        self.dimensions = dimensions
+        self.version_values = version_values
         self.scorer_version = f"{judge.version}@{release}{policy.version_suffix}"
         self.evidence_vendors = tuple(judge.evidence_providers)
+
+    @property
+    def version_sha256(self) -> str:
+        return self.judge.version_sha256
+
+    @property
+    def evidence_sha256(self) -> str:
+        return self.judge.evidence_sha256
 
     @contextmanager
     def _ours_when_not_configured(self) -> Iterator[None]:
@@ -141,24 +155,42 @@ class WebEvalsScorer:
             raise ScorerNotConfigured("; ".join(missing))
 
 
-def web_evals_scorer(judge: JudgeLike | None = None, *, policy: EvidencePolicy = DEFAULT_POLICY) -> WebEvalsScorer:
+def web_evals_scorer(
+    judge: JudgeLike | None = None, *, policy: EvidencePolicy = DEFAULT_POLICY, version: str | None = None
+) -> WebEvalsScorer:
     """The production scorer over judge/'s web-evals (``judge`` defaults to a ``web_evals.Judge`` on the version's
     reference models, the ones its published scores were measured with, without the vendors ``policy`` excludes).
+    ``version`` is a shipped judge version, by default the one runs use.
 
-    InvalidEvidencePolicy for a vendor web-evals doesn't know, or for excluding every one. The scorer's version
-    carries the policy.
-    web-evals is imported here only, so the rest of scoring (and its tests) never loads it or litellm.
+    InvalidEvidencePolicy for a vendor web-evals doesn't know, or for excluding every one; InvalidCalibration for a
+    ``version`` that doesn't ship, or whose file says another name or can't be read. The scorer's version carries the
+    policy.
+    web-evals is imported inside this module's functions only, so the rest of scoring (and its tests) never loads it or
+    litellm.
     """
     import web_evals
+    from web_evals.scoring.judge_version import MisnamedJudgeVersion, load_version
 
+    chosen = web_evals.JUDGE_VERSION if version is None else version
+    real: Any = judge
+    dimensions = version_values = None
     try:
-        real: Any = (
-            judge
-            if judge is not None
-            else web_evals.Judge(model=web_evals.reference_models(), exclude_evidence_providers=list(policy.exclude))
-        )
+        if judge is None:
+            real = web_evals.Judge(
+                version=chosen,
+                model=web_evals.reference_models(chosen),
+                exclude_evidence_providers=list(policy.exclude),
+            )
+            dimensions = real.dimensions
+            version_values = load_version(chosen).model_dump(exclude={"version", "description"})
     except web_evals.UnknownEvidenceProvider as error:
         raise InvalidEvidencePolicy(str(error)) from error
+    except MisnamedJudgeVersion as error:
+        raise InvalidCalibration(f"judge version {chosen}: {error.reason}") from error
+    except web_evals.UnknownJudgeVersion as error:
+        raise InvalidCalibration(f"{error}: name one that ships in judge/src/web_evals/scoring/versions/") from error
+    except ValueError as error:  # a key of the version's file is missing, unknown or wrong
+        raise InvalidCalibration(f"judge version {chosen}: its file can't be read: {error}") from error
     load: Any = web_evals.Evidence.model_validate  # its Usage is web-evals' own; ours reads the same fields
     return WebEvalsScorer(
         real,
@@ -169,4 +201,13 @@ def web_evals_scorer(judge: JudgeLike | None = None, *, policy: EvidencePolicy =
         price=web_evals.token_cost_usd,
         web_price=web_evals.web_calls_cost_usd,
         policy=policy,
+        dimensions=dimensions,
+        version_values=version_values,
     )
+
+
+def scores_schema(output_schema: dict[str, Any] | None) -> bool:
+    """Whether web-evals scores ``schema_compliance`` against this ``output_schema``, by its own rule."""
+    from web_evals.scoring.schema_check import root_schema, schema_declared
+
+    return schema_declared(root_schema(output_schema))

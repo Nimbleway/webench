@@ -1,11 +1,12 @@
 """Statistics. The reference formulas are the ones behind webench.net's charts."""
 
 import math
+import random
 import statistics
 
 import pytest
 
-from webench.stats import estimate, nearest_rank, paired_bootstrap, wilson
+from webench.stats import bootstrap_range, estimate, nearest_rank, paired_bootstrap, wilson
 
 
 def reference_estimate(values: list[float]) -> tuple[float, float, float]:
@@ -55,3 +56,20 @@ def test_one_shared_prompt_is_never_significant() -> None:
     only = paired_bootstrap({"q1": 0.9}, {"q1": 0.8})
     assert only.n == 1 and only.ci95 == pytest.approx((0.1, 0.1))
     assert not only.significant
+
+
+def test_two_equal_sides_measured_on_the_same_questions_are_rarely_called_different() -> None:
+    """2.5% is promised at each end. Twenty questions make a percentile bootstrap somewhat narrow, hence 5%; drawing
+    the two sides of a question apart gives about 10%."""
+    rng, false_alarms, tests = random.Random(0), 0, 1000
+    for seed in range(tests):
+        moves = [rng.gauss(0, 10) for _ in range(20)]
+        low, _ = bootstrap_range(
+            [(move, -move) for move in moves],
+            lambda drawn: statistics.fmean(a for a, _ in drawn) - statistics.fmean(b for _, b in drawn),
+            tail=0.025,
+            seed=seed,
+            resamples=200,
+        )
+        false_alarms += low > 0
+    assert false_alarms / tests < 0.05
