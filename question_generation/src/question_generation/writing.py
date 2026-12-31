@@ -1,6 +1,7 @@
 """Step 3: the write prompt, its style and recipe blocks, and the writer call."""
 
 import random
+from collections.abc import Mapping
 
 from question_generation.llm import Asker, parse_json
 from question_generation.records import Candidate, Json
@@ -152,14 +153,15 @@ def style_examples(cand: Candidate, exemplars: Exemplars) -> list[tuple[str, str
     return random.Random(cand["cid"]).sample(pool, min(EXEMPLARS_PER_PROMPT, len(pool)))
 
 
-def style_block(cand: Candidate, examples: list[tuple[str, str]]) -> str:
-    """The style block (when the candidate has a style) and the recipe block (when it is effort-designed)."""
+def style_block(cand: Candidate, examples: list[tuple[str, str]], designs: Mapping[str, str] = RECIPE_BLOCKS) -> str:
+    """The style block (when the candidate has a style) and its recipe's lines from `designs` (when it is
+    effort-designed)."""
     block = ""
     if cand["style_source"]:
         shown = "\n".join(f"- {q[:EXEMPLAR_CHARS]}" for _, q in examples) or "(no examples: follow the description)"
         block = STYLE_BLOCK.format(desc=STYLES[cand["tool"]][cand["style_source"]], examples=shown)
     if cand["effort_design"]:
-        block += RECIPE_BLOCKS.get(cand["recipe"] or "", EFFORT_BLOCK)
+        block += designs.get(cand["recipe"] or "", EFFORT_BLOCK)
     return block
 
 

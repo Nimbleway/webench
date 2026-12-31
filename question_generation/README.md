@@ -42,8 +42,9 @@ uv run question-generation --mode smoke --out runs/smoke --v1-data path/to/verti
 
 Modes: `smoke` (one per cell, 30 candidates), `pilot` (341 kept), `round1`, `round2`, `round3` (dress rehearsal,
 about 180 kept), `research_e2e` and `search_e2e` (60 kept per category), and the probes `research_v21`,
-`research_v22`, `search_v21`, `search_deep` and `research_deep` (below). Other options: `--per-feed`, `--seed`, `--concurrency`, `--categories` (a re-run of some
-categories), `--per-cat` (scale a probe), `--exclude-runs` (skip pages earlier runs used).
+`research_v22`, `search_v21`, `search_deep` and `research_deep` (below). Other options: `--per-feed`, `--seed`,
+`--concurrency`, `--categories` (a re-run of some categories), `--per-cat` (scale a probe), `--exclude-runs` (skip
+pages earlier runs used). A new kind of question needs no new mode: write a recipe file (below).
 
 To merge finished runs and select again with no model calls (a category re-run replaces that category's earlier
 candidates):
@@ -55,6 +56,43 @@ uv run question-generation --reselect runs/pilot runs/pilot_weather --out runs/p
 Each run folder gets `events.jsonl`, `feed_stats.json`, `candidates.jsonl`, `kept.jsonl` and `report.json`. The raw
 rows can name people from social and personal-site feeds, so `.gitignore` keeps them out of git; the aggregates can be
 committed.
+
+A kept row also says who accepted it and when: `checked_by`, `verdict`, `read_on` and `checked_sha256` (a hash of the
+question they read). With `found_share` from the `hard` step, that is all `webench questions ready` asks of a row.
+
+### A recipe file: a new kind of question without new code
+
+`--recipe-file <file.toml>` replaces `--mode`. The file says what a build asks, from which feeds and in what way;
+`recipes/` has one to start from. The build copies it to its run folder as `recipe.toml`.
+
+| Key | What it says | If left out |
+| --- | --- | --- |
+| `tool` | `search` or `research` | needed |
+| `categories` | the categories to fill | needed |
+| `kept_per_category` | questions kept in each; 2.5 times as many are written | needed |
+| `designs` | what makes a question hard: `effort`, `longtail`, `linked`, `breadth`, `depth`, `full_text`, `joined`, or your own. They win over the design a deep feed brings | needed |
+| `[own_designs]` | your designs: a name and the lines the writer is given | none |
+| `feeds` | feed names from `feeds --list`; each category needs one | every ordinary feed of the categories |
+| `styles` | benchmark styles, or `none` | `none` |
+| `difficulties` | `easy`, `medium`, `hard` | `hard` |
+| `fresh_share` | share asked as fresh, 0 to 1 | the category's own |
+
+A list's values are drawn evenly in each category. A file with a wrong key or name is refused with what fits, before
+any model call.
+
+### Feeds on their own
+
+```sh
+uv run question-generation feeds --list
+uv run question-generation feeds --recipe-file recipes/example.toml --out runs/feeds-today
+uv run question-generation --recipe-file recipes/example.toml --events runs/feeds-today --out runs/example
+```
+
+`feeds` reads the feeds and writes `events.jsonl` and `feed_stats.json`, with no key and no model call. `--events`
+builds from such a folder and reads no feed, so several recipes can be tried on the same day's events. A question
+written from a feed's own text carries the day the feed was read; one whose page is fetched carries the day of the build.
+`feeds` names each feed that gave nothing, and exits 1 when none gave an event. A category of the recipe without any
+event stops the build before a model is asked.
 
 ### Deep sources
 

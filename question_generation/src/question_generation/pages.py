@@ -146,17 +146,20 @@ def whole_text(e: Event, pages: dict[str, str]) -> str:
     return "\n\n".join(f"=== {url} ===\n{text}" for url, text in texts.items())
 
 
-def with_feed_text(pages: dict[str, str], events: list[Event]) -> dict[str, str]:
-    """The text each question is written and marked from: the page's opening, or all pages of an event with a recipe.
+def stands_for_its_page(e: Event, page: str) -> bool:
+    """Whether the feed's own text is used for `page`: it is the page, or it is long and the page didn't fetch."""
+    if "recipe" in e:
+        return False
+    return "page_text" in e or (len(page) < MIN_PAGE_CHARS and len(e["summary"]) >= MIN_SUMMARY_CHARS)
 
-    A feed record that is its own page stands for it, and so does a long summary when the page didn't fetch.
-    """
+
+def with_feed_text(pages: dict[str, str], events: list[Event]) -> dict[str, str]:
+    """The text each question is written and marked from: the page's opening, all pages of an event with a recipe, or
+    the feed's own text where that stands for the page."""
     text = {url: page[:PAGE_CHARS] for url, page in pages.items()}
     for e in events:
         if "recipe" in e:
             text[e["url"]] = whole_text(e, pages)
-        elif "page_text" in e:
-            text[e["url"]] = e["page_text"][:PAGE_CHARS]
-        elif len(text.get(e["url"], "")) < MIN_PAGE_CHARS and len(e["summary"]) >= MIN_SUMMARY_CHARS:
-            text[e["url"]] = f"{e['title']}\n{e['event_date']}\n{e['summary']}"
+        elif stands_for_its_page(e, text.get(e["url"], "")):
+            text[e["url"]] = e.get("page_text", f"{e['title']}\n{e['event_date']}\n{e['summary']}")[:PAGE_CHARS]
     return text
