@@ -8,11 +8,13 @@ import httpx
 import trafilatura
 
 from question_generation.feeds import TIMEOUT_S, UA
-from question_generation.records import Event
+from question_generation.records import Event, Json
 from question_generation.robots import CLOSED, Robots, read
 
 PAGE_CHARS = 6000
 """How much of a page the writer and checker see."""
+DEEP_PAGE_CHARS = 60_000
+"""How much of it they see for an event with its own recipe: the answer stands far below the opening."""
 MIN_PAGE_CHARS = 200
 """A page shorter than this can't support a question; the candidate is dropped."""
 MIN_SUMMARY_CHARS = 200
@@ -25,10 +27,10 @@ PATIENCE_S = 600
 
 
 def page_text(response: httpx.Response) -> str:
-    """The readable text of a response: extracted from HTML, raw otherwise, cut to PAGE_CHARS."""
+    """The readable text of a response: extracted from HTML, raw otherwise, cut to DEEP_PAGE_CHARS."""
     html = "html" in response.headers.get("content-type", "")
     text = trafilatura.extract(response.text, include_tables=True) if html else response.text
-    return (text or "")[:PAGE_CHARS]
+    return (text or "")[:DEEP_PAGE_CHARS]
 
 
 @dataclass(frozen=True)
@@ -126,12 +128,38 @@ async def fetch_pages(
     return Fetched(text=text, refused=frozenset(refused))
 
 
+def urls_of(e: Event) -> list[str]:
+    """Every page the event's question needs, the event's own first."""
+    return [e["url"], *e.get("linked_urls", [])]
+
+
+def urls_of_row(row: Json) -> list[str]:
+    """Every page a kept question was written from, its source page first."""
+    return [row["source_url"], *row.get("linked_urls", [])]
+
+
+def whole_text(e: Event, pages: dict[str, str]) -> str:
+    """All of the event's pages, each under its address; nothing when one is missing, as the rest settle only a part."""
+    texts = {url: pages.get(url, "") for url in urls_of(e)}
+    if min(map(len, texts.values())) < MIN_PAGE_CHARS:
+        return ""
+    return "\n\n".join(f"=== {url} ===\n{text}" for url, text in texts.items())
+
+
+def stands_for_its_page(e: Event, page: str) -> bool:
+    """Whether the feed's own text is used for `page`: it is the page, or it is long and the page didn't fetch."""
+    if "recipe" in e:
+        return False
+    return "page_text" in e or (len(page) < MIN_PAGE_CHARS and len(e["summary"]) >= MIN_SUMMARY_CHARS)
+
+
 def with_feed_text(pages: dict[str, str], events: list[Event]) -> dict[str, str]:
-    """Pages completed from the feeds: a record that is its own page, or a long summary when the page didn't fetch."""
-    pages = dict(pages)
+    """The text each question is written and marked from: the page's opening, all pages of an event with a recipe, or
+    the feed's own text where that stands for the page."""
+    text = {url: page[:PAGE_CHARS] for url, page in pages.items()}
     for e in events:
-        if "page_text" in e:
-            pages[e["url"]] = e["page_text"][:PAGE_CHARS]
-        elif len(pages.get(e["url"], "")) < MIN_PAGE_CHARS and len(e["summary"]) >= MIN_SUMMARY_CHARS:
-            pages[e["url"]] = f"{e['title']}\n{e['event_date']}\n{e['summary']}"
-    return pages
+        if "recipe" in e:
+            text[e["url"]] = whole_text(e, pages)
+        elif stands_for_its_page(e, text.get(e["url"], "")):
+            text[e["url"]] = e.get("page_text", f"{e['title']}\n{e['event_date']}\n{e['summary']}")[:PAGE_CHARS]
+    return text

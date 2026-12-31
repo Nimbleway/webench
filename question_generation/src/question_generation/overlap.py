@@ -53,14 +53,15 @@ class Index:
 
     def add(self, row: Json) -> None:
         """Add one row's keys."""
-        for kind, key in keys(row).items():
-            self.by_kind[kind].add(key)
+        for kind, found in keys(row).items():
+            self.by_kind[kind].update(found)
 
     def match(self, row: Json, kinds: tuple[str, ...] = KINDS) -> Overlap | None:
         """The row's first key of these kinds, in order, that is already here."""
         k = keys(row)
-        hit = next((kind for kind in kinds if kind in k and k[kind] in self.by_kind[kind]), None)
-        return Overlap(str(row.get("id")), hit, k[hit]) if hit else None
+        shared = ((kind, key) for kind in kinds for key in k.get(kind, []) if key in self.by_kind[kind])
+        hit = next(shared, None)
+        return Overlap(str(row.get("id")), *hit) if hit else None
 
 
 def normalise(query: str) -> str:
@@ -90,12 +91,17 @@ def text_of(row: Json) -> str:
     return str(row.get("query") or row.get("question") or "")
 
 
-def keys(row: Json) -> dict[str, str]:
-    """The row's non-empty keys by kind."""
-    url = str(row.get("source_url") or "")
-    found = {"id": str(row.get("id") or ""), "text": normalise(text_of(row)), "source_url": url}
-    found["fr_document"] = fr_document(url) or ""
-    return {k: v for k, v in found.items() if v}
+def keys(row: Json) -> dict[str, list[str]]:
+    """The row's non-empty keys by kind. A question joined from several pages has a key for each of them."""
+    urls = [str(url) for url in (row.get("source_url"), *(row.get("linked_urls") or [])) if url]
+    found = {
+        "id": [str(row.get("id") or "")],
+        "text": [normalise(text_of(row))],
+        "source_url": urls,
+        "fr_document": [fr_document(url) or "" for url in urls],
+    }
+    kept = {kind: [key for key in of_kind if key] for kind, of_kind in found.items()}
+    return {kind: of_kind for kind, of_kind in kept.items() if of_kind}
 
 
 def index(rows: Iterable[Json]) -> Index:
