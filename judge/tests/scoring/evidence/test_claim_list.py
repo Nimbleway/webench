@@ -282,13 +282,13 @@ def test_an_empty_list_is_accepted_when_the_list_was_asked_for_again(first: dict
 def test_listed_claims_the_report_leaves_out_are_added_as_unverifiable_after_the_verifiers_own() -> None:
     final = _final(
         _judged("own, without an id"),
-        _judged("the second, in other words", "contradicted", id="c2"),
+        _judged("statement c2", "contradicted", id="c2"),
         _judged("own, with an id not listed", id="x9"),
     )
     report, _ = _check(_listed("c1", "c2", "c3"), final=final)
     assert _verdicts(report) == [
         ("own, without an id", "supported", None),
-        ("the second, in other words", "contradicted", None),
+        ("statement c2", "contradicted", None),
         ("own, with an id not listed", "supported", None),
         ("statement c1", "unverifiable", None),
         ("statement c3", "unverifiable", None),
@@ -303,25 +303,35 @@ def test_listed_claims_the_report_leaves_out_are_added_as_unverifiable_after_the
 def test_a_listed_claim_is_found_in_the_report_whatever_its_ids_case_and_spaces(
     listed: int | str, named: int | str
 ) -> None:
-    report, _ = _check(_listed(listed), final=_final(_judged("the first, in other words", id=named)))
+    report, _ = _check(_listed(listed), final=_final(_judged(f"statement {listed}", id=named)))
     assert [text for _, text in _kept(report)] == [f"statement {listed}"]
-    assert _verdicts(report) == [("the first, in other words", "supported", None)]
+    assert _verdicts(report) == [(f"statement {listed}", "supported", None)]
+
+
+def test_a_listed_claims_text_is_matched_whatever_its_case_and_spacing() -> None:
+    report, _ = _check(_listed("c1"), final=_final(_judged(" Statement\n c1 ", id="c1")))
+    assert _verdicts(report) == [(" Statement\n c1 ", "supported", None)]
+
+
+def test_another_claim_under_a_listed_claims_id_does_not_stand_for_it() -> None:
+    report, _ = _check(_listed("c1"), final=_final(_judged("an easier statement", id="c1")))
+    assert _verdicts(report) == [("an easier statement", "supported", None), ("statement c1", "unverifiable", None)]
 
 
 @pytest.mark.parametrize(("named", "left_out"), [("c11", "c1"), ("c1", "c11")])
 def test_an_id_that_only_contains_another_is_not_that_claims(named: str, left_out: str) -> None:
-    report, _ = _check(_listed("c1", "c11"), final=_final(_judged("in other words", id=named)))
+    report, _ = _check(_listed("c1", "c11"), final=_final(_judged(f"statement {named}", id=named)))
     assert _verdicts(report) == [
-        ("in other words", "supported", None),
+        (f"statement {named}", "supported", None),
         (f"statement {left_out}", "unverifiable", None),
     ]
 
 
 def test_an_added_claim_has_no_verifiers_verdict_when_no_web_call_was_made() -> None:
-    replies = [REQ, COMP, _listed("c1", "c2"), _final(_judged("in other words", id="c1"))]
+    replies = [REQ, COMP, _listed("c1", "c2"), _final(_judged("statement c1", id="c1"))]
     report, _ = gather(replies, question=QUESTION, answer=ANSWER, version=CLAIM_LIST)
     assert _verdicts(report) == [
-        ("in other words", "unverifiable", "supported"),
+        ("statement c1", "unverifiable", "supported"),
         ("statement c2", "unverifiable", None),
     ]
 
