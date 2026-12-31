@@ -59,7 +59,7 @@ Follow [references/report-template.md](references/report-template.md). Rules:
 
 - **Report quality, total cost and time each on its own.** Any one of them can be the win. Say what it cost on the
   others. A cheaper arm of similar quality is a useful result.
-- **Name the evidence for each claim:** *measured* (sections 1 and 2), *exact* (3 and 4), or *hypothesis* (5 and 6).
+- **Name the evidence for each claim:** *measured* (sections 1, 2 and 6), *exact* (3 and 4), or *hypothesis* (5).
 - **An association isn't a cause.** "Answers that used provider X scored higher" may only mean X got the easier
   questions. Compare the reference arm's score on the same questions first, then name the controlled run that would
   settle it: same questions, one choice changed.

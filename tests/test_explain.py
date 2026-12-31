@@ -187,6 +187,39 @@ def test_the_gap_splits_by_what_the_later_arm_ran_and_the_shares_add_up() -> Non
     assert contrast.choices == [], "a tool used on fewer than min_pairs questions isn't compared"
 
 
+def test_bottlenecks_name_the_next_switch_to_test_without_summing_lifts() -> None:
+    slower = {
+        "quality": 60.0,
+        "latency_s": 20.0,
+        "model_cost_usd": 0.20,
+        "calls": [call(start_s=1.0), call("research", 0.10, start_s=3.0)],
+    }
+    report = explain(given(both(slower, {"quality": 80.0, "latency_s": 10.0, "calls": [call(start_s=1.0)]})))
+    assert report.bottlenecks[0].part == "quality"
+    assert report.bottlenecks[0].certainty == "measured difference"
+    assert [lead.label for lead in report.bottlenecks] == [
+        "Quality",
+        "Response time",
+        "Model cost",
+        "Total cost",
+        "Web cost",
+    ]
+    text = render(report)
+    assert "## 6. Bottlenecks to test next" in text
+    assert "lifts can overlap" in text
+    assert "Run the same questions with one route or provider choice changed" in text
+
+
+def test_bottlenecks_do_not_report_unclear_differences_as_losses() -> None:
+    answers = []
+    for n, question in enumerate(QUESTIONS):
+        answers.append(answer(question, "new", quality=75.0 if n % 2 else 85.0, latency_s=9.0 if n % 2 else 11.0))
+        answers.append(answer(question, "old", quality=80.0, latency_s=10.0))
+    report = explain(given(answers))
+    assert report.bottlenecks == []
+    assert "None: no measure had a worse verdict." in render(report)
+
+
 def test_a_failed_call_a_poll_or_a_page_is_not_part_of_what_an_answer_ran() -> None:
     calls = [
         call("browse", 0.0, status="error"),

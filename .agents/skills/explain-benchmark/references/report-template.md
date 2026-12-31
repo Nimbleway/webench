@@ -16,12 +16,15 @@ In one sentence: what is better, and what it costs on the other two.
 **What controlled comparisons show (measured).** <contrast or shift with one thing varied, and its effect>.
 None, if every contrast changes several things.
 
+**Bottlenecks to test next (measured losses).** <quality, cost or time measures whose verdict is worse, and the
+one-change test that would settle the likely driver>.
+
 **Hypotheses about quality.** For each:
 - Seen: <association, with the reference arm's score on the same questions>
 - Could also be: <harder questions, another setup, chance>
 - Would settle it: <the run that changes only this>
 
-**Examples.** <one gain and one loss, from section 6, and what their traces show>
+**Examples.** <one gain and one loss, from section 7, and what their traces show>
 
 **Limits.** <verdicts that rest on one setup, calls at $0 of unknown price, missing fields, exclusions,
 prices as of, questions per group>

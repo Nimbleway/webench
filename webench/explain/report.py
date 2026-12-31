@@ -18,6 +18,7 @@ from webench.explain.shifts import ShiftReport, shift_report
 from webench.explain.time_account import TimeAccount, time_account
 from webench.explain.usage import ArmSummary, Choice, choice, summaries
 from webench.models import Record
+from webench.stats import PairedDiff
 
 EXAMPLES = 5  # matched examples each way
 
@@ -70,12 +71,28 @@ class SelfCheck(Record):
     passed: bool
 
 
+class Bottleneck(Record):
+    """A measured loss to test next."""
+
+    contrast: str
+    condition: str
+    part: str
+    metric: str
+    label: str
+    change: PairedDiff
+    questions: int
+    next_test: str
+    certainty: Literal["measured difference"]
+    order: int
+
+
 class ExplainReport(Record):
     schema_version: Literal[1] = 1
     manifest: ExplainManifest
     arms: list[ArmSummary]
     contrasts: list[ContrastReport]
     shifts: list[ShiftReport]
+    bottlenecks: list[Bottleneck]
     not_compared: list[str]  # contrasts and shifts of the manifest with no question to compare, and why
     gaps: list[Gap]
     not_recorded: list[str]  # what no call of the input says
@@ -190,6 +207,50 @@ def _self_checks(reports: Sequence[ContrastReport], headline: str) -> list[SelfC
     return checks
 
 
+def _bottleneck_order(measure: str, headline: str) -> int:
+    if measure == headline:
+        return 0
+    if measure.endswith("_s"):
+        return 1
+    if measure.endswith("_usd"):
+        return 2
+    return 3
+
+
+def _next_test(measure: str, headline: str) -> str:
+    if measure == headline:
+        return "Run the same questions with one route or provider choice changed."
+    if measure.endswith("_s"):
+        return "Use the time split to pick the largest delay, then replay that change."
+    if measure.endswith("_usd"):
+        return "Use the cost split to pick the largest cost driver, then replay that change."
+    return "Rerun with only this metric's likely driver changed."
+
+
+def _bottlenecks(reports: Sequence[ContrastReport], headline: str) -> list[Bottleneck]:
+    leads: list[Bottleneck] = []
+    for report in reports:
+        for comparison in report.comparisons:
+            if comparison.verdict != "worse":
+                continue
+            order = _bottleneck_order(comparison.measure, headline)
+            leads.append(
+                Bottleneck(
+                    contrast=report.contrast.name,
+                    condition=report.condition,
+                    part=comparison.label.lower(),
+                    metric=comparison.measure,
+                    label=comparison.label,
+                    change=comparison.change,
+                    questions=comparison.questions,
+                    next_test=_next_test(comparison.measure, headline),
+                    certainty="measured difference",
+                    order=order,
+                )
+            )
+    return sorted(leads, key=lambda lead: (lead.order, lead.contrast, lead.condition, lead.part))
+
+
 def _contrast_not_compared(contrast: Contrast, given: ExplainInput, compared: Sequence[str]) -> list[str]:
     """A line for each condition an arm answered under and the contrast has no pair in; ``compared`` has the others."""
     asked = conditions(a for a in given.answers if a.arm in (contrast.later, contrast.reference))
@@ -239,6 +300,7 @@ def explain(given: ExplainInput) -> ExplainReport:
         arms=summaries(given.answers, given.manifest),
         contrasts=reports,
         shifts=shifts,
+        bottlenecks=_bottlenecks(reports, given.manifest.metrics[0].name),
         not_compared=_not_compared(given, reports, shifts),
         gaps=gaps(given.answers, given.manifest),
         not_recorded=not_recorded(given.answers),
