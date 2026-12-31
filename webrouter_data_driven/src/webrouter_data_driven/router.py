@@ -12,7 +12,8 @@ first. Two rules then refine the first method:
 
 Under a cost budget, a research or browse call whose cheapest measured tier the call can run costs more than half
 the budget left runs search instead (extract, for a browse whose URL the call may read). Otherwise its tier is the
-best measured quality that fits the budget left, which can be more than half of it.
+best measured quality that fits the budget left, which can be more than half of it, or for tiers with arrival times
+the first in :mod:`.in_time`'s order that fits.
 
 The method that runs then has its backends ranked from what a benchmark measured, the method table
 (:mod:`.methods`), with the tier as the call's ``effort`` or a vendor mode. Rows that say how long their answers took

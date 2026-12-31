@@ -25,10 +25,8 @@ def worth(row: MethodRow, limit_s: float | None) -> float:
 
 
 def in_time_order(rows: Sequence[MethodRow], prefer: Prefer | None, limit_s: float | None) -> list[MethodRow]:
-    """``rows``, all with arrival times, in the order to try them."""
+    """``rows``, at least one and all with arrival times, in the order to try them."""
     best_first = sorted(rows, key=lambda row: worth(row, limit_s), reverse=True)
-    if not best_first:
-        return []
     floor = worth(best_first[0], limit_s) - DATA_DRIVEN_MARGINS[prefer]
     equals = [row for row in best_first if worth(row, limit_s) >= floor]
     if prefer == "fast":

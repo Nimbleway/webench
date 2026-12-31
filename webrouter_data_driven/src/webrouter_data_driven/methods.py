@@ -5,6 +5,7 @@ Each row is one backend at one tier (``nimble.research@medium``): how it runs in
 its median latency. A browse row also carries the 90th percentile of its cost per run: browse is billed per step, so
 a budget holds it to that, as a mean under-prices long runs. The router reads each row as a
 :class:`~.providers.Point` on the same scale as the provider table's, so :mod:`.lines` ranks them the same way. A
+row may also say how long each question's answer took: :mod:`.in_time` then ranks its method instead. A
 release whose method table has no search rows ranks search from the provider table instead.
 """
 

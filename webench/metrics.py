@@ -1,12 +1,12 @@
 """The metrics of one vendor config or one agent config. Any metric with no inputs is None, never 0."""
 
-import math
 import statistics
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Literal, get_args
 
+from webench.arrivals import arrivals
 from webench.models import (
     MEASURED_COST_SOURCES,
     AgentConfig,
@@ -141,7 +141,7 @@ def vendor_config_result(
         answer_writer_cost_per_query_usd=_cost(writer_steps),
         cost_source=_cost_source(vendor_steps),
         measured_cost_share=_measured_share(vendor_steps),
-        arrivals_s=_arrivals([response for response in responses if response.status in ("ok", "vendor_error")]),
+        arrivals_s=arrivals([response for response in responses if response.status in ("ok", "vendor_error")]),
     )
 
 
@@ -162,17 +162,6 @@ def _latency(steps: Sequence[Step]) -> Latency | None:
         return None
     values = sorted(step.latency_s for step in steps)
     return Latency(p50_s=round(statistics.median(values), 2), p95_s=round(nearest_rank(values, 0.95), 2))
-
-
-def _arrivals(asked: Sequence[Response]) -> tuple[float | None, ...] | None:
-    """How many seconds each of ``asked`` took the vendor, in rising order; None, last, for one it never answered."""
-    if not asked:
-        return None
-    seconds = sorted(
-        sum(step.latency_s for step in answer.steps if step.kind == "vendor") if answer.status == "ok" else math.inf
-        for answer in asked
-    )
-    return tuple(None if math.isinf(took) else round(took, 2) for took in seconds)
 
 
 def _cost(steps: Sequence[Step]) -> float | None:

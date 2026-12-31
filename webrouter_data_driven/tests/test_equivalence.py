@@ -10,6 +10,9 @@ One difference is intended: when an extract or browse has no URL to start from, 
 the search-or-research model decide, where the built-in runs search for an extract and research for a browse. So
 only a replaced browse, or a replaced extract the model then turned into research, may differ; any other request
 with no URL must still be equal. ``test_router.py`` checks the plugin's own choice.
+A second difference is intended: tiers whose rows have arrival times (``arrivals_s``) are ordered by the quality that
+arrives in time, where the built-in knows no such times and keeps its older order. So the plugin is compared here on
+the same rows without their times, and ``test_in_time.py`` checks the order the times give.
 Both read this package's data files, so a data release changes the tables both decide on, not the code compared.
 """
 
@@ -18,6 +21,7 @@ from __future__ import annotations
 import gzip
 import json
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +36,7 @@ from web_router.routing.wire import decision_from_wire, decision_to_wire, reques
 
 from tests.helpers import ALL_BACKENDS, built_in_reads_this_release, clear_keys, set_keys
 from webrouter_data_driven import DataDrivenRouter
+from webrouter_data_driven.methods import shipped_methods
 
 GOLDEN = Path(__file__).parent / "data" / "golden.jsonl.gz"
 CONFIGS = [{}, {"browse": True}, {"prefer": "cheap"}, {"prefer": "accurate"}]
@@ -39,7 +44,7 @@ BUDGETS = [None, Budget(max_cost_usd=0.006), Budget(max_cost_usd=0.5), Budget(ti
 NO_URL = "since the call names no URL it may read"
 BY_MODEL = "research by the search-or-research model"
 SHOWN: list[RouteRequest] = []
-pytestmark = pytest.mark.usefixtures(built_in_reads_this_release.__name__)
+pytestmark = pytest.mark.usefixtures(built_in_reads_this_release.__name__, "without_arrival_times")
 
 
 def _golden() -> list[str]:
@@ -55,6 +60,14 @@ def _kit_pool() -> tuple[Candidate, ...]:
     """Every candidate the conformance kit offers, once each."""
     pool = {c.id: c for req in _cases().values() for c in req.candidates}
     return tuple(pool.values())
+
+
+@pytest.fixture
+def without_arrival_times(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The plugin reads its method table without arrival times, the one thing in it the built-in can't rank by."""
+    shipped = shipped_methods()
+    untimed = replace(shipped, rows=tuple(replace(row, arrivals_s=()) for row in shipped.rows))
+    monkeypatch.setattr("webrouter_data_driven.router.shipped_methods", lambda: untimed)
 
 
 class Recording(BuiltIn):

@@ -10,32 +10,19 @@ from web_router.routing.data_driven.methods import checked_rows
 from web_router.routing.data_driven.modes import mode_body
 from web_router.types import SearchRequest
 
-from tests.method_table_fakes import CARRIED, RESEARCH, ROOT, SEARCH, board_file, metric
-from tests.router_fakes import RELEASE_TOML
+from tests.method_table_fakes import CARRIED, RESEARCH, ROOT, SEARCH, board_file, build_request, metric
 from tests.storage_fakes import MemoryStore
 from webench import api
 from webench.cli.__main__ import run
 from webench.config import load_vendor_configs
-from webench.errors import MethodTableRefused
 from webench.hashing import file_sha256
-from webench.router.method_table import METHOD_TABLE_FILE, _all_or_none_have_arrivals
+from webench.router.method_table import METHOD_TABLE_FILE
 from webench.router.modes import DEFAULT_DROPS_DEPTH, tier_of
 
 
 @pytest.fixture
 def request_files(tmp_path: Path) -> api.BuildMethodTableRequest:
-    release = tmp_path / "release.toml"
-    release.write_text(
-        RELEASE_TOML + f'\n[method_table]\nversion = "0.2.0"\nmeasured = "WebBench"\ncarried_tools = ["extract"]\n'
-        f'min_attempted_share = 0.9\nmin_judged_share = 0.9\narms = ["{RESEARCH}", "{SEARCH}"]\n'
-    )
-    search = board_file(tmp_path / "search" / "board.json", "search", [metric(SEARCH)])
-    research = board_file(tmp_path / "research.json", "research", [metric(RESEARCH)], created_at="2026-01-03T00:00:00Z")
-    previous = tmp_path / "previous.json"
-    previous.write_text(json.dumps({"rows": [CARRIED]}))
-    return api.BuildMethodTableRequest(
-        boards=[str(search.parent), str(research)], out=tmp_path / "out", previous=previous, release=release
-    )
+    return build_request(tmp_path)
 
 
 def test_cli_publishes_golden_rows_and_records_every_input(request_files: api.BuildMethodTableRequest) -> None:
@@ -87,24 +74,6 @@ def test_cli_publishes_golden_rows_and_records_every_input(request_files: api.Bu
     assert (results / "index.json").is_file()
     api.build_method_table(ROOT, req)
     assert (results / "candidate.json").read_bytes() == (req.out / "candidate.json").read_bytes()
-
-
-def test_a_boards_arrival_times_become_the_rows(request_files: api.BuildMethodTableRequest) -> None:
-    times = [float(k) for k in range(1, 20)] + [None]
-    board_file(Path(request_files.boards[0]) / "board.json", "search", [metric(SEARCH, arrivals_s=times)])
-    api.build_method_table(ROOT, request_files)
-    rows = {row["arm"]: row for row in json.loads((request_files.out / METHOD_TABLE_FILE).read_bytes())["rows"]}
-    assert rows[SEARCH]["arrivals_s"] == times
-    assert "arrivals_s" not in rows[RESEARCH]
-
-
-def test_arrival_times_on_only_some_of_a_tools_rows_are_refused_naming_the_rest() -> None:
-    rows: list[dict[str, Any]] = [
-        {"arm": "new", "method": "search", "arrivals_s": [1.0]},
-        {"arm": "old", "method": "search"},
-    ]
-    with pytest.raises(MethodTableRefused, match="no arrival times for old"):
-        _all_or_none_have_arrivals([*rows, {"arm": "other", "method": "research"}])
 
 
 @pytest.mark.parametrize(

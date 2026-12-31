@@ -383,7 +383,8 @@ uv run webench validate half --suite <suite or dataset> --candidate <folder> --b
     is built into a wheel under `--cache` (`.cache/candidates/<id>/`, with `build.json`; the same candidate reuses
     it) and smoke-checked in a throwaway environment before anything is
     asked. A file the candidate lacks is kept from the baseline; a file the baseline's manifest doesn't name is
-    refused (that WebRouter can't read it). A candidate whose files are the baseline's own is refused unless
+    refused (that WebRouter can't read it), and so is a method table with arrival times over a baseline whose router
+    doesn't rank by them (`BaselineIgnoresArrivals`). A candidate whose files are the baseline's own is refused unless
     `--allow-identical`, which runs it as an A/A check and says so in `report.json` (`a_a_check`).
   - `--candidate-checkout` with `--candidate-release`: a WebRouter checkout with nothing uncommitted or untracked,
     for a release that changes router code. Its commit goes into the agent config, and so into which answers count
