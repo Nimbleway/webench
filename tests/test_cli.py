@@ -300,15 +300,20 @@ def test_judge_names_the_option_that_goes_on_without_a_refused_evidence_vendor(
     assert v3("judge", "--run", str(RUN_DIR)) == 1
     assert "--exclude-evidence" not in capsys.readouterr().out
 
-    without = {"exclude_evidence": ["exa", "nimble"]}
-    fake.judge_outcome = fake.judge_outcome.model_copy(update=without)
-    assert v3("judge", "--run", str(RUN_DIR)) == 1
-    out = capsys.readouterr().out
-    assert "--exclude-evidence exa nimble" in out and "--scorer-version" not in out
+    def advice(**without: Any) -> str:
+        option = real_api.JudgeWithout(exclude_evidence=["exa", "nimble"], answers=5, **without)
+        fake.judge_outcome = fake.judge_outcome.model_copy(update={"without_refused": option})
+        assert v3("judge", "--run", str(RUN_DIR)) == 1
+        return capsys.readouterr().out.partition("Or judge without that vendor: ")[2]
 
-    fake.judge_outcome = fake.judge_outcome.model_copy(update={"scorer_versions": ["v@1"]})
-    assert v3("judge", "--run", str(RUN_DIR)) == 1
-    assert "v@1" in (out := capsys.readouterr().out) and "`webench board` then needs --scorer-version" in out
+    plain = advice()
+    assert "--exclude-evidence exa nimble" in plain and "5 answers" in plain
+    assert not any(words in plain for words in ("paid for again", "stay unscored", "--scorer-version"))
+
+    full = advice(scored_again=3, no_neutral=2, other_scorer_versions=["v@1"])
+    assert "3 of them" in full and "paid for again" in full
+    assert "2 more answers stay unscored" in full
+    assert "v@1" in full and "`webench board` then needs --scorer-version" in full
 
 
 def test_judge_repeat_sample_passes_size_seed_and_cap(fake: FakeApi) -> None:

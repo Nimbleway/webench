@@ -310,18 +310,25 @@ class Commands:
         if code:
             print(f"first reason: {out.first_error}")
             print("Fix the cause (often a judge or evidence vendor out of credit) and run `webench judge` again.")
-        if out.exclude_evidence:
-            others = (
-                f"; this folder already has verdicts from {', '.join(out.scorer_versions)}, so `webench board` then "
-                "needs --scorer-version"
-                if out.scorer_versions
-                else ""
-            )
-            print(
-                f"Or judge without that vendor: add --exclude-evidence {' '.join(out.exclude_evidence)}. Verdicts "
-                f"made that way go to a file of their own, not comparable with the full set's{others}."
-            )
+        if out.without_refused:
+            self._print_judge_without(out.without_refused)
         return code
+
+    def _print_judge_without(self, option: Any) -> None:
+        """How to go on without the evidence vendor that refused, and what that costs."""
+        print(
+            f"Or judge without that vendor: add --exclude-evidence {' '.join(option.exclude_evidence)}. It judges "
+            f"{option.answers} answers into a verdict file of their own, not comparable with the full set's."
+        )
+        if option.scored_again:
+            print(f"  {option.scored_again} of them are already scored and are paid for again; --max-usd caps it.")
+        if option.no_neutral:
+            print(f"  {option.no_neutral} more answers stay unscored: the only evidence vendor left wrote them.")
+        if option.other_scorer_versions:
+            print(
+                f"  This folder also has verdicts from {', '.join(option.other_scorer_versions)}, so `webench board` "
+                "then needs --scorer-version."
+            )
 
     def _board(self, out: Any) -> int:
         print(out.run_dir)

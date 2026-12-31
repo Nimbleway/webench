@@ -85,6 +85,17 @@ JudgePassName = Literal["first", "repeat"]
 """The run's own judge pass, or the repeat pass on a sample of its scored answers (``scoring.repeat``)."""
 
 
+class JudgeWithout(Record):
+    """Judging the run without the evidence vendor that refused: a verdict file of its own, so the answers already
+    scored are judged again."""
+
+    exclude_evidence: list[str]  # what ``--exclude-evidence`` takes: that vendor and those already left out
+    answers: int  # how many it would judge
+    scored_again: int = 0  # of those, how many already have a score from the policy that was refused
+    no_neutral: int = 0  # answers it can't judge: written by the only evidence vendor left
+    other_scorer_versions: list[str] = Field(default_factory=list)  # with verdicts here too, so a board must name one
+
+
 class JudgeOutcome(Record):
     run_dir: Path
     scorer_version: str
@@ -93,10 +104,8 @@ class JudgeOutcome(Record):
     first_error: str | None = None
     judge_pass: JudgePassName = "first"
     spent_usd: float = 0  # this call's known judge spend; an earlier one's isn't in it
-    # when an evidence vendor refused its key: what ``--exclude-evidence`` takes to judge without it (that vendor and
-    # those already left out); empty when no other vendor is left, or in a repeat pass
-    exclude_evidence: list[str] = Field(default_factory=list)
-    scorer_versions: list[str] = Field(default_factory=list)  # those with verdicts in the folder
+    # when an evidence vendor has no key, or refused its key or account; None when leaving it out wouldn't help
+    without_refused: JudgeWithout | None = None
 
 
 class JudgePlan(Record):
