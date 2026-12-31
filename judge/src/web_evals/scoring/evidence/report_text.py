@@ -48,8 +48,10 @@ def _claims(report: EvidenceReport, texts: ReportText) -> list[str]:
 
 def _citation_checks_all(report: EvidenceReport, texts: ReportText) -> list[str]:
     """Every checked citation, supporting or not, and whether its page went unopened; or a line saying none was
-    checked."""
+    checked or, in a version that words it, that all of them were withheld."""
     checks = report.verification.citation_checks
+    if not checks and report.verification.blocked_citations and texts.citations_withheld is not None:
+        return [texts.citations_withheld]
     out = [texts.citations_heading if checks else texts.citations_none_opened]
     for cite in checks:
         verdict = (
