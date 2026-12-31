@@ -262,7 +262,22 @@ def test_run_prints_each_failing_configs_first_error_and_says_to_fix_it_before_r
 
     fake.run_needs_retry_failed = 2
     assert v3("run", "search", "--suite", "v2-search") == 1
-    assert "add --retry-failed: 2 " in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "--run <folder> to resume" in out and "2 blank answer-writer replies" in out and "--retry-failed" in out
+
+
+def test_run_never_says_to_resume_after_raising_max_tokens(fake: FakeApi, capsys: pytest.CaptureFixture[str]) -> None:
+    """max_tokens is in the run's hash: --run on the old folder would be refused."""
+    fake.run_counts = real_api.StatusCounts(ok=1, our_error=2)
+    fake.run_needs_retry_failed = 2
+    assert v3("run", "search", "--suite", "v2-search") == 1
+    out = capsys.readouterr().out
+    assert "--run <folder> to resume" not in out
+    assert "raise it in vendor_configs.toml and start a new run" in out and "--run <folder> --retry-failed" in out
+
+    fake.run_not_run = 3
+    assert v3("run", "search", "--suite", "v2-search") == 1
+    assert "never ran: run the same command with --run <folder> to resume" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("flags", [(), ("--dry-run",)])

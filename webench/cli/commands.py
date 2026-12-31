@@ -276,18 +276,20 @@ class Commands:
         if out.not_run:
             print(f"{out.not_run} not run (the run was cancelled or stopped at its cap, or their vendor was paused)")
         code: int = self.api.exit_code_for_run(out)
-        if out.counts.our_error:
+        if out.counts.our_error > out.needs_retry_failed:
             print(
                 "Fix the cause of each our_error first: a refused key or an account out of credit fails again. Then "
                 "run the same command with --run <folder> to resume."
             )
-            if out.needs_retry_failed:
-                print(
-                    f"To resume, also add --retry-failed: {out.needs_retry_failed} blank answer-writer replies aren't "
-                    "asked again without it. It asks vendor_error calls again too."
-                )
-        elif code:
+        elif out.counts.pending or out.not_run:
             print("Some vendor calls ended pending or never ran: run the same command with --run <folder> to resume.")
+        if out.needs_retry_failed:
+            print(
+                f"{out.needs_retry_failed} blank answer-writer replies aren't asked again by a plain resume. If the "
+                "error names max_tokens, raise it in vendor_configs.toml and start a new run: this folder can't be "
+                "resumed with another max_tokens. If not, resume with --run <folder> --retry-failed, which asks "
+                "vendor_error calls again too."
+            )
         return code
 
     def judge(self, cmd: Judge) -> int:
