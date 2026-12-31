@@ -77,7 +77,9 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   suite, vendor configs, limit, ids and versions; `responses.jsonl` holds every call with its status (`ok`,
   `vendor_error`, `our_error`, `pending`); `verdicts/<scorer version>.jsonl` the scores.
 - **`--name`** labels a new folder. When a folder of the same suite and answer writer exists under another name, `run`
-  resumes that one, so nothing is paid twice; the run and its dry run print a `note:` saying so.
+  resumes that one, so nothing is paid twice; the run and its dry run print a `note:` saying so. Two exceptions: a
+  suite with `[pair_tools]` always gets the named folder, so a new name asks everything again, and a `--tier-hint` run
+  only resumes a folder of its own kind.
 - **Narrowing a run:** `--vendor-configs exa.search@high parallel.search@low` (spaces or commas), `--split pick|test`,
   `--labels finance,gtm` (prompts with any of those labels, from the suite's `labels.toml`), `--ids <csv>` (only
   those prompt ids), `--limit N` (the first N, after `--labels` and `--ids`), `--tier-hint` (each prompt only on the
