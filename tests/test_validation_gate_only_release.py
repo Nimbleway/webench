@@ -7,7 +7,8 @@ import pytest
 
 from tests.judge_fakes import FakeJudge
 from tests.test_validation_commands import request, runtime_of
-from tests.test_validation_release import OneQuestionFails, gate_file, make_root, run, thresholds
+from tests.test_validation_final_failures import FailsForGood
+from tests.test_validation_release import gate_file, make_root, run, thresholds
 from tests.validation_fakes import Workers
 from webench.errors import SpendCapMissing, UnreadableRelease
 from webench.release import read_validation_release
@@ -34,10 +35,10 @@ def test_gate_only_release_file_gives_thresholds_with_max_usd_and_spend_cap_miss
     assert gate_file(tightened)["passed"] is False
 
     repo_root = make_root(tmp_path / "repo_file")
-    assert not run(repo_root, OneQuestionFails()).gate.passed
+    assert not run(repo_root, FailsForGood()).gate.passed
     (repo_root / "release.toml").write_text(LOOSE)
     assert plan_validation(repo_root, request(repo_root, max_usd=5.0), runtime_of()).max_usd == 5.0
-    loosened = run(repo_root, OneQuestionFails(), max_usd=5.0)
+    loosened = run(repo_root, FailsForGood(), max_usd=5.0)
     assert loosened.gate.passed and loosened.gate.failures == [] and loosened.exit_code == 0
 
     for capless_root, capless in ((root, request(root, release=Path("tight.toml"))), (repo_root, request(repo_root))):

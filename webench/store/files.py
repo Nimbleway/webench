@@ -5,7 +5,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, Literal, get_args, get_origin
 
 from pydantic import BaseModel, ValidationError
 
@@ -43,15 +43,24 @@ def _parsed(path: Path, number: int, line: bytes, *, last: bool) -> tuple[int, o
         raise CorruptRecord(f"{path}, line {number}: not valid JSON ({reason})") from error
 
 
+def _versions(model: type[BaseModel]) -> tuple[object, ...]:
+    """The schema_versions ``model`` is read at: every one its field's Literal names. For a field that isn't a Literal,
+    its default; 1 when it has none, or the model has no such field."""
+    field = model.model_fields.get("schema_version")
+    if field is None:
+        return (SCHEMA_VERSION,)
+    if get_origin(field.annotation) is Literal:
+        return get_args(field.annotation)
+    return (field.default if isinstance(field.default, int) else SCHEMA_VERSION,)
+
+
 def _validate[M: BaseModel](data: object, model: type[M], where: str) -> M:
     if not isinstance(data, dict):
         raise CorruptRecord(f"{where}: not a JSON object")
-    # A record whose model sets its own version (run_report.json at 2) is read at that one; every other at 1.
-    field = model.model_fields.get("schema_version")
-    expected = field.default if field is not None and isinstance(field.default, int) else SCHEMA_VERSION
-    version = data.get("schema_version", expected)
-    if version != expected:
-        raise UnknownSchemaVersion(f"{where}: schema_version {version!r}, this code reads {expected}")
+    versions = _versions(model)
+    if "schema_version" in data and (version := data["schema_version"]) not in versions:
+        reads = " or ".join(str(known) for known in versions)
+        raise UnknownSchemaVersion(f"{where}: schema_version {version!r}, this code reads {reads}")
     try:
         return model.model_validate(data)
     except ValidationError as error:
@@ -130,9 +139,14 @@ def atomic_write(path: Path, data: bytes) -> None:
 
 
 def read_json_record[M: BaseModel](path: Path, model: type[M]) -> M | None:
-    """The one record a JSON file holds, checked like a JSONL line; None when the file doesn't exist."""
-    if not path.is_file():
+    """The one record a JSON file holds, checked like a JSONL line; None when nothing is at ``path``. CorruptRecord when
+    what is there isn't a file (a directory, a symlink to nothing): that doesn't count as nothing."""
+    try:
+        path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
         return None
+    if not path.is_file():
+        raise CorruptRecord(f"{path}: not a file")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:

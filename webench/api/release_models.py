@@ -7,12 +7,13 @@ from pydantic import Field
 
 from webench.api.release_record import ReleaseTarget
 from webench.models import Record
+from webench.validation.candidate_build import id_in_release
 from webench.validation.commands import ValidatePlan
 from webench.validation.stages import Stage
 
 ReleaseVerdict = Literal["passed", "gate_failed", "incomplete", "unchanged"]
 FINISHED = ("passed", "unchanged")
-"""The results the same command again can't improve."""
+"""The results with nothing left to fix: exit code 0. ``gate_failed`` is as final, and exits 1."""
 
 
 class ReleaseRunRequest(Record):
@@ -52,14 +53,21 @@ class ReleaseResult(Record):
     result: ReleaseVerdict
     failures: list[str] = []
     """The gate's reasons."""
+    notes: list[str] = Field(default=[], exclude_if=lambda notes: not notes)
+    """The gate's notes, over every stage the result covers."""
     stopped: str | None = None
     failed: int = Field(default=0, exclude_if=lambda failed: not failed)
-    """Answers this attempt asked for that failed: after ``gate_failed``, the same command asks them again."""
+    """Final failures among the questions of the stage the result tells of: no command asks them again."""
     lost: int = 0
     not_asked: int = 0
     baseline: str
     candidate_release: str | None = None
     """The router release the candidate logs; None when it was unchanged, so never built into a WebRouter."""
+    unchanged_candidate: str | None = Field(default=None, exclude_if=lambda candidate: candidate is None)
+    """The id of an unchanged candidate, which no release names; None in a result from before it was recorded."""
+    tables_release: str | None = Field(default=None, exclude_if=lambda release: release is None)
+    """The ``webrouter-data-driven`` version the candidate was compared with; None when WebRouter ships its own tables,
+    and in a result from before it was recorded."""
     replaced: list[str] = []
     kept: list[str] = []
     spent_usd: float = 0.0
@@ -69,6 +77,11 @@ class ReleaseResult(Record):
     stages: list[Stage] = []
     """The validation stages the result covers, in order: ``release run`` writes the pilot's, ``release report``
     every stage's. A release needs ``passed`` over all of them, full included."""
+
+    @property
+    def candidate_id(self) -> str | None:
+        """The id of the candidate the result is about; None for an unchanged one from before it was recorded."""
+        return self.unchanged_candidate if self.candidate_release is None else id_in_release(self.candidate_release)
 
 
 class ReleaseRunOutcome(Record):

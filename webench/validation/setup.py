@@ -29,6 +29,7 @@ from webench.validation.candidate_build import (
 )
 from webench.validation.config import AgentSettings, SideBuild, agent_configs, load_agent_settings, webrouter_models
 from webench.validation.environments import GIT_BUILD, CandidateInstall, check_candidate_checkout, checkout_commit
+from webench.validation.fixed_thresholds import FixedThresholds, fixed_for
 from webench.validation.manifest import check_validation_folder
 from webench.validation.stages import Stage, stage_prompts
 from webench.validation.thresholds import Thresholds
@@ -103,7 +104,9 @@ class Setup:
     stage: Stage
     staged: list[Prompt]  # this stage's questions
     configs: dict[str, AgentConfig]  # by agent config hash
+    config_hashes: dict[str, str]  # by agent config name
     sides: Sides
+    fixed: FixedThresholds | None  # what an earlier half or full run holds this candidate to
 
 
 def check_inputs(request: CandidateInputs) -> None:
@@ -211,18 +214,22 @@ def check_destinations(inputs: StageInputs, request: ValidateRequest) -> None:
 
 def set_up(root: Path, request: ValidateRequest, ports: BuildPorts, checked: StageInputs | None = None) -> Setup:
     """The stage's setup: the cheap checks first, then the baseline and the candidate's build. InvalidAgentConfigs,
-    CandidateCheckoutMismatch, a refused candidate or a failed build before anything is asked.
-    ``checked`` is this request's ``stage_inputs`` when they were read before: they are used as they were then."""
+    CandidateCheckoutMismatch, a refused candidate, a failed build, GateThresholdsChanged or CheckedModelsChanged
+    before anything is asked. ``checked`` is this request's ``stage_inputs`` when they were read before: they are used
+    as they were then."""
     inputs = checked or stage_inputs(root, request, ports)
     check_destinations(inputs, request)
     sides = sides_of(request, ports)
     configs = agent_configs(inputs.settings, base=sides.base, candidate=sides.candidate)
     for config in configs:
         check_candidate_checkout(config, request.candidate_checkout)
+    hashes = {config.name: hashing.agent_config_hash(config) for config in configs}
     return Setup(
         inputs=inputs,
         stage=request.stage,
         staged=stage_prompts(inputs.prompts, request.stage),
-        configs={hashing.agent_config_hash(config): config for config in configs},
+        configs={hashes[config.name]: config for config in configs},
+        config_hashes=hashes,
         sides=sides,
+        fixed=fixed_for(inputs.folder.root, sides.candidate.webrouter, inputs.thresholds, hashes),
     )

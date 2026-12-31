@@ -11,7 +11,7 @@ from tests.release_run_fakes import PAIRS, ServedBaseline, attempt, golden_basel
 from tests.release_run_targets_fakes import BUCKET, PREFIX, RESULTS, StoredOutside, add_an_untrainable_row
 from tests.storage_fakes import MemoryStore, PutFailsStore
 from tests.test_validation_commands import SETTINGS
-from tests.test_validation_release import OneQuestionFails
+from tests.test_validation_final_failures import FailsForGood
 from tests.validation_fakes import FakeWheels
 from webench.errors import WebenchError
 
@@ -78,7 +78,7 @@ def test_a_passed_run_uploads_its_folder_to_a_local_folder(root: Path) -> None:
 
 @pytest.mark.parametrize("verdict", ["gate_failed", "incomplete"])
 def test_a_run_that_didnt_pass_is_uploaded_with_its_result_and_an_index(root: Path, verdict: str) -> None:
-    outside = StoredOutside(workers=OneQuestionFails()) if verdict == "gate_failed" else StoredOutside()
+    outside = StoredOutside(workers=FailsForGood()) if verdict == "gate_failed" else StoredOutside()
     attempt(root, outside, results=RESULTS, max_usd=0.10 if verdict == "incomplete" else None)
     uploaded = outside.uploaded()
     assert_finished_upload(root, uploaded, RECORDS | BUILT | PILOTED)

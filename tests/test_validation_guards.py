@@ -72,5 +72,10 @@ def test_gate_json_and_the_dry_run_plan_record_the_thresholds_used(root: Path) -
         "max_web_spend_of_budget": 1.10,
         "pilot_min_diff": -0.05,
         "min_lift": None,
+        "max_quality_loss": None,
+        "max_cost_rise": None,
+        "max_time_rise": None,
+        "min_questions": 2,
+        "min_group_questions": 20,
     }
     assert plan_of(root, request(root)).thresholds.min_answered == 0.9

@@ -8,6 +8,7 @@ import pytest
 
 from tests.judge_fakes import dims
 from tests.release_run_fakes import NEXT_DAY, Outside, attempt, make_root, written
+from tests.test_validation_final_failures import HALF, FailsForGood
 from tests.validation_fakes import Workers
 from webench.api import release_report, validate
 from webench.errors import OldRunFolder, RunReportSourceMissing, StageMismatch, StagesOutOfOrder, UploadOntoItself
@@ -53,7 +54,7 @@ def test_a_stage_not_run_yet_is_incomplete(root: Path) -> None:
 
 def test_the_first_failed_stage_decides_with_its_gate_failures(root: Path) -> None:
     attempt(root, Outside())
-    failing = Outside(workers=Workers(by_side={"candidate": {"ok": False}}))
+    failing = Outside(workers=FailsForGood(HALF, side="candidate"))
     half = stage(root, "half", failing)
     result = report(root, Outside())
     assert not half.gate.passed and result["result"] == "gate_failed"
@@ -101,7 +102,7 @@ def test_a_stage_whose_judgings_failed_without_stopping_is_incomplete_when_its_g
 
 def test_a_release_run_after_the_report_keeps_the_verdict_over_every_stage(root: Path) -> None:
     attempt(root, Outside())
-    stage(root, "half", Outside(workers=Workers(by_side={"candidate": {"ok": False}})))
+    stage(root, "half", Outside(workers=FailsForGood(HALF, side="candidate")))
     assert report(root, Outside())["result"] == "gate_failed"
     attempt(root, Outside())
     result, run_report = written(root, "release_result.json"), written(root, "run_report.json")
@@ -111,7 +112,7 @@ def test_a_release_run_after_the_report_keeps_the_verdict_over_every_stage(root:
 
 def test_a_release_run_after_a_failed_half_gives_the_verdict_over_every_stage_without_the_report(root: Path) -> None:
     assert attempt(root, Outside()).result.result == "passed"
-    stage(root, "half", Outside(workers=Workers(by_side={"candidate": {"ok": False}})))
+    stage(root, "half", Outside(workers=FailsForGood(HALF, side="candidate")))
     outcome = attempt(root, Outside())
     assert (outcome.result.result, outcome.result.stages) == ("gate_failed", ["pilot", "half"])
     assert outcome.exit_code != 0

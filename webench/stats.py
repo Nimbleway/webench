@@ -36,6 +36,7 @@ class PairedDiff(Record):
     significant: bool
     seed: int
     resamples: int
+    questions: int | None = None  # the keys drawn, where ``n`` counts every one's differences; None: not recorded
 
 
 class RatioInterval(Record):
@@ -95,6 +96,7 @@ def grouped_bootstrap(diffs: Mapping[str, Sequence[float]], *, seed: int = 0, re
         significant=found.n > 1 and (found.ci95[0] > TOLERANCE or found.ci95[1] < -TOLERANCE),
         seed=seed,
         resamples=resamples,
+        questions=found.n,
     )
 
 

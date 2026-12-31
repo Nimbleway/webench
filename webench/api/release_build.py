@@ -24,7 +24,7 @@ from webench.router.stage2 import STAGE2_FILE
 from webench.router.tool_table import TOOL_TABLE_FILE
 from webench.storage import Dataset
 from webench.storage.objects import ObjectStore
-from webench.validation.candidate_build import Baseline, checked_candidate
+from webench.validation.candidate_build import Baseline, candidate_id, checked_candidate
 
 TARGET_FILES: Mapping[ReleaseTarget, str] = MappingProxyType(
     {"tool_table": TOOL_TABLE_FILE, "stage2": STAGE2_FILE, "method_table": METHOD_TABLE_FILE}
@@ -43,13 +43,18 @@ class CandidateSpec:
     cache: Path
 
 
+def _readable(folder: Path) -> Candidate | None:
+    """The folder's candidate.json; None too for one that can't be read."""
+    try:
+        return read_candidate(folder)
+    except UnreadableCandidate:
+        return None
+
+
 def _recorded(folder: Path, record: ReleaseRecord) -> Candidate | None:
     """The folder's candidate.json; None too for one that can't be read or that holds a file this run doesn't build,
     since every file can be built again."""
-    try:
-        candidate = read_candidate(folder)
-    except UnreadableCandidate:
-        return None
+    candidate = _readable(folder)
     own = {TARGET_FILES[target] for target in record.inputs.targets}
     return candidate if candidate is not None and own >= set(candidate.files) else None
 
@@ -58,6 +63,15 @@ def _is_recorded(candidate: Candidate, folder: Path, name: str) -> bool:
     """Whether the folder's ``name`` is still the file ``candidate`` records."""
     recorded = {**candidate.files, **candidate.evaluations}.get(name)
     return (folder / name).is_file() and recorded == file_sha256(folder / name)
+
+
+def damaged_file(folder: Path) -> Path | None:
+    """The first of candidate.json, the files it records and the score that isn't there as recorded; None when all
+    are."""
+    if (candidate := _readable(folder)) is None:
+        return folder / CANDIDATE_FILE
+    names = (*candidate.files, ROUTER_EVAL_FILE)
+    return next((folder / name for name in names if not _is_recorded(candidate, folder, name)), None)
 
 
 def _other_inputs(target: ReleaseTarget, artifact: Artifact, record: ReleaseRecord, baseline: Baseline) -> list[str]:
@@ -166,6 +180,12 @@ def build_and_score(root: Path, spec: CandidateSpec, record: ReleaseRecord, stor
                 cache=spec.cache,
             )
         )
+
+
+def id_on_disk(folder: Path, baseline_version: str) -> str | None:
+    """The id the candidate in ``folder`` is built under over that baseline; None for a folder with no candidate."""
+    candidate = read_candidate(folder)
+    return None if candidate is None else candidate_id(baseline_version, candidate.files)
 
 
 def _undated(data: bytes) -> bytes:

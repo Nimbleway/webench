@@ -18,7 +18,7 @@ from tests.release_run_fakes import (
     written,
 )
 from tests.router_fakes import row
-from tests.test_validation_release import OneQuestionFails
+from tests.test_validation_final_failures import FailsForGood
 from tests.validation_fakes import Workers
 from webench.errors import WebenchError
 from webench.hashing import file_sha256
@@ -101,7 +101,7 @@ def test_the_baseline_is_the_one_given_else_the_newest_on_pypi(
 
 
 def test_a_failed_gate_with_every_question_answered_is_gate_failed(root: Path) -> None:
-    outcome = attempt(root, Outside(workers=OneQuestionFails()))
+    outcome = attempt(root, Outside(workers=FailsForGood()))
     result, gate = written(root, "release_result.json"), written(root, "validation/stages/pilot/gate.json")
     assert outcome.exit_code == 1 and result["result"] == "gate_failed"
     assert any("87.5%" in failure for failure in result["failures"]) and result["failures"] == gate["failures"]

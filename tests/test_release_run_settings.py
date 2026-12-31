@@ -13,6 +13,7 @@ from tests.release_run_targets_fakes import BUCKET, RESULTS, StoredOutside
 from tests.storage_fakes import MemoryStore
 from tests.test_release_run_cli import ReleaseApi, release_run
 from tests.test_validation_commands import SETTINGS, request, runtime_of
+from tests.test_validation_final_failures import FailsForGood, says_to_run_again
 from tests.test_validation_release import OneQuestionFails
 from tests.validation_fakes import Workers
 from webench.api import ReleaseResult
@@ -84,7 +85,7 @@ def test_an_excluded_evidence_vendor_needs_no_key() -> None:
 
 
 @pytest.mark.parametrize(
-    ("workers", "cap", "verdict"), [(OneQuestionFails, None, "gate_failed"), (Workers, 0.10, "incomplete")]
+    ("workers", "cap", "verdict"), [(OneQuestionFails, None, "incomplete"), (Workers, 0.10, "incomplete")]
 )
 def test_a_judge_refusal_leaves_the_last_result_and_its_upload(
     root: Path, workers: type[Workers], cap: float | None, verdict: str
@@ -121,7 +122,7 @@ def test_settings_edited_while_the_dataset_is_fetched_dont_reach_the_run_or_its_
 def test_an_attempt_that_crashes_takes_away_the_last_uploaded_result(root: Path) -> None:
     store = MemoryStore()
     first = StoredOutside(store=store, workers=OneQuestionFails())
-    assert attempt(root, first, results=RESULTS).result.result == "gate_failed"
+    assert attempt(root, first, results=RESULTS).result.result == "incomplete"
 
     def crash() -> None:
         raise RuntimeError("no worker")
@@ -141,15 +142,15 @@ def test_a_run_record_that_isnt_utf_8_is_named(root: Path) -> None:
 
 
 def test_a_result_counts_the_failed_answers(root: Path) -> None:
-    outcome = attempt(root, StoredOutside(workers=OneQuestionFails()))
+    outcome = attempt(root, StoredOutside(workers=FailsForGood()))
     assert (outcome.result.result, outcome.result.failed) == ("gate_failed", 6)
 
 
-def test_failed_answers_are_printed_with_how_to_ask_them_again(
+def test_final_failures_are_printed_with_their_count_and_no_line_to_run_again(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fake = ReleaseApi()
     fake.result = ReleaseResult(result="gate_failed", baseline="0.18.0", failed=4)
     assert release_run(fake, tmp_path) == 1
-    out = capsys.readouterr().out
-    assert "4 failed" in out and "run the same command again" in out
+    out = capsys.readouterr().out.replace(str(tmp_path), "")
+    assert "4 failed" in out and not says_to_run_again(out)

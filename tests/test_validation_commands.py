@@ -434,7 +434,7 @@ def test_reordered_suite_never_gates_new_failed_answers_on_an_earlier_pilot(root
     workers = Workers(ok=False)
     second_run = run(root, workers, suite=str(folder))
     assert workers.asked() == {f"{tool}{n}" for tool in "sebr" for n in (3, 4)}
-    assert second_run.failed and not second_run.gate.passed and second_run.exit_code == 1
+    assert second_run.lost and not second_run.gate.passed and second_run.exit_code == 1
     assert second_run.run_dir != first.run_dir
 
 

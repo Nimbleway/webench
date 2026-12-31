@@ -9,8 +9,10 @@ minus ``alone``: what the web tool adds over the model answering from what it kn
 """
 
 import contextlib
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import replace
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
@@ -18,12 +20,12 @@ from webench.compare import Scored, compare, compare_pooled, side_pairs
 from webench.metrics import AgentConfigResult, agent_config_result
 from webench.models import AgentConfig, Prompt, Record, Response, Verdict
 from webench.ports import Clock
-from webench.rules import counted_verdicts, final_responses
+from webench.rules import counted_verdicts, final_responses, with_every_try
 from webench.scoring.policy import EvidencePolicy
 from webench.scoring.used import vendors_used
 from webench.stats import PairedDiff
 from webench.store import RunFolder, atomic_write, read_json_record, read_jsonl
-from webench.validation.changes import Change, cost_change, time_change
+from webench.validation.changes import Change, UnknownCost, cost_change, time_change, unknown_cost
 from webench.validation.manifest import read_validation
 from webench.validation.stages import ORDER, Stage, stage_folder, stage_prompts
 
@@ -55,6 +57,18 @@ class ModelReport(Record):
     lift: Lift | None = None
 
 
+class Group(Record):
+    """Candidate against base on a part of the stage: one model's answers, or every model's to one kind of question."""
+
+    kind: Literal["model", "tool"]
+    name: str
+    questions: int  # the stage's questions of this kind; for a model, all of them
+    quality: PairedDiff | None
+    cost: Change | None
+    time: Change | None
+    unknown_cost: UnknownCost | None = None  # why ``cost`` is None, when some of it isn't known
+
+
 class ValidationReport(Record):
     schema_version: Literal[1] = 1
     run_hash: str
@@ -70,6 +84,7 @@ class ValidationReport(Record):
     pooled_lift: Lift | None = None  # each build side minus alone, over every model at once
     cost: Change | None = None  # of an answer, model and web, over every model at once
     time: Change | None = None  # of an answer, without our own waits, over every model at once
+    groups: list[Group] = []  # each model, then each kind of question; empty in a report from before the limits
     n_scored: int  # ok answers judged, over every model and side
     n_unscored: int  # ok answers not judged
     self_judged: int  # answers fact-checked by a vendor they were written from: there should be none
@@ -130,15 +145,59 @@ def _model_report(
     )
 
 
-def _scored(folder: RunFolder, stage: Stage, scorer_version: str | None) -> Scored:
+def _scored(folder: RunFolder, responses: Sequence[Response], stage: Stage, scorer_version: str | None) -> Scored:
     """The stage's questions, the final responses, and the verdicts that count: none for no scorer version."""
-    finals = final_responses(read_jsonl(folder.responses, Response))
+    finals = final_responses(responses)
     verdicts = (
         counted_verdicts(read_jsonl(folder.verdicts(scorer_version), Verdict), finals, scorer_version)
         if scorer_version
         else {}
     )
     return Scored(stage_prompts(read_jsonl(folder.prompts, Prompt), stage), finals, verdicts)
+
+
+def _group(
+    kind: Literal["model", "tool"],
+    name: str,
+    pairs: list[tuple[str, str]],
+    scored: Scored,
+    *,
+    budgets: Mapping[str, float],
+    judged: bool,
+    seed: int,
+    resamples: int,
+) -> Group:
+    """The (candidate, base) ``pairs`` compared on the questions of ``scored`` alone."""
+    cost = cost_change(pairs, scored, budgets=budgets, seed=seed, resamples=resamples)
+    return Group(
+        kind=kind,
+        name=name,
+        questions=len(scored.prompts),
+        quality=_pooled(pairs, scored, seed, resamples) if judged else None,
+        cost=cost,
+        time=time_change(pairs, scored, seed=seed, resamples=resamples),
+        unknown_cost=unknown_cost(pairs, scored) if cost is None else None,
+    )
+
+
+def _groups(
+    pairs: list[tuple[str, str]],
+    configs: Mapping[str, AgentConfig],
+    scored: Scored,
+    *,
+    budgets: Mapping[str, float],
+    judged: bool,
+    seed: int,
+    resamples: int,
+) -> list[Group]:
+    """Each model on every question, in the order of ``pairs``, then every model on each kind of question, by name."""
+    compared = partial(_group, budgets=budgets, judged=judged, seed=seed, resamples=resamples)
+    models = [compared("model", configs[base].model, [(candidate, base)], scored) for candidate, base in pairs]
+    by_tool = {
+        tool: Scored([prompt for prompt in scored.prompts if prompt.vertical == tool], scored.finals, scored.verdicts)
+        for tool in sorted({prompt.vertical for prompt in scored.prompts})
+    }
+    return models + [compared("tool", tool, pairs, part) for tool, part in by_tool.items()]
 
 
 def build_report(
@@ -161,7 +220,9 @@ def build_report(
     folder holds verdicts. A run that judged nothing this time must not be gated on what an earlier run judged.
     ``evidence`` is the policy those verdicts were judged under, recorded as given."""
     manifest = read_validation(folder)
-    scored = _scored(folder, stage, scorer_version)
+    responses = read_jsonl(folder.responses, Response)
+    scored = _scored(folder, responses, stage, scorer_version)
+    whole = replace(scored, finals=with_every_try(responses))
     configs = {
         config_hash: config
         for config_hash, config in manifest.agent_configs.items()
@@ -176,6 +237,7 @@ def build_report(
     # With nothing judged, only failed answers would count, and two failures would read as equal quality.
     quality = scored if scorer_version else Scored(prompts=[], finals={}, verdicts={})
     pairs = side_pairs(configs)
+    budgets = {config_hash: config.budget_usd for config_hash, config in configs.items()}
     base_lift, candidate_lift = side_pairs(configs, "base", "alone"), side_pairs(configs, "candidate", "alone")
     alone_of = dict(base_lift)
     pooled_lift = None
@@ -195,8 +257,11 @@ def build_report(
         models=[_model_report(c, b, alone_of.get(b), configs, results, quality, seed, resamples) for c, b in pairs],
         pooled=_pooled(pairs, quality, seed, resamples),
         pooled_lift=pooled_lift,
-        cost=cost_change(pairs, scored, seed=seed, resamples=resamples),
-        time=time_change(pairs, scored, seed=seed, resamples=resamples),
+        cost=cost_change(pairs, whole, budgets=budgets, seed=seed, resamples=resamples),
+        time=time_change(pairs, whole, seed=seed, resamples=resamples),
+        groups=_groups(
+            pairs, configs, whole, budgets=budgets, judged=bool(scorer_version), seed=seed, resamples=resamples
+        ),
         n_scored=sum(result.n_answered - result.n_unscored for result in results.values()),
         n_unscored=sum(result.n_unscored for result in results.values()),
         self_judged=sum(
