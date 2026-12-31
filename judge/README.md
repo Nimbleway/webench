@@ -79,18 +79,19 @@ but `schema_compliance` and `hallucination` is judged as of the day the evidence
 ### Install
 
 ```bash
-pip install web-evals
+pip install "web-evals[litellm]"
 ```
 
 With [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv add web-evals            # as a project dependency
-uv tool install web-evals   # just the `web-evals` command
+uv add "web-evals[litellm]"            # as a project dependency
+uv tool install "web-evals[litellm]"   # just the `web-evals` command
 ```
 
-Requires Python 3.12 or later. `bedrock:` models use boto3, which is installed with LiteLLM. `python -m web_evals`
-runs the same command as `web-evals`.
+Requires Python 3.12 or later. The `litellm` extra serves every model but Valar's; with only `valar:` models, install
+plain `web-evals`. `bedrock:` models use boto3, which is installed with LiteLLM. `python -m web_evals` runs the same
+command as `web-evals`.
 
 ### Score an answer
 
@@ -480,7 +481,7 @@ Every `Evidence` and `Judgement` records what its run was asked with, in `settin
 | `evidence` | `version` (the version's providers, one per question), the provider pinned with `--evidence`, or `custom` for tools that don't name one. |
 | `excluded_evidence` | The evidence providers the judge never picked (`--exclude-evidence`); empty for none. |
 | `version_sha256` | SHA-256 of the judge version file as it ran. The same digest means the same prompts and budgets; a test pins it for every shipped version. The models used are in `models`. |
-| `dependencies` | Versions of the libraries that build every request: `litellm`, `webrouter`, and `boto3` when installed. |
+| `dependencies` | Versions of the libraries that build every request: `webrouter`, and `litellm` and `boto3` when installed. |
 | `web_evals` | The `web-evals` release that produced the result. Compare scores within one judge version and one release (see [Versions](#versions)). |
 | `runtime` | The Python (`CPython 3.12.4`) and the operating system and machine that produced the result. Recorded only: Python and the OS don't change what a call sends, so a resume doesn't compare it. |
 
@@ -519,7 +520,7 @@ recording; one that disagrees is an error.
   provider's base URL, the AWS endpoint) say where calls go, not what they send.
 - Scores can move between `web-evals` releases with the same version file (see [Versions](#versions)), so the replay
   is refused when the installed release, or the version file's digest, differs from the recording. Install the
-  recorded release (`pip install web-evals==<settings.web_evals>`), or pass `--allow-release-change` to run on yours
+  recorded release (`pip install "web-evals[litellm]==<settings.web_evals>"`), or pass `--allow-release-change` to run on yours
   anyway: it warns on stderr, and the new run directory's manifest records the change (`like.changed`).
 - Evidence gathered with tools of the caller's own (`settings.evidence` is `custom`) can't be replayed.
 - `--dry-run` works with `--like`, so you can see what would be applied before any call.
@@ -726,8 +727,9 @@ Without a prices file, a run is priced at published list prices:
   ([`list_prices.json`](src/web_evals/harness/list_prices.json)); `litellm:` and Bedrock models from LiteLLM's
   price list;
 - web calls: WebRouter's list prices (`web_router.prices`), by what each call did: a search at the provider's search
-  price, a page read at its extract price. A provider with no published price for one of them (Parallel's search,
-  today) leaves the web calls' cost unknown.
+  price, a page read at its extract price. Parallel's search, which that list gives no price for, is at Parallel's
+  published price (`list_prices.json` too). A provider with no price in either list for a call it served leaves the
+  web calls' cost unknown.
 
 List prices are pay-as-you-go rates: your plan or negotiated rates differ. A prices file sets your own, and wins
 over any list price:
@@ -755,8 +757,8 @@ Cost per answer depends on the model, the provider's prices and the answer. What
 - **Model calls.** The verifier runs a tool-use loop: one model call per step, until it writes its report.
   The judge then makes one call per dimension that applies.
 - **Web calls.** The verifier's budget is 16 searches and page reads per answer (the turn that reaches it
-  can run a few more), each billed by the
-  evidence provider.
+  can run a few more), each billed by the evidence provider. When every one of them fails, the verifier starts
+  again, and only the last round's calls are counted and priced.
 - **Tokens.** Long answers, many citations and long pages read mean more input tokens.
 - **Prompt caching.** Each verifier step sends its whole history again, so its calls are marked for prompt
   caching where the host supports it (Valar, and Claude on Bedrock or through LiteLLM; OpenAI caches a repeated

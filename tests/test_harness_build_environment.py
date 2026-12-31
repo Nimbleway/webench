@@ -3,6 +3,8 @@ own key names reach the server and the provider check, the Nimble-only arm check
 harness can't install are refused before anything is set up."""
 
 import json
+import subprocess
+import sys
 import tomllib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -15,7 +17,7 @@ from webench.api.harness_run import ask_harness, plan_harness
 from webench.errors import InvalidAgentConfigs
 from webench.harness.answer import ProcessResult
 from webench.harness.arms import HarnessArm
-from webench.harness.environment import MCP_REQUIREMENT
+from webench.harness.environment import MCP_REQUIREMENT, programs
 from webench.harness.providers import provider_table
 from webench.harness.settings import ProviderCheckSettings
 from webench.validation.config import SideBuild
@@ -57,7 +59,7 @@ def test_the_build_is_installed_once_per_ask_and_the_servers_run_from_it(tmp_pat
 
     assert environment.installed == [BUILD.webrouter]
     (installed,) = set(environment.key_name_reads)
-    prefix = ["env", f"PYTHONPATH={root / 'src'}"]
+    prefix = ["env", f"PYTHONPATH={root}"]
     assert len(agent.mcp_configs) == 2
     for config in agent.mcp_configs:
         server = config["mcpServers"]["webrouter"]
@@ -132,3 +134,10 @@ def test_the_build_environment_gets_the_mcp_library_the_project_pins() -> None:
     """The proxy runs on the project's own mcp in tests and on the build environment's in a run: one pin for both."""
     dependencies = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["dependencies"]
     assert MCP_REQUIREMENT in dependencies
+
+
+def test_the_proxy_is_found_on_the_path_its_command_sets(tmp_path: Path) -> None:
+    variable = programs(ROOT, tmp_path).proxy[1]
+    command = ["env", "-i", variable, sys.executable, "-S", "-c", "import webench"]
+    found = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False)
+    assert found.returncode == 0, found.stderr
