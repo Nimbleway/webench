@@ -10,7 +10,7 @@ from tests.release_run_fakes import RELEASE, attempt, make_root
 from tests.release_run_targets_fakes import RESULTS, StoredOutside
 from tests.storage_fakes import MemoryStore
 from tests.test_release_report import stage
-from tests.test_validation_release import OneQuestionFails
+from tests.test_validation_final_failures import FailsForGood
 from tests.validation_fakes import Workers
 from webench.errors import CheckedModelsChanged, GateThresholdsChanged, WebenchError
 
@@ -31,7 +31,7 @@ def half_that_crashed(root: Path, **over: Any) -> None:
 
 
 @pytest.mark.parametrize(
-    ("workers", "cap", "verdict"), [(OneQuestionFails, None, "gate_failed"), (Workers, 0.10, "incomplete")]
+    ("workers", "cap", "verdict"), [(FailsForGood, None, "gate_failed"), (Workers, 0.10, "incomplete")]
 )
 @pytest.mark.parametrize("refused_for", [GateThresholdsChanged, CheckedModelsChanged])
 def test_a_refused_release_run_leaves_the_last_result_and_its_upload(

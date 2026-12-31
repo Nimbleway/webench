@@ -3,6 +3,9 @@
 One line is one question's answer and every attempt behind it. The last attempt is the response that counts. Each
 attempt before it is stored first, as a failed response with what it spent, so the folder holds the whole spend and
 the rules, which take the last response per question, read only the answer.
+
+In a run whose failed answers stand (``failures_stand``: ``webench validate``), only an answer that failed because of
+what was answered is a ``vendor_error``. One that ended on the connection to the model is an ``our_error``.
 """
 
 import uuid
@@ -12,6 +15,7 @@ from datetime import datetime
 from webench.agent.loop import Attempt
 from webench.agent.wire import AnswerLine
 from webench.models import AgentConfig, Response, Step
+from webench.vendors.errors import fails_one_request_only
 
 EMPTY_ANSWER = "the answer is empty"
 
@@ -76,11 +80,26 @@ def _failed(
     )
 
 
+def _ended_on_the_connection(answer: AnswerLine) -> bool:
+    """Whether a failed answer says nothing of the model: it ended on an error, and not on one that refused this
+    request alone. An empty answer has no error."""
+    if not answer.error:
+        return False
+    return not fails_one_request_only(answer.error)
+
+
 def responses_of(
-    answer: AnswerLine, config: AgentConfig, config_hash: str, *, started_at: datetime, redact: Callable[[str], str]
+    answer: AnswerLine,
+    config: AgentConfig,
+    config_hash: str,
+    *,
+    started_at: datetime,
+    redact: Callable[[str], str],
+    failures_stand: bool = False,
 ) -> list[Response]:
-    """The responses of one answer line, the one that counts last. An answer that isn't ok is a ``vendor_error``
-    that keeps its steps: the money was spent. Every error text passes through ``redact``."""
+    """The responses of one answer line, the one that counts last. An answer that isn't ok keeps its steps: the money
+    was spent. It is a ``vendor_error``, or an ``our_error`` when ``failures_stand`` and it ended on the connection to
+    the model. Every error text passes through ``redact``."""
     discarded = [
         _failed(
             answer.prompt_id,
@@ -90,6 +109,7 @@ def responses_of(
             started_at=started_at,
             attempts=number,
             steps=_steps(attempt, config, redact),
+            ours=failures_stand,  # it never stands, even when the run dies before the answer itself is stored
         )
         for number, attempt in enumerate(answer.discarded, 1)
     ]
@@ -97,7 +117,14 @@ def responses_of(
     if not answer.ok:
         error = redact(answer.error or EMPTY_ANSWER)
         last = _failed(
-            answer.prompt_id, config, config_hash, error, started_at=started_at, attempts=answer.attempts, steps=steps
+            answer.prompt_id,
+            config,
+            config_hash,
+            error,
+            started_at=started_at,
+            attempts=answer.attempts,
+            steps=steps,
+            ours=failures_stand and _ended_on_the_connection(answer),
         )
         return [*discarded, last]
     answered = Response(
@@ -120,3 +147,12 @@ def lost_response(
     """A question whose answer never came (the worker died, or took too long): ours to fix, so it is asked again on
     the next run and counts against no one."""
     return _failed(prompt_id, config, config_hash, reason, started_at=started_at, attempts=1, steps=[], ours=True)
+
+
+def late_response(
+    prompt_id: str, config: AgentConfig, config_hash: str, reason: str, *, started_at: datetime, limit_s: float
+) -> Response:
+    """A question whose answer didn't come within ``limit_s``, in a run whose failed answers stand. Its one step took
+    that long, at a cost nobody told us."""
+    steps = [Step(kind="model_turn", latency_s=limit_s, model=config.model)]
+    return _failed(prompt_id, config, config_hash, reason, started_at=started_at, attempts=1, steps=steps)

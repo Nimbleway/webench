@@ -67,10 +67,12 @@ def test_a_small_group_past_the_limit_is_noted_when_the_whole_has_too_few_compar
 
 @pytest.mark.parametrize("questions", [19, 1])
 @pytest.mark.parametrize(("unpriced_in_whole", "verdict"), [(0, "passed"), (1, "not_shown")])
-def test_a_small_group_past_the_cost_limit_with_an_unpriced_step_is_not_noted(
+def test_a_small_group_past_the_cost_limit_with_an_unpriced_step_is_noted_only_for_its_unknown_price(
     tmp_path: Path, questions: int, unpriced_in_whole: int, verdict: str
 ) -> None:
     unpriced = group(cost=change(0.11, 0.3, unpriced_steps=1, questions=questions))
     whole = change(-0.01, 0.01, unpriced_steps=unpriced_in_whole)
     result = held(compared(tmp_path, cost=whole, groups=[unpriced]), "cost")
-    assert (result.verdict, result.notes) == (verdict, [])
+    assert result.verdict == verdict
+    (note,) = result.notes
+    assert SONNET in note and "no known price" in note and "past the limit" not in note

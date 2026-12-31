@@ -5,6 +5,10 @@ stop between questions: at the spend cap nothing new is sent and the answers und
 never comes (the worker ended, or took too long) is ours to fix: it is stored as an ``our_error``, asked again on
 the next run, and the rest of that agent config's questions wait for it. One agent config's trouble never stops
 another's.
+
+With ``failures_stand`` (``webench validate``) an answer that failed because of what was answered, or that didn't come
+in time, is final, and one that ended on the connection to the model counts as lost: a run can't be repeated until its
+failures are gone.
 """
 
 import asyncio
@@ -22,7 +26,7 @@ from webench.ports import Clock
 from webench.rules import final_responses, unanswered
 from webench.spend import SpendMeter
 from webench.store import RUN_OWNER, FileLock, RunFolder, append_jsonl, read_jsonl
-from webench.validation.records import lost_response, responses_of
+from webench.validation.records import late_response, lost_response, responses_of
 
 WINDOW = 6  # questions out to one worker at once; the worker is started to answer that many at a time
 ANSWER_TIMEOUT_S = 1800.0  # a research or browse call can take many minutes; past this the answer is stuck
@@ -45,7 +49,8 @@ StartWorker = Callable[[AgentConfig], Awaitable[WorkerSession]]
 
 @dataclass
 class ValidationTally:
-    """What one ``run_validation`` did. ``lost`` answers never came; ``not_asked`` questions were never sent."""
+    """What one ``run_validation`` did. ``lost`` answers never came, or failed on our side; ``not_asked`` questions
+    were never sent."""
 
     answered: int = 0
     failed: int = 0
@@ -82,6 +87,7 @@ class _Run:
     answer_timeout_s: float
     start_timeout_s: float
     reserve_usd: float = 0.0  # counted on the meter for each ok answer: what judging it will cost
+    failures_stand: bool = False
     tally: ValidationTally = field(default_factory=ValidationTally)
 
     def cap_reached(self) -> bool:
@@ -92,16 +98,32 @@ class _Run:
         return True
 
     def store(self, line: AnswerLine, config: AgentConfig, config_hash: str, started_at: datetime) -> None:
-        responses = responses_of(line, config, config_hash, started_at=started_at, redact=self.redact)
-        for response in responses:
-            append_jsonl(self.folder.responses, response)
-            for step in response.steps:  # discarded attempts are responses too: their spend counts
-                self.meter.add(step.cost_usd)
-        if responses[-1].status == "ok":
+        responses = responses_of(
+            line, config, config_hash, started_at=started_at, redact=self.redact, failures_stand=self.failures_stand
+        )
+        for response in responses:  # discarded attempts are responses too: their spend counts
+            self._append(response)
+        status = responses[-1].status
+        if status == "ok":
             self.meter.add(self.reserve_usd)
             self.tally.answered += 1
+        elif status == "our_error":
+            self.tally.lost += 1
         else:
             self.tally.failed += 1
+
+    def _append(self, response: Response) -> None:
+        append_jsonl(self.folder.responses, response)
+        for step in response.steps:
+            self.meter.add(step.cost_usd)
+
+    def fail_late(
+        self, prompt_id: str, config: AgentConfig, config_hash: str, reason: str, started_at: datetime
+    ) -> None:
+        """Store a question past its time limit as failed for good."""
+        limit_s = self.answer_timeout_s
+        self._append(late_response(prompt_id, config, config_hash, reason, started_at=started_at, limit_s=limit_s))
+        self.tally.failed += 1
 
     def lose(self, prompt_ids: Sequence[str], config: AgentConfig, config_hash: str, reason: str) -> None:
         for prompt_id in prompt_ids:
@@ -133,8 +155,7 @@ class _Window:
 
     size: int
     timeout_s: float
-    clock: Clock
-    monotonic: Callable[[], float] = time.monotonic  # deadlines; ``clock`` gives the dates responses are stored with
+    clock: Clock  # the dates responses are stored with; deadlines are on ``time.monotonic``, as the event loop's waits
     out: dict[str, tuple[datetime, float]] = field(default_factory=dict)  # prompt id -> (sent at, deadline)
 
     def has_room(self) -> bool:
@@ -144,12 +165,21 @@ class _Window:
         """Count the question out, before it is written, so a failed write loses it rather than forgetting it; when
         it was sent, which dates its ``{today}`` and its response."""
         sent_at = self.clock.now()
-        self.out[prompt_id] = (sent_at, self.monotonic() + self.timeout_s)
+        self.out[prompt_id] = (sent_at, time.monotonic() + self.timeout_s)
         return sent_at
 
     def next_wait(self) -> float:
         """Seconds until the first deadline."""
-        return max(0.0, min(deadline for _, deadline in self.out.values()) - self.monotonic())
+        return max(0.0, self._first_deadline() - time.monotonic())
+
+    def overdue(self) -> dict[str, datetime]:
+        """Once ``next_wait`` ran out: the questions past their own deadline, and when each was sent. The first is
+        always one, though a wait may end a hair before its deadline."""
+        now = max(time.monotonic(), self._first_deadline())
+        return {prompt_id: sent_at for prompt_id, (sent_at, deadline) in self.out.items() if deadline <= now}
+
+    def _first_deadline(self) -> float:
+        return min(deadline for _, deadline in self.out.values())
 
     def sent_at(self, prompt_id: str) -> datetime | None:
         """When the question was sent; None when it isn't out."""
@@ -176,6 +206,10 @@ async def _exchange(
             line = await asyncio.wait_for(session.receive(), window.next_wait())
         except TimeoutError:
             reason = f"no answer within {run.answer_timeout_s:g} s; the worker was stopped"
+            if run.failures_stand:
+                for prompt_id, sent_at in window.overdue().items():
+                    run.fail_late(prompt_id, config, config_hash, reason, sent_at)
+                    window.settle(prompt_id)
             run.lose(list(window.out), config, config_hash, reason)
             return
         if line is None:
@@ -225,13 +259,15 @@ async def run_validation(
     start_timeout_s: float = START_TIMEOUT_S,
     redo: Callable[[Response], bool] | None = None,
     reserve_usd: float = 0.0,
+    failures_stand: bool = False,
 ) -> ValidationTally:
     """Ask each agent config (by hash) every one of ``prompts`` it has no ok answer to, all configs at once, and
     store the answers in the folder. A failed or lost answer from an earlier run is asked again, or, with ``redo``,
     a question whose final response ``redo`` accepts. Each ok answer also puts ``reserve_usd`` on the meter, so a
-    cap that holds judging too stops asking while there is still room to judge what it paid for. Only one process
-    writes a folder at a time (LockHeld otherwise)."""
-    run = _Run(folder, meter, clock, redact, window, answer_timeout_s, start_timeout_s, reserve_usd)
+    cap that holds judging too stops asking while there is still room to judge what it paid for. ``failures_stand``
+    tells a failure of the answer from one of ours as it is stored; its ``redo`` is ``rules.not_settled``. Only one
+    process writes a folder at a time (LockHeld otherwise)."""
+    run = _Run(folder, meter, clock, redact, window, answer_timeout_s, start_timeout_s, reserve_usd, failures_stand)
     with FileLock(folder.responses, owner=RUN_OWNER, clock=clock):
         finals = final_responses(read_jsonl(folder.responses, Response))
         pending = []

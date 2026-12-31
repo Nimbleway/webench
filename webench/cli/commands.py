@@ -738,8 +738,6 @@ class Commands:
             print(f"  note: {note}")
         if result.result == "incomplete":
             print("Some questions have no answer or verdict yet: run the same command again to finish.")
-        elif result.result == "gate_failed" and result.failed:
-            print("Some answers failed: run the same command again to ask those questions again.")
 
     def validate(self, cmd: Validate) -> int:
         if cmd.stage == REPLAY:

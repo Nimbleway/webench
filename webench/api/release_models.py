@@ -13,7 +13,7 @@ from webench.validation.stages import Stage
 
 ReleaseVerdict = Literal["passed", "gate_failed", "incomplete", "unchanged"]
 FINISHED = ("passed", "unchanged")
-"""The results the same command again can't improve."""
+"""The results with nothing left to fix: exit code 0. ``gate_failed`` is as final, and exits 1."""
 
 
 class ReleaseRunRequest(Record):
@@ -57,7 +57,7 @@ class ReleaseResult(Record):
     """The gate's notes, over every stage the result covers."""
     stopped: str | None = None
     failed: int = Field(default=0, exclude_if=lambda failed: not failed)
-    """Answers this attempt asked for that failed: after ``gate_failed``, the same command asks them again."""
+    """Final failures among the questions of the stage the result tells of: no command asks them again."""
     lost: int = 0
     not_asked: int = 0
     baseline: str

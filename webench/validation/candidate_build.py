@@ -117,6 +117,20 @@ class BaselineSource(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class FetchedBaseline:
+    """A ``BaselineSource`` of the one ``baseline`` already fetched, for a command whose steps must all be about the
+    same release of its tables: PyPI can publish a newer one between two of them."""
+
+    baseline: Baseline
+
+    def latest(self) -> str:
+        return self.baseline.version
+
+    def fetch(self, version: str, cache: Path) -> Baseline:
+        return self.baseline
+
+
 class WheelBuilder(Protocol):
     def build(self, tree: Path, out: Path) -> Path:
         """Build a wheel of the source ``tree`` into ``out``; its path."""

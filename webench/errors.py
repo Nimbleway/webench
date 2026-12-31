@@ -805,22 +805,19 @@ class SiteExportRefused(WebenchError):
 
 
 class ResultOfAnotherCandidate(WebenchError):
-    """A release run's folder holds another candidate than the one its result is about."""
+    """A release run's folder holds another candidate than the one its result is about. ``next_step`` says
+    what to do."""
 
-    def __init__(self, result: str, about: str, folder: str, on_disk: str | None) -> None:
-        super().__init__(
-            f"{result} is about candidate {about}, and {folder} holds candidate {on_disk}; run `webench release run` "
-            "again with the same options"
-        )
+    def __init__(self, result: str, about: str, folder: str, on_disk: str | None, next_step: str) -> None:
+        super().__init__(f"{result} is about candidate {about}, and {folder} holds candidate {on_disk}; {next_step}")
 
 
 class ReleaseCandidateDamaged(WebenchError):
-    """A file of a release run's candidate, its candidate.json included, is missing or isn't the one built."""
+    """A file of a release run's candidate, its candidate.json included, is missing or isn't the one built.
+    ``next_step`` says what to do."""
 
-    def __init__(self, path: str) -> None:
-        super().__init__(
-            f"{path}: missing, or not the file the run built; run `webench release run` again with the same options"
-        )
+    def __init__(self, path: str, next_step: str) -> None:
+        super().__init__(f"{path}: missing, or not the file the run built; {next_step}")
 
 
 class StageMismatch(WebenchError):

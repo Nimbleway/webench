@@ -124,6 +124,16 @@ def stage_outcomes(out: Path, stages: tuple[Stage, ...] = ORDER) -> list[StageOu
     return [outcome for outcome in found if outcome is not None]
 
 
+def stopped_midway(out: Path, stages: tuple[Stage, ...]) -> bool:
+    """Whether one of ``stages`` has a report or a gate in ``out`` and no outcome: it was stopped before it finished,
+    and which candidate it was about isn't known."""
+    return any(
+        not (out / _stage_file(stage, OUTCOME_FILE)).exists()
+        and any((out / _stage_file(stage, name)).exists() for name in (VALIDATION_REPORT_FILE, GATE_FILE))
+        for stage in stages
+    )
+
+
 def _stage_file(stage: Stage, name: str) -> str:
     return (stage_folder(Path(VALIDATION_FOLDER), stage) / name).as_posix()
 
