@@ -597,6 +597,11 @@ page budget, so answers that read many pages are larger.
   more. Copies elsewhere (other mirrors, forks, reposts, blogs, papers or forum threads quoting the answers) are
   not caught, nor is what the verifier model memorised. It lowers the chance the verifier reads an answer key; it
   does not make an evaluation contamination-free.
+- What rests on a blocked page is found by the links in the verifier's report, read as text. Some unusual forms are
+  misread. Withheld though it may be sound: a finding whose `evidence_url` holds several links of which one is blocked
+  or that has an allowed link with a bracket, a comma or a semicolon before a blocked address in it, and a finding whose
+  links are nested in another field. Missed: a site without `https://` straight after `--`, and a blocklist entry with a
+  path straight before `:`, `&` or `=`. A DOI without a scheme may count as a link.
 - A failed fact-check fails the dimensions that need it. Those get `status: error`, never a guessed score.
 
 How the judge was built is in the

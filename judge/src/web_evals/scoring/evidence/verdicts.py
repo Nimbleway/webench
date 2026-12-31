@@ -4,6 +4,7 @@ blocklist withholds and the pages the verifier's own web calls saw."""
 from __future__ import annotations
 
 import re
+import string
 from typing import Any
 
 from web_evals.clients.evidence.blocklist import is_blocked
@@ -13,8 +14,26 @@ from web_evals.scoring.evidence.evidence_report import ReportCitation, ReportHal
 # (``/wiki/Python_(programming_language)``); ``_trimmed`` drops what follows it in prose.
 _URL = re.compile(r"(?:https?://|www\.)[^\s<>\"'`\]}]+")
 _TRAILING = ".,;:!?"
-
-
+_LABEL = r"[a-z0-9]+(?:(?:-+|_)[a-z0-9]+)*"
+_TOP_LABEL = r"[a-z][a-z0-9-]*[a-z0-9]"
+_HOST = rf"(?:{_LABEL}\.)+{_TOP_LABEL}"
+_FOREIGN = r"[^\W\d_\x00-\x7f]"  # a letter outside ASCII
+_PATH = r"(?:[a-z0-9_.%!$&+=:@/?#-]|~(?!~))*"
+# A link in prose (group 1), with or without a scheme, whatever text touches it. It is read as ASCII, since the words
+# of a language without spaces may touch it; a host in another script counts only where no ASCII host is found. A host
+# without a scheme never starts inside another one: that would name another site, and take quadratic time.
+_LINK = re.compile(
+    rf"""
+    (?: (?<![a-z0-9@]) (?<![a-z0-9][._-]) (?<!--) (?:[0-9]+\.)*  # a list number is no part of the host
+      | (?=https?://|{_FOREIGN}) )
+    ( (?: https?:// (?:[a-z0-9_.%:+-]+@)? (?: {_HOST} | \w[\w.-]* )
+        | (?![0-9]{{1,2}}\.|[0-9]+\.[0-9])  # "1.Gold" is a list number and a word, "163.com" a host
+          (?: {_HOST} | (?:{_LABEL}|{_FOREIGN})\.(?>{_TOP_LABEL}|{_FOREIGN}{{2,}})(?!\.\w) ) )
+      (?: \.?(?::[0-9]+)?[/?#]{_PATH} )? )
+    (?: [\w*%~-]+[/?&=#]{_PATH} )*  # a path going on after "*" or another script: an address in it is no link
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
 def _trimmed(url: str) -> str:
     """``url`` without trailing punctuation or a ``)`` it doesn't open (``(see https://a.example/x).``)."""
     while True:
@@ -79,28 +98,90 @@ def split_citation_checks(verification: ReportVerification, answer: str) -> Repo
     return verification.model_copy(update=update)
 
 
+def _links_in(value: Any) -> list[str]:
+    """The links (``_LINK``) anywhere in ``value``'s text, read with JSON-escaped slashes and line breaks as plain
+    ones and any other backslash as a slash, as ``is_blocked`` reads it."""
+    if isinstance(value, dict):
+        value = list(value.items())
+    if isinstance(value, list | tuple):
+        return [link for part in value for link in _links_in(part)]
+    text = _unescaped(str(value))
+    if "." not in text and "://" not in text:
+        return []
+    return [link for match in _LINK.finditer(text) if (link := _read_link(match[1]))]
+
+
+def _unescaped(text: str) -> str:
+    """Read JSON-ish backslash spellings in verifier prose without regex backtracking on long runs."""
+    if "\\" not in text:
+        return text
+    pieces: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        if text[i] != "\\":
+            pieces.append(text[i])
+            i += 1
+            continue
+        j = i
+        while j < n and text[j] == "\\":
+            j += 1
+        if text[j : j + 5].casefold() == "u002f":
+            pieces.append("/")
+            i = j + 5
+        elif j < n and text[j] == "/":
+            pieces.append("/")
+            i = j + 1
+        elif j < n and text[j] in "nrt":
+            pieces.append("\n")
+            i = j + 1
+        else:
+            pieces.append(" ")
+            i = j
+    return "".join(pieces)
+
+
+def _read_link(text: str) -> str | None:
+    """A link candidate from prose, or ``None`` for file names and status text that only look like bare hosts."""
+    link = text.rstrip(string.punctuation)
+    if re.match(r"https?://|www\.", link, re.IGNORECASE) or any(mark in link for mark in "/?#"):
+        return link
+    if is_blocked(link):
+        return link
+    return None
+
+
+def _rests_on_blocked(item: Any) -> bool:
+    """Whether a finding or a summary rests on a blocked page: the links in its ``evidence_url`` decide when it gives
+    any, else every link it names."""
+    found = item.model_dump() if isinstance(item, ReportHallucination) else item
+    evidence = found.get("evidence_url") if isinstance(found, dict) else None
+    links = _links_in(evidence) if evidence is not None else []
+    if not links:
+        links = _links_in(found)
+    return bool(links) and all(is_blocked(link) for link in links)
+
+
 def withhold_blocked(verification: ReportVerification) -> ReportVerification:
     """Take out of the verdicts what rests on a page the blocklist keeps the verifier from reading.
 
     A citation check of a blocked URL moves to ``blocked_citations``: it is neither support nor a failure, so the
-    citation counts as one the verifier did not check, as if past its budget of cited URLs. A hallucination whose
-    evidence URL, or a URL in its text, is blocked moves to ``blocked_hallucinations``: a page the verifier could not
-    read can't show the answer made something up. (Claims judged on a blocked URL turn unverifiable in
-    ``flag_unseen_evidence``: the verifier never saw it.)"""
-
-    def rests_on_blocked(item: ReportHallucination) -> bool:
-        urls = {item.evidence_url or "", *urls_in(item.what)}
-        return any(is_blocked(u) for u in urls if u)
-
+    citation counts as one the verifier did not check, as if past its budget of cited URLs. A hallucination, a missed
+    item or a wrongly included one that rests on a blocked page moves to its own ``blocked_`` list: a page the verifier
+    could not read can't show what the answer made up or left out. One that names a blocked page but gives another as
+    its evidence stays. A summary naming a blocked page moves to ``blocked_summary``. (Claims judged on a blocked URL
+    turn unverifiable in ``flag_unseen_evidence``: the verifier never saw it.)"""
     checks = verification.citation_checks
-    hallucinations = verification.hallucinations
     update: dict[str, Any] = {}
     if blocked_citations := [c for c in checks if is_blocked(c.url)]:
         update["citation_checks"] = [c for c in checks if not is_blocked(c.url)]
         update["blocked_citations"] = blocked_citations
-    if blocked_hallucinations := [h for h in hallucinations if rests_on_blocked(h)]:
-        update["hallucinations"] = [h for h in hallucinations if not rests_on_blocked(h)]
-        update["blocked_hallucinations"] = blocked_hallucinations
+    for key in ("hallucinations", "missed_items", "wrongly_included_items"):
+        items = getattr(verification, key)
+        if blocked := [item for item in items if _rests_on_blocked(item)]:
+            update[key] = [item for item in items if not _rests_on_blocked(item)]
+            update[f"blocked_{key}"] = blocked
+    if _rests_on_blocked(verification.summary):
+        update["summary"], update["blocked_summary"] = None, verification.summary
     return verification.model_copy(update=update)
 
 

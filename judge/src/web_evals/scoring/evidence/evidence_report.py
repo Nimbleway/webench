@@ -88,11 +88,14 @@ class ReportVerification(_ReportPart):
     wrongly_included_items: list[Any] = []
     hallucinations: list[ReportHallucination] = []
     summary: str | None = None
-    # Moved out by ``verdicts``: checks of URLs the answer doesn't give (``split_citation_checks``), and checks and
-    # hallucinations that rest on a page the blocklist withholds (``withhold_blocked``).
+    # Moved out by ``verdicts``: checks of URLs the answer doesn't give (``split_citation_checks``), and what
+    # rests on a page the blocklist withholds (``withhold_blocked``).
     independent_checks: list[ReportCitation] = []
     blocked_citations: list[ReportCitation] = []
     blocked_hallucinations: list[ReportHallucination] = []
+    blocked_missed_items: list[Any] = []
+    blocked_wrongly_included_items: list[Any] = []
+    blocked_summary: str | None = None
 
 
 class EvidenceReport(BaseModel):
