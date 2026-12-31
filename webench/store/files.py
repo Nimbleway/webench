@@ -10,21 +10,29 @@ from typing import BinaryIO
 from pydantic import BaseModel, ValidationError
 
 from webench.errors import CorruptRecord, UnknownSchemaVersion
+from webench.field_errors import invalid_fields
 
 SCHEMA_VERSION = 1
 
 
-def read_jsonl[M: BaseModel](path: Path, model: type[M]) -> list[M]:
-    """Every record in ``path``. Skips a partial last line; CorruptRecord for a bad line elsewhere;
+def read_jsonl[M: BaseModel](path: Path, model: type[M], *, appended: bool = True) -> list[M]:
+    """Every record in ``path``. Skips a partial last line, which a crash leaves in a file webench appends to; with
+    ``appended`` False (a file written whole) that line is an error too. CorruptRecord for a bad line;
     UnknownSchemaVersion for an unknown schema_version; [] when the file doesn't exist."""
-    if not path.exists():
-        return []
+    return parse_jsonl(path.read_bytes(), model, where=path, appended=appended) if path.exists() else []
+
+
+def parse_jsonl[M: BaseModel](data: bytes, model: type[M], *, where: Path, appended: bool = True) -> list[M]:
+    """``read_jsonl`` of bytes already read from ``where``, for a caller that also needs their hash."""
     # Split on "\n" only: ``str.splitlines`` also breaks on U+2028, U+0085 and others, which a record's text may
     # hold unescaped (web text often does), and would cut that record in two. Split as bytes, and decode each line
     # on its own: a crash can cut the last line inside a multi-byte character.
-    lines = [(number, line) for number, line in enumerate(path.read_bytes().split(b"\n"), 1) if line.strip()]
-    parsed = [_parsed(path, number, line, last=index == len(lines) - 1) for index, (number, line) in enumerate(lines)]
-    return [_validate(data, model, f"{path}, line {number}") for number, data in parsed if data is not _PARTIAL]
+    lines = [(number, line) for number, line in enumerate(data.split(b"\n"), 1) if line.strip()]
+    parsed = [
+        _parsed(where, number, line, last=appended and index == len(lines) - 1)
+        for index, (number, line) in enumerate(lines)
+    ]
+    return [_validate(row, model, f"{where}, line {number}") for number, row in parsed if row is not _PARTIAL]
 
 
 _PARTIAL = object()
@@ -55,7 +63,8 @@ def _validate[M: BaseModel](data: object, model: type[M], where: str) -> M:
     try:
         return model.model_validate(data)
     except ValidationError as error:
-        raise CorruptRecord(f"{where}: not a valid {model.__name__}: {error}") from error
+        # from None: the cause quotes the row.
+        raise CorruptRecord(f"{where}: not a valid {model.__name__}: {invalid_fields(error)}") from None
 
 
 def append_jsonl(path: Path, record: BaseModel) -> None:
