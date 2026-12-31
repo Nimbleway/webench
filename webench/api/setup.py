@@ -47,7 +47,7 @@ def read_ids(path: Path, tool: str | None) -> set[str]:
     without a ``tool``)."""
     if not path.is_file():
         raise IdsFileMissing(f"--ids {path}: no such file")
-    return datasets.ids_in(path.read_text(), f"--ids {path}", tool=tool)
+    return datasets.ids_in(path.read_bytes(), f"--ids {path}", tool=tool)
 
 
 @dataclass(frozen=True)

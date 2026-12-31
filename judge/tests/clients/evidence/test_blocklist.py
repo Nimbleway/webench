@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import pytest
 
@@ -184,3 +185,38 @@ def test_a_blocked_citation_is_withheld_not_unsupported_or_fabricated() -> None:
 def test_nothing_blocked_leaves_the_verification_as_it_was() -> None:
     verification = ReportVerification(citation_checks=[ReportCitation(url="https://a.example", supports=True)])
     assert verdicts.withhold_blocked(verification) == verification
+
+
+KEY_PAGE = "https://huggingface.co/datasets/callanwu/WebWalkerQA"
+
+
+def withheld_from(**verification: Any) -> ReportVerification:
+    return verdicts.withhold_blocked(ReportVerification.model_validate(verification))
+
+
+@pytest.mark.parametrize("key", ["hallucinations", "wrongly_included_items"])
+def test_a_finding_that_names_a_blocked_page_stays_when_another_page_shows_it(key: str) -> None:
+    shown = {"what": f"says {KEY_PAGE} has 680 rows", "evidence_url": "https://a.example/x"}
+    unshown = {"what": f"says {KEY_PAGE} has 680 rows, unread"}
+    kept = withheld_from(**{key: [shown, unshown]}).model_dump()
+    assert [item["evidence_url"] for item in kept[key]] == ["https://a.example/x"]
+    assert [item["what"] for item in kept[f"blocked_{key}"]] == [unshown["what"]]
+
+
+@pytest.mark.parametrize("named", [KEY_PAGE, KEY_PAGE.removeprefix("https://"), f"[the set]({KEY_PAGE})"])
+@pytest.mark.parametrize("key", ["missed_items", "wrongly_included_items"])
+def test_items_resting_on_a_blocked_page_are_withheld(key: str, named: str) -> None:
+    kept = withheld_from(**{key: [f"{named} lists gold", {"item": "gold", "evidence_url": named}, "kept"]}).model_dump()
+    assert kept[key] == ["kept"]
+    assert len(kept[f"blocked_{key}"]) == 2
+
+
+def test_a_summary_naming_a_blocked_page_is_withheld() -> None:
+    kept = withheld_from(summary=f"By {KEY_PAGE} the answer is gold.")
+    assert kept.summary is None and kept.blocked_summary == f"By {KEY_PAGE} the answer is gold."
+    assert withheld_from(summary="By https://a.example it holds.").summary == "By https://a.example it holds."
+
+
+def test_withholding_twice_changes_nothing_more() -> None:
+    once = withheld_from(missed_items=[f"{KEY_PAGE} a", "kept"], hallucinations=[{"what": KEY_PAGE}], summary=KEY_PAGE)
+    assert verdicts.withhold_blocked(once) == once and once.missed_items == ["kept"]

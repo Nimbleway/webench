@@ -14,6 +14,7 @@ from webench import api as real_api
 from webench.api.harness_run import HarnessRunPlan
 from webench.api.one_arm import AnsweredPlan
 from webench.cli.harness_report import print_harness_check
+from webench.cli.questions_report import print_check, print_ready, print_use
 from webench.cli.settings import (
     AgentRun,
     Board,
@@ -30,6 +31,12 @@ from webench.cli.settings import (
     PlanDepth,
     PlanProviders,
     PlantedErrors,
+    Questions,
+    QuestionsCheck,
+    QuestionSource,
+    QuestionsReady,
+    QuestionsRecord,
+    QuestionsUses,
     ReleaseBenchmark,
     ReleaseGroup,
     ReleaseReport,
@@ -44,7 +51,14 @@ from webench.cli.settings import (
     Summary,
     Validate,
 )
-from webench.errors import HarnessCliMissing, InvalidAgentConfigs, NotARunFolder, SiteExportRefused, StageNeedsInput
+from webench.errors import (
+    HarnessCliMissing,
+    InvalidAgentConfigs,
+    NotALocalFile,
+    NotARunFolder,
+    SiteExportRefused,
+    StageNeedsInput,
+)
 from webench.harness.arms import HarnessArm
 from webench.models import Vertical
 from webench.release import RELEASE_FILE
@@ -379,6 +393,60 @@ class Commands:
         if not (changed_or_failed or out.no_rule or out.notices):
             print("every ok response's cost is already measured")
         code: int = out.exit_code
+        return code
+
+    def question_selection(self, cmd: QuestionSource) -> Any:
+        """None when ``cmd`` names no questions."""
+        if not (refs := _names(cmd.questions)):
+            return None
+        return self.api.QuestionSelection(
+            refs=tuple(_question_ref(self.root, ref) for ref in refs),
+            data_sets=self.api.data_sets_dir(self.root),
+            split=cmd.split,
+            ids=tuple(resolve(self.root, path) for path in cmd.ids or ()),
+        )
+
+    def questions(self, cmd: Questions) -> int:
+        sub = get_subcommand(cmd, is_required=True)
+        if isinstance(sub, QuestionsUses):
+            for use in self.api.read_register(_local_file(self.root, "--register", sub.register_file)).uses:
+                print_use(use)
+            return 0
+        if isinstance(sub, QuestionsRecord):
+            recorded = self.api.record_questions(
+                _local_file(self.root, "--register", sub.register_file),
+                self.question_selection(sub),
+                use=sub.use,
+                subjects=tuple(sub.subject),
+                repo=self.root,
+                on=sub.on,
+                none_because=sub.none_because,
+                note=sub.note,
+            )
+            print_use(recorded)
+            return 0
+        if isinstance(sub, QuestionsReady):
+            ready = self.api.questions_ready(
+                _local_file(self.root, "--register", sub.register_file),
+                resolve(self.root, sub.questions),
+                resolve(self.root, sub.limits),
+                use_on=sub.use_on,
+                tests=tuple(sub.tests or ()),
+                repo=self.root,
+                out=_local_file(self.root, "--out", sub.out) if sub.out else None,
+            )
+            print_ready(ready)
+            return 0 if ready.passed else 1
+        check = subcommand(cmd, QuestionsCheck)
+        report = self.api.check_questions(
+            _local_file(self.root, "--register", check.register_file),
+            self.question_selection(check),
+            tests=tuple(check.tests or ()),
+            repo=self.root,
+            out=_local_file(self.root, "--out", check.out) if check.out else None,
+        )
+        print_check(report)
+        code: int = self.api.exit_code_for_questions(report)
         return code
 
     def router(self, cmd: Router) -> int:
@@ -955,6 +1023,12 @@ def _site_boards(given: list[str]) -> dict[str, str]:
     return boards
 
 
+def _question_ref(root: Path, ref: str) -> str:
+    """A ``--questions`` that is an ``s3://`` location or a suite's name as given; a file or folder resolved."""
+    is_path = not ref.startswith("s3://") and resolve(root, Path(ref)).exists()
+    return str(resolve(root, Path(ref))) if is_path else ref
+
+
 def _suite(root: Path, suite: str) -> str:
     """A ``--suite`` that is a location (s3:// or a folder) resolved; a suite name as given."""
     is_location = suite.startswith("s3://") or resolve(root, Path(suite)).is_dir()
@@ -969,8 +1043,19 @@ def _local_out(root: Path, uri: str) -> Path:
     return resolve(root, out)
 
 
+def _local_file(root: Path, flag: str, uri: str) -> Path:
+    """The file ``flag`` names, resolved; NotALocalFile for an ``s3://`` one or a folder."""
+    file = parse_location(uri)
+    if isinstance(file, S3Location):
+        raise NotALocalFile(f"{flag} {uri} must be a local file: copy it from or to S3 yourself")
+    if (resolved := resolve(root, file)).is_dir():
+        raise NotALocalFile(f"{flag} {uri} is a folder: name a file")
+    return resolved
+
+
 def dispatch(sub: object, root: Path, run_env: dict[str, str], api: Any = None) -> int:
-    """Run the command; the api's errors print redacted and exit 2, and so does any error of ``release run``."""
+    """Run the command; the api's errors print redacted and exit 2, and so does any error of ``release`` and
+    ``questions``."""
     api = api or real_api
     redact = api.redactor(api.secret_values(run_env))  # one redaction rule: every vendor credential, longest first
     commands = Commands(api, root, run_env)
@@ -982,6 +1067,7 @@ def dispatch(sub: object, root: Path, run_env: dict[str, str], api: Any = None) 
         Check: commands.check,
         Summary: commands.summary,
         Costs: commands.costs,
+        Questions: commands.questions,
         Router: commands.router,
         Validate: commands.validate,
         ReleaseGroup: commands.release,
@@ -996,8 +1082,9 @@ def dispatch(sub: object, root: Path, run_env: dict[str, str], api: Any = None) 
         print(f"webench: {redact(said)}", file=sys.stderr)
         return 2
     except Exception as error:
-        if not isinstance(sub, ReleaseGroup):
+        if not isinstance(sub, ReleaseGroup | Questions):
             raise
-        # Python's own exit code for an uncaught error is 1, which here says the gate failed or the run is incomplete.
+        # Python's own exit code for an uncaught error is 1, which here says the gate failed or the run is incomplete,
+        # or that a question is invalid.
         print(f"webench: {redact(''.join(traceback.format_exception(error)))}", file=sys.stderr)
         return 2
