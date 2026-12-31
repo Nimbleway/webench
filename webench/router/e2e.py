@@ -15,7 +15,8 @@ bootstrap 95% interval, the share fully correct (the board's dims rule), the res
 (over the questions both of whose answers have a known cost) and median latency. Each router is also set against a
 random split at its own research share: in each of the seeded resamples the questions are drawn with replacement and
 as many of them as the router sent to research are sent there at random, so the interval says whether the router's
-picks carry signal or only its share does.
+picks carry signal or only its share does. The simple rules of ``[router_e2e.rules]`` are policies too, and each router
+is set against each of them (``simple_rules``).
 """
 
 import random
@@ -43,6 +44,7 @@ from webench.router.e2e_models import (
     Side,
 )
 from webench.router.eval import ROUTER_EVAL_FILE, RouterName, load_routers
+from webench.router.simple_rules import compare_with_rules, rule_picks
 from webench.rules import fully_correct, response_quality
 from webench.stats import PairedDiff, paired_bootstrap
 from webench.store import RunFolder
@@ -287,6 +289,7 @@ def router_e2e(request: RouterE2ERequest) -> RouterE2EOutcome:
         for name, tool in each.items():
             routed.setdefault(name, {})[p.prompt_id] = side(tool)
     seed, resamples = settings.seed, settings.resamples
+    ruled = rule_picks(settings.rules, pairs)
     result = RouterE2E(
         run_hash=run.manifest.run_hash,
         scorer_version=run.scorer_version,
@@ -298,10 +301,12 @@ def router_e2e(request: RouterE2ERequest) -> RouterE2EOutcome:
         resamples=resamples,
         n=len(pairs),
         left_out=left_out,
-        policies=tuple(score_policies(pairs, routed, seed=seed, resamples=resamples)),
+        policies=tuple(score_policies(pairs, routed | ruled, seed=seed, resamples=resamples)),
         random_splits=tuple(
-            random_split(pairs, picks, router=name, seed=seed, resamples=resamples) for name, picks in routed.items()
+            random_split(pairs, picks, router=name, seed=seed, resamples=resamples)
+            for name, picks in (routed | ruled).items()
         ),
+        rule_comparisons=compare_with_rules(pairs, routed, ruled, seed=seed, resamples=resamples),
     )
     out.parent.mkdir(parents=True, exist_ok=True)  # --out may name a folder that isn't there yet
     with candidate_lock(request.candidate):

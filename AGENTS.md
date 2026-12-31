@@ -442,6 +442,12 @@ uv run --extra train webench router e2e --run runs/v3/<folder> --candidate <fold
   same ones for every policy) and median latency. Each router is also set against
   a random split at its own research share (`vs_random`): if its interval holds 0, this run doesn't show that its
   picks carry signal beyond their share (on a small run, that is not the same as showing they carry none).
+- **Simple rules:** `[router_e2e.rules.<name>]` in `release.toml` holds rules a customer could write down: research when
+  a question has more words than `research_over_words` or matches one of `research_patterns`, else search. Each is a
+  policy (`rule:<name>`), and `rule_comparisons` sets every router against every rule: `quality`, and `gain`, what its
+  picks add beyond its research share less what the rule's add beyond its own. A router that sends more to research can
+  win on `quality` alone, at a price; only `gain` above 0 against every rule prints
+  `picks better than every simple rule: yes`. Write a rule before looking at a run's scores.
 - **Output:** `router_e2e.json` in the run folder (or `--out`), with the candidate's file sha256s, the release's,
   the seed and resample count (`[router_e2e]` in `release.toml`). The report must have a path of its own, separate
   from the run files, candidate files and release used for scoring. The run's `raw`, `locks` and `verdicts`

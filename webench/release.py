@@ -4,10 +4,11 @@ The file specifies provider tiers, training inputs, fitting settings, source lic
 and validation spending caps and gate thresholds. Unknown keys are refused.
 """
 
+import re
 from collections import Counter
 from functools import partial
 from pathlib import Path
-from typing import Annotated, Literal, get_args
+from typing import Annotated, Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from web_router.routing.contract import ToolName
@@ -175,12 +176,36 @@ class RouterEvalRelease(Record):
         return sets
 
 
+class SimpleRule(Record):
+    """A rule a customer could write down: research when the question is long or a pattern is in it, else search."""
+
+    research_over_words: int | None = Field(default=None, ge=0)
+    research_patterns: tuple[re.Pattern[str], ...] = ()
+    """Regular expressions; the case of a letter doesn't matter."""
+
+    @field_validator("research_patterns")
+    @classmethod
+    def _any_case(cls, patterns: tuple[re.Pattern[str], ...]) -> tuple[re.Pattern[str], ...]:
+        return tuple(re.compile(pattern.pattern, re.IGNORECASE) for pattern in patterns)
+
+    @model_validator(mode="after")
+    def _says_something(self) -> Self:
+        if self.research_over_words is None and not self.research_patterns:
+            raise ValueError("a rule needs research_over_words, research_patterns or both")
+        return self
+
+    def wants_research(self, question: str) -> bool:
+        too_long = self.research_over_words is not None and len(question.split()) > self.research_over_words
+        return too_long or any(pattern.search(question) for pattern in self.research_patterns)
+
+
 class RouterE2ERelease(Record):
-    """How ``webench router e2e`` draws its intervals: the paired bootstrap against always-search and the random
-    split at a router's own research share both use ``seed`` and ``resamples``."""
+    """How ``webench router e2e`` draws its intervals, all from ``seed`` and ``resamples``, and the simple rules a
+    router is set against."""
 
     seed: int = 0
     resamples: int = Field(default=2000, ge=1)
+    rules: dict[str, SimpleRule] = Field(default_factory=dict)
 
 
 class StageCaps(Record):
