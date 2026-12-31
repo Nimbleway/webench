@@ -5,6 +5,8 @@ the web (the caller's ``EvidenceTools`` searching and reading pages, read by the
 one prompt per dimension with that evidence. Both block on network calls: run them in a thread.
 """
 
+import hashlib
+import json
 import time
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -159,6 +161,21 @@ class Judge:
     def dimensions(self) -> tuple[str, ...]:
         """The dimensions this judge's version scores, in the order results list them."""
         return self._version_file.dimensions
+
+    @property
+    def evidence_sha256(self) -> str:
+        """The digest of what decides this version's evidence: its ``evidence`` and ``answer_format`` sections, its
+        verifier settings and the verifier model. Two versions with different ones don't judge the same evidence."""
+        file = self._version_file
+        decides = {
+            "evidence": file.evidence.model_dump(),
+            "answer_format": file.answer_format.model_dump(),
+            "params": file.params.verifier.model_dump(),
+            "thinking_budget": file.params.thinking_budget.verifier.model_dump(),
+            "effort": file.params.effort.verifier.model_dump(),
+            "model": self._models["verifier"],
+        }
+        return hashlib.sha256(json.dumps(decides, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
     @property
     def evidence_providers(self) -> list[str]:

@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- `Judge.evidence_sha256`: a digest of what decides a version's evidence, to tell whether two versions judge the same.
+- A version file whose `version` key doesn't say its own name is refused with that reason (`MisnamedJudgeVersion`).
 - **Breaking:** LiteLLM is an optional extra. `bedrock:` and LiteLLM models need `web-evals[litellm]`; `valar:` models
   need only `web-evals`. A LiteLLM version outside that extra's range is refused.
 - An evidence provider that says it could not open a page raises `PageNotOpened` with its reason, instead of returning the page as one without text. `web-evals-v1.0` tells its fact-checker the same as before.

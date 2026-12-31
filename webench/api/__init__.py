@@ -19,6 +19,7 @@ from webench.api.exit_codes import (
 from webench.api.harness_dry_run import BUDGET_ERRORS, harness_bound, harness_checks
 from webench.api.harness_run import HARNESS_EVIDENCE, ask_harness, plan_harness
 from webench.api.judge_checks import (
+    CalibrateRequest,
     ClosedBookRequest,
     PairwiseRequest,
     PlantedErrorsRequest,
@@ -94,6 +95,7 @@ __all__ = [
     "MethodTableOutcome",
     "PairwiseRequest",
     "PlantedErrorsRequest",
+    "CalibrateRequest",
     "Repeat",
     "Plan",
     "ReconcileOutcome",

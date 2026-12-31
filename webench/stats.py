@@ -8,7 +8,7 @@ itself from a repeat pass.
 import math
 import random
 import statistics
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from webench.models import Record
 
@@ -63,6 +63,23 @@ def nearest_rank(sorted_values: Sequence[float], q: float) -> float:
     return sorted_values[round(q * (len(sorted_values) - 1))]
 
 
+def bootstrap_range[T](
+    units: Sequence[T], statistic: Callable[[Sequence[T]], float | None], *, tail: float, seed: int, resamples: int
+) -> tuple[float, float]:
+    """The seeded percentile-bootstrap range of ``statistic`` over ``units``, with ``tail`` of the resamples left out at
+    each end. Values measured on the same question belong in one unit, so they are drawn together. A resample whose
+    statistic is None is drawn again; ``units`` itself must have one."""
+    rng = random.Random(seed)
+
+    def resampled() -> float:
+        while (value := statistic(rng.choices(units, k=len(units)))) is None:
+            pass
+        return value
+
+    means = sorted(resampled() for _ in range(resamples))
+    return means[int(tail * resamples)], means[max(0, int((1 - tail) * resamples) - 1)]
+
+
 def paired_bootstrap(
     a: Mapping[str, float], b: Mapping[str, float], *, seed: int = 0, resamples: int = 2000
 ) -> PairedDiff:
@@ -73,9 +90,7 @@ def paired_bootstrap(
     if resamples < 1:
         raise ValueError(f"resamples must be at least 1, got {resamples}")
     diffs = [a[k] - b[k] for k in shared]
-    rng = random.Random(seed)
-    means = sorted(statistics.fmean(rng.choices(diffs, k=len(diffs))) for _ in range(resamples))
-    ci95 = (means[int(0.025 * resamples)], means[max(0, int(0.975 * resamples) - 1)])
+    ci95 = bootstrap_range(diffs, statistics.fmean, tail=0.025, seed=seed, resamples=resamples)
     return PairedDiff(
         n=len(diffs),
         mean_diff=statistics.fmean(diffs),

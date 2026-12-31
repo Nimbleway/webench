@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import string
 from collections.abc import Iterator, Mapping
@@ -314,20 +315,29 @@ def _strings(value: Any) -> Iterator[str]:
             yield from _strings(item)
 
 
+class MisnamedJudgeVersion(UnknownJudgeVersion):
+    """The version has a file, but the file's ``version`` key says another name or is missing: ``reason`` says which."""
+
+    def __init__(self, version: str, reason: str) -> None:
+        super().__init__(f"unknown judge version {version!r}: {reason}")
+        self.reason = reason
+
+
 def load_version(version: str) -> JudgeVersion:
     """A shipped judge version (``versions/<name>.json``; its name is its ``version`` key).
 
     Raises:
+        MisnamedJudgeVersion: its file says another name, or none.
         ValueError: no such version ships with this package, or its file has a key missing, unknown or of the
             wrong type (``pydantic.ValidationError`` is a ``ValueError``).
     """
-    path = VERSIONS_DIR / f"{version}.json"
-    # A name with a path in it, no such file, or one found whatever the name's case (macOS) is not a shipped version.
-    if path.parent != VERSIONS_DIR or not path.is_file():
+    # The folder's own listing: opening the path would also find a name with a path in it, or in another case (macOS).
+    if f"{version}.json" not in os.listdir(VERSIONS_DIR):
         raise UnknownJudgeVersion(f"unknown judge version {version!r}")
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads((VERSIONS_DIR / f"{version}.json").read_text(encoding="utf-8"))
     if data.get("version") != version:
-        raise UnknownJudgeVersion(f"unknown judge version {version!r}")
+        says = f"says {data['version']!r}" if "version" in data else "is missing"
+        raise MisnamedJudgeVersion(version, f"its file's \"version\" key {says}, but must say the file's name")
     return JudgeVersion.from_file(data)
 
 

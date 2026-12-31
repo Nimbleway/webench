@@ -89,6 +89,11 @@ class Judge(EvidenceFlags):
 
     run: Path
     workers: int = 16
+    judge_version: str | None = Field(
+        default=None,
+        description="The judge version to score with; web-evals' default if unset. Another version's scores go to a "
+        "file of their own, not comparable with the default's.",
+    )
     repeat_sample: int | None = Field(
         default=None,
         gt=0,
@@ -575,13 +580,20 @@ class PlantedErrors(EvidenceFlags, CheckFlags):
     )
 
 
+class Calibrate(CheckFlags):
+    """Compare judge versions on answers with known errors and choose one by the config's rule, or none."""
+
+    config: Path = Field(description="A TOML file: the versions, the answers and the rule (docs/calibrate.md).")
+
+
 class JudgeCheck(BaseModel):
-    """Check the judge: side by side, closed-book, planted errors. Each writes
+    """Check the judge: side by side, closed-book, planted errors, calibrate. Each writes
     <run>/checks/<check>.json and .md, and resumes when run again."""
 
     pairwise: CliSubCommand[Pairwise] = Field(description=Pairwise.__doc__)
     closed_book: CliSubCommand[ClosedBook] = Field(description=ClosedBook.__doc__)
     planted_errors: CliSubCommand[PlantedErrors] = Field(description=PlantedErrors.__doc__)
+    calibrate: CliSubCommand[Calibrate] = Field(description=Calibrate.__doc__)
 
 
 class WebenchCliSource(CliSettingsSource[Any]):

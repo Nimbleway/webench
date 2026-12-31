@@ -1,5 +1,6 @@
 """Classifying every failed call as ours, retryable or the vendor's. The one place that decides it:
-the tools, the answer writer and scoring all call ``classify_failure`` or ``is_out_of_credit``.
+the tools, the answer writer and scoring all call ``classify_failure`` or, on an error's text, ``is_out_of_credit``,
+``fails_one_request_only`` or ``is_clearly_ours``.
 
 ``classify_failure`` reads the error's shape (``kind``, ``status_code``, ``retry_after``), the way WebRouter's
 ``ProviderError`` carries it, without importing WebRouter. The runner retries what it calls ``retryable``.
@@ -32,13 +33,71 @@ ONE_REQUEST_ONLY = re.compile(
     r"|context.?(length|window)|maximum context|request too large",
     re.IGNORECASE,
 )
-# An account-wide refusal: a key missing or refused, or a model the host doesn't serve. Checked before
-# ONE_REQUEST_ONLY, since some hosts send these as a 400 too.
-ACCOUNT_WIDE = re.compile(
-    r"HTTP (401|403)\b|authentication_error|permission_error|invalid.?api.?key|api.?key.*(missing|not set|needs)"
-    r"|unauthori[sz]ed|forbidden|\bmodel\b.{0,40}\b(not found|does not exist|unknown|not supported)",
+# web-evals' text for an evidence vendor's 401. Its body follows, and may say anything.
+EVIDENCE_KEY_REFUSED = r"^\w+ rejected the request \(401\):"
+# The two account-wide refusals. Checked before ONE_REQUEST_ONLY, since some hosts send these as a 400 too.
+KEY_REFUSED = re.compile(
+    EVIDENCE_KEY_REFUSED + r"|HTTP (401|403)\b|authentication_error|permission_error|invalid.?api.?key"
+    r"|api.?key.*(missing|not set|needs)|unauthori[sz]ed|forbidden",
     re.IGNORECASE,
 )
+# A refusal that can only be about us: it says what is wrong with our key, our account or its permission. A bare 403,
+# "forbidden", "you don't have permission" (web pages answer that too) or the mere mention of a key or an account may
+# refuse one answer only.
+OUR_ACCESS_REFUSED = re.compile(
+    EVIDENCE_KEY_REFUSED + r"|\b(HTTP 401|401 Client Error)\b|authentication_error|permission_(error|denied)"
+    r"|unauthori[sz]ed(?! \w)|\b(invalid|incorrect|missing|expired|no).?(x-)?api.?key\b"
+    r"|(?<!\ban )(api.?key|account)\b([^.,]{0,40}? (is|was|has|does))?( been)?[ :]*"
+    r"(invalid|incorrect|missing|needs|disabled|deactivated|inactive|suspended|blocked|expired|revoked"
+    r"|(not|n['’]t) (valid|set|active|allowed|permitted|enabled|authori[sz]ed)"
+    r"|((not|n['’]t) have|lacks|no|insufficient) (\w+ ){0,3}(permission|access))"
+    r"|error occurred \((ExpiredToken|UnrecognizedClient)Exception\)",  # botocore's words; an answer has its own
+    re.IGNORECASE,
+)
+# A bare HTTP 429 or "rate limit" isn't here: the host may be busy, and the next request may work.
+OUR_LIMIT_REACHED = re.compile(
+    r"insufficient.?quota|exceeded your (current )?quota|reached your (\w+ ){0,3}usage limits?\b"
+    r"|\b(this|your) organization (has been|is) disabled\b"
+    r"|billing hard limit has been reached"
+    r"|budget has been exceeded!.{0,200}current cost: \S{1,40}, max budget:",  # LiteLLM may name whose budget
+    re.IGNORECASE,
+)
+MODEL_NOT_SERVED = re.compile(r"\bmodel\b.{0,40}\b(not found|does not exist|unknown|not supported)", re.IGNORECASE)
+# A connection refused or reset, or a timeout, isn't here: it may as well be the host's fault.
+NETWORK_DOWN = re.compile(
+    r"NameResolutionError|nodename nor servname|name or service not known|temporary failure in name resolution"
+    r"|getaddrinfo failed|network is (unreachable|down)|no route to host",
+    re.IGNORECASE,
+)
+# JSON inside a string has a backslash before each quote, and "\n" for a line break.
+QUOTE = r"\\*[\"']?"
+SPACES = r"(\s|\\[nrt])*"
+# The label ends at its ":" or "=", and the value may be empty: texts cut off from there to the id's end read the same.
+# Cut off behind ids of different lengths they don't: the shorter id leaves more of the text behind it.
+LABELLED_ID = (
+    rf"(?P<label>((request|trace|correlation|\bray)[ _-]?id|cf-ray){QUOTE}{SPACES}[:=]){SPACES}{QUOTE}"
+    r"([\w/+-][\w.:;=/+-]*)?"  # "Root=1-67891233-abcdef01;Sampled=1"
+)
+# Short numbers are kept: a status, an answer's own size or a model's version tells two errors apart.
+BARE_ID = (
+    r"\breq[_-][\w.:-]+"
+    r"|(?<![a-z0-9.])("
+    r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"  # a UUID
+    r"|\d{10,}(\.\d+)?"  # a Unix time, or an id in digits
+    r"|[0-9a-f]{12,}"
+    r"|(?=[a-z]*\d+[a-z]+\d)[a-z0-9]{16,}"  # letters between digits: "Base64DecodeError" is no id
+    r")(?![a-z0-9])"
+    r"|(?<=_)(?=[a-z]*\d)[a-z0-9]{12,}"  # "msg_01Hq2LmX9pRt"
+)
+# A date inside a name is kept: "m-2026-01-31" is a model.
+DATE = r"(?<![\w-])\d{4}-\d\d-\d\d(?!\d)"
+# Without seconds a time looks like a model's tag ("llama3:12b"). So in front no letter, digit, "_", ".", ":" or "-" may
+# touch it, save a date's or time's ("28T", "15-") or an escaped line break; behind, no letter or digit save Z, am, pm.
+TIME_OF_DAY = (
+    r"(?<![\d.:])\d?\d:\d\d:\d\d([.,]\d+)?(?!\d)"
+    r"|((?<![\w.:-])|(?<=\d\d[T_-])|(?<=\\[nrt]))\d?\d:[0-5]\d(Z|[ap]m)?(?![a-z0-9])"
+)
+MADE_UP_PER_REQUEST = re.compile("|".join((LABELLED_ID, BARE_ID, DATE, TIME_OF_DAY)), re.IGNORECASE)
 # WebRouter's ``ProviderError.kind`` (or an HTTP status's) → how webench classifies and names it.
 PROVIDER_KINDS: Mapping[str, tuple[ErrorClass, ErrorKind]] = MappingProxyType(
     {
@@ -134,9 +193,23 @@ def is_out_of_credit(text: str) -> bool:
 def fails_one_request_only(text: str) -> bool:
     """Whether an error's text says only this request was refused (say, a prompt too long for the model), so the
     same account can still serve the next one. Never true for billing, a missing or refused key."""
-    if is_out_of_credit(text) or ACCOUNT_WIDE.search(text):
+    if is_out_of_credit(text) or KEY_REFUSED.search(text) or MODEL_NOT_SERVED.search(text):
         return False
     return ONE_REQUEST_ONLY.search(text) is not None
+
+
+def is_clearly_ours(text: str) -> bool:
+    """Whether an error's text clearly says the failure was on our side: the account is out of credit, over its quota
+    or disabled, a key is missing or refused, the account lacks a permission, or our own network is down. False when it
+    could be another's fault too."""
+    ours = (OUR_ACCESS_REFUSED, OUR_LIMIT_REACHED, NETWORK_DOWN)
+    return is_out_of_credit(text) or any(pattern.search(text) for pattern in ours)
+
+
+def without_made_up_parts(text: str) -> str:
+    """An error's text with ``*`` for each id, date and time in it: what a host makes up for every request, so two
+    failures by one outage read the same."""
+    return MADE_UP_PER_REQUEST.sub(r"\g<label>*", text)
 
 
 def _http_status(exc: BaseException) -> int | None:

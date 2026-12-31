@@ -14,11 +14,15 @@ from webench.api.runtime import Runtime
 from webench.errors import InvalidRunName, NothingToCheck, ScoringStopped
 from webench.models import Prompt, Record, Response, RunManifest, Split, Verdict, Vertical
 from webench.ports import Clock
-from webench.scoring.checks import closed_book, pairwise, planted_errors
+from webench.scoring.checks import calibrate, closed_book, pairwise, planted_errors
+from webench.scoring.checks.calibrate_answers import as_prompt
+from webench.scoring.checks.calibrate_judging import judge_all
+from webench.scoring.checks.calibrate_plan import Calibration, answers_path, choice_path, plan_path, planned_calibration
+from webench.scoring.checks.calibrate_report import calibration_report, check_choice, choice_of, first_error_of, render
 from webench.scoring.checks.common import check_dir, write_report
 from webench.scoring.checks.models import estimated_cost, require_model_key
 from webench.scoring.policy import DEFAULT_POLICY, EvidencePolicy
-from webench.scoring.repeat import Repeat, fix_sample, judge_noise_by_tool, planned_sample
+from webench.scoring.repeat import Keep, Repeat, fix_sample, judge_noise_by_tool, planned_sample
 from webench.scoring.run import DEFAULT_WORKERS, ScoreSummary, score_run
 from webench.scoring.store import JudgePass, first_pass
 from webench.secrets import redactor
@@ -60,7 +64,13 @@ class PlantedErrorsRequest(Record):
     workers: int = DEFAULT_WORKERS
 
 
-CheckRequest = PairwiseRequest | ClosedBookRequest | PlantedErrorsRequest
+class CalibrateRequest(Record):
+    config: Path
+    max_usd: Cap = Field(default=None, gt=0, allow_inf_nan=False)
+    workers: int = DEFAULT_WORKERS
+
+
+CheckRequest = PairwiseRequest | ClosedBookRequest | PlantedErrorsRequest | CalibrateRequest
 
 
 def judge_check(root: Path, request: CheckRequest, env: Env, runtime: Runtime | None = None) -> CheckOutcome:
@@ -70,6 +80,8 @@ def judge_check(root: Path, request: CheckRequest, env: Env, runtime: Runtime | 
         return _pairwise(request, env, runtime)
     if isinstance(request, PlantedErrorsRequest):
         return _planted_errors(request, env, runtime)
+    if isinstance(request, CalibrateRequest):
+        return _calibrate(root, request, env, runtime)
     return _closed_book(root, request, env, runtime)
 
 
@@ -81,6 +93,8 @@ def plan_judge_check(root: Path, request: CheckRequest, env: Env, runtime: Runti
         return _plan_pairwise(request)
     if isinstance(request, PlantedErrorsRequest):
         return _plan_planted_errors(request, env, runtime)
+    if isinstance(request, CalibrateRequest):
+        return _plan_calibrate(root, request, env, runtime)
     return _plan_closed_book(root, request, env, runtime)
 
 
@@ -206,25 +220,23 @@ def _plan_pairwise(request: PairwiseRequest) -> CheckPlan:
 
 @dataclass(frozen=True)
 class _PlantedSample:
-    """Where a planted-errors sample is fixed, and which answers it may take: scored ``GOOD`` or more, by a vendor."""
+    """Where a planted-errors sample is fixed, and which answers it may take (``planted_errors.good_answers``)."""
 
     folder: RunFolder
     version: str
     vendor_of: Callable[[str], str]
     path: Path
 
-    def keep(self, response: Response, quality: float) -> bool:
-        return quality >= planted_errors.GOOD and bool(self.vendor_of(response.vendor_config_hash))
+    @property
+    def keep(self) -> Keep:
+        return planted_errors.good_answers(self.vendor_of)
 
     def ids(self, request: PlantedErrorsRequest) -> list[str]:
         repeat = Repeat(size=request.size, seed=request.seed)
         return planned_sample(self.folder, self.version, repeat, path=self.path, keep=self.keep)
 
     def copies(self, request: PlantedErrorsRequest, ids: Sequence[str]) -> planted_errors.Copies:
-        by_id = _finals_by_id(self.folder)
-        prompts = {prompt.id: prompt for prompt in read_jsonl(self.folder.prompts, Prompt)}
-        originals = [by_id[i] for i in ids if i in by_id and by_id[i].prompt_id in prompts]
-        return planted_errors.copies(prompts, originals, request.kinds, request.seed)
+        return planted_errors.copies_of(self.folder, ids, request.kinds, request.seed)
 
 
 def _planted_sample(request: PlantedErrorsRequest, env: Env, runtime: Runtime) -> _PlantedSample:
@@ -294,6 +306,63 @@ def _plan_planted_errors(request: PlantedErrorsRequest, env: Env, runtime: Runti
         judge_calls=len(todo),
         judge_cost_usd=_first_costs(sample.folder, sample.version, [copy.original_id for copy in todo]),
         judge_cost_source=FIRST_VERDICT_COST,
+    )
+
+
+# --- calibrate --------------------------------------------------------------------------------------------------------
+
+
+def _planned_calibration(root: Path, request: CalibrateRequest, env: Env, runtime: Runtime) -> Calibration:
+    calibration = planned_calibration(
+        request.config, root, runs_dir(root), lambda name: runtime.judges(env, DEFAULT_POLICY, name), runtime.clock
+    )
+    check_choice(calibration)
+    return calibration
+
+
+def _calibrate(root: Path, request: CalibrateRequest, env: Env, runtime: Runtime) -> CheckOutcome:
+    folder = _planned_calibration(root, request, env, runtime).folder
+    with FileLock(folder.responses, owner=JUDGE_OWNER, clock=runtime.clock):
+        # Planned again under the lock: another command may have started this calibration since.
+        calibration = _planned_calibration(root, request, env, runtime)
+        _write_lines(folder.prompts, [as_prompt(answer) for answer in calibration.answers])
+        _write_lines(folder.responses, calibration.responses)
+        if calibration.config.planted is not None:
+            _write_lines(answers_path(folder), calibration.answers)
+        atomic_write(plan_path(folder), (calibration.plan.model_dump_json(indent=2) + "\n").encode("utf-8"))
+        stopped = judge_all(calibration, workers=request.workers, max_usd=request.max_usd)
+        if not any(calibration.to_judge().values()):
+            stopped = None  # it stopped on its last answers: running it again would judge nothing
+        standings = calibration.standings()
+        report = calibration_report(calibration, standings, stopped)
+        if report.decided and not calibration.decided:  # before the report, so no result is seen while it could change
+            choice = choice_of(calibration, report)
+            atomic_write(choice_path(folder), (choice.model_dump_json(indent=2) + "\n").encode("utf-8"))
+        json_path, md_path = write_report(folder, calibrate.CHECK, report, render(calibration, report))
+    first_error = None if stopped else first_error_of(calibration, standings)
+    return CheckOutcome(
+        check=calibrate.CHECK,
+        run_dir=folder.root,
+        report_json=json_path,
+        report_md=md_path,
+        done=len(calibration.answers) * len(report.missing) - sum(report.missing.values()),
+        not_done=sum(len(ids) for ids in calibration.to_judge().values()),
+        stopped=stopped,
+        first_error=redactor(secret_values(env))(first_error) if first_error else None,
+        result=report.reason,
+    )
+
+
+def _plan_calibrate(root: Path, request: CalibrateRequest, env: Env, runtime: Runtime) -> CheckPlan:
+    calibration = _planned_calibration(root, request, env, runtime)
+    calls = sum(len(ids) for ids in calibration.to_judge().values())
+    usd = calibration.config.usd_per_answer
+    return CheckPlan(
+        check=calibrate.CHECK,
+        run_dir=calibration.folder.root,
+        judge_calls=calls,
+        judge_cost_usd=None if usd is None else calls * usd,
+        judge_cost_source="usd_per_answer in the config",
     )
 
 
