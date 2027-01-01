@@ -6,6 +6,7 @@ from tests.test_router_e2e import build_candidate
 from webench.router.tool_choice import (
     ChoiceRow,
     RouterToolChoiceRequest,
+    diagnostics,
     normalize_tool,
     read_rows,
     router_tool_choice,
@@ -60,6 +61,29 @@ def test_score_choices_compares_assistant_and_router() -> None:
     assert [result.policy for result in results] == ["assistant", "table"]
     assert results[0].score.accuracy == 2 / 3
     assert results[1].score.accuracy == 1
+
+
+def test_diagnostics_names_router_training_bottlenecks() -> None:
+    rows = [
+        ChoiceRow(id="a", query="one", truth="research", assistant="research"),
+        ChoiceRow(id="b", query="two", truth="research", assistant="search"),
+        ChoiceRow(id="c", query="three", truth="search", assistant="search"),
+    ]
+
+    report = diagnostics(
+        rows,
+        {
+            "table": {"a": "research", "b": "search", "c": "search"},
+            "two_stage": {"a": "search", "b": "search", "c": "search"},
+        },
+    )
+
+    assert report.policy_errors["table"] == {"research->search": 1}
+    assert [(b.policy, b.issue, b.count) for b in report.bottlenecks] == [
+        ("assistant", "research_recall", 1),
+        ("table", "research_recall", 1),
+        ("two_stage", "stage2_threshold_too_conservative", 2),
+    ]
 
 
 def test_tool_choice_can_score_a_packaged_data_folder(tmp_path: Path) -> None:

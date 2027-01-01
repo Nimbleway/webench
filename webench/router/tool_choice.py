@@ -22,6 +22,7 @@ from webench.router.metrics import ORDER, SetScore, score
 
 __all__ = [
     "ROUTER_TOOL_CHOICE_FILE",
+    "ChoiceBottleneck",
     "ChoiceDiagnostics",
     "ChoiceRow",
     "ChoiceSource",
@@ -37,7 +38,7 @@ __all__ = [
 ]
 
 ROUTER_TOOL_CHOICE_FILE = "router_tool_choice.json"
-ROUTER_TOOL_CHOICE_SCHEMA = 1
+ROUTER_TOOL_CHOICE_SCHEMA = 2
 _TOOLS = set(ORDER)
 
 _ALIASES = {
@@ -85,10 +86,19 @@ class PolicyResult(Record):
     score: SetScore
 
 
+class ChoiceBottleneck(Record):
+    policy: str
+    issue: str
+    count: int
+    share: float
+    next_test: str
+
+
 class ChoiceDiagnostics(Record):
     truth_counts: dict[str, int]
     policy_counts: dict[str, dict[str, int]]
     policy_errors: dict[str, dict[str, int]]
+    bottlenecks: tuple[ChoiceBottleneck, ...]
     retraining_hints: tuple[str, ...]
 
 
@@ -247,6 +257,66 @@ def _counts(values: Sequence[str]) -> dict[str, int]:
     return dict(sorted(Counter(values).items()))
 
 
+def _share(part: int, whole: int) -> float:
+    return part / whole if whole else 0.0
+
+
+def _bottlenecks(
+    truth_counts: Mapping[str, int],
+    policy_counts: Mapping[str, Mapping[str, int]],
+    errors: Mapping[str, Mapping[str, int]],
+) -> tuple[ChoiceBottleneck, ...]:
+    """Turn the confusion counts into concrete next experiments."""
+    bottlenecks: list[ChoiceBottleneck] = []
+    table_research = policy_counts.get("table", {}).get("research", 0)
+    for policy, by_pair in errors.items():
+        research_under = sum(count for pair, count in by_pair.items() if pair.startswith("research->"))
+        if research_under:
+            issue = "research_recall"
+            next_test = "add hard research positives and re-run frozen-label precision/recall"
+            if policy == "two_stage" and policy_counts.get(policy, {}).get("research", 0) < table_research:
+                issue = "stage2_threshold_too_conservative"
+                next_test = "sweep the search-vs-research threshold on frozen labels before retraining"
+            bottlenecks.append(
+                ChoiceBottleneck(
+                    policy=policy,
+                    issue=issue,
+                    count=research_under,
+                    share=_share(research_under, truth_counts.get("research", 0)),
+                    next_test=next_test,
+                )
+            )
+        search_over = by_pair.get("search->research", 0)
+        if search_over:
+            bottlenecks.append(
+                ChoiceBottleneck(
+                    policy=policy,
+                    issue="research_precision",
+                    count=search_over,
+                    share=_share(search_over, truth_counts.get("search", 0)),
+                    next_test=(
+                        "add simple-search negatives and require the threshold sweep not to hurt search precision"
+                    ),
+                )
+            )
+        primitive_boundary = sum(
+            count
+            for pair, count in by_pair.items()
+            if pair.startswith(("extract->", "browse->")) or "->extract" in pair or "->browse" in pair
+        )
+        if primitive_boundary:
+            bottlenecks.append(
+                ChoiceBottleneck(
+                    policy=policy,
+                    issue="primitive_boundary",
+                    count=primitive_boundary,
+                    share=_share(primitive_boundary, sum(truth_counts.values())),
+                    next_test="add browse/extract contrast rows with explicit URL and page-action labels",
+                )
+            )
+    return tuple(bottlenecks)
+
+
 def _retraining_hints(errors: Mapping[str, Mapping[str, int]]) -> tuple[str, ...]:
     hints: list[str] = []
     research_sent_low = sum(
@@ -275,14 +345,16 @@ def diagnostics(rows: Sequence[ChoiceRow], routed: Mapping[str, Mapping[str, str
     predictions = {"assistant": {row.id: row.assistant for row in rows}, **routed}
     errors: dict[str, dict[str, int]] = {}
     counts: dict[str, dict[str, int]] = {}
+    truth_counts = _counts([row.truth for row in rows])
     for policy, picks in predictions.items():
         predicted = [picks[row.id] for row in rows]
         counts[policy] = _counts(predicted)
         errors[policy] = _counts([f"{row.truth}->{picks[row.id]}" for row in rows if row.truth != picks[row.id]])
     return ChoiceDiagnostics(
-        truth_counts=_counts([row.truth for row in rows]),
+        truth_counts=truth_counts,
         policy_counts=counts,
         policy_errors=errors,
+        bottlenecks=_bottlenecks(truth_counts, counts, errors),
         retraining_hints=_retraining_hints(errors),
     )
 
