@@ -601,6 +601,14 @@ class Commands:
                 f"{result.policy:<12} n={s.n:<4} accuracy={s.accuracy:.3f} "
                 f"macro_f1={s.macro_f1:.3f} [{low:.3f}, {high:.3f}]"
             )
+        for comparison in out.result.comparisons:
+            low, high = comparison.macro_f1_delta_ci95
+            print(
+                f"{comparison.policy:<12} vs assistant: "
+                f"delta_f1={comparison.macro_f1_delta_vs_assistant:+.3f} "
+                f"[{low:+.3f}, {high:+.3f}] {comparison.conclusion}; "
+                f"next: {comparison.next_action}"
+            )
         if out.result.left_out:
             print(f"left out: {out.result.left_out}")
         print(f"wrote {out.file}")

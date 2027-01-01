@@ -6,6 +6,7 @@ provider choice is read here, so Router 2 cannot leak into the result.
 """
 
 import json
+import random
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -18,11 +19,12 @@ from webench.models import Record
 from webench.release import parse_release, read_release_bytes
 from webench.router.candidate import CANDIDATE_FILE
 from webench.router.eval import Routers, load_routers
-from webench.router.metrics import ORDER, SetScore, score
+from webench.router.metrics import ORDER, SetScore, macro_f1, score
 
 __all__ = [
     "ROUTER_TOOL_CHOICE_FILE",
     "ChoiceBottleneck",
+    "ChoiceComparison",
     "ChoiceDiagnostics",
     "ChoiceRow",
     "ChoiceSource",
@@ -38,7 +40,7 @@ __all__ = [
 ]
 
 ROUTER_TOOL_CHOICE_FILE = "router_tool_choice.json"
-ROUTER_TOOL_CHOICE_SCHEMA = 2
+ROUTER_TOOL_CHOICE_SCHEMA = 3
 _TOOLS = set(ORDER)
 
 _ALIASES = {
@@ -86,6 +88,15 @@ class PolicyResult(Record):
     score: SetScore
 
 
+class ChoiceComparison(Record):
+    policy: str
+    accuracy_delta_vs_assistant: float
+    macro_f1_delta_vs_assistant: float
+    macro_f1_delta_ci95: tuple[float, float]
+    conclusion: str
+    next_action: str
+
+
 class ChoiceBottleneck(Record):
     policy: str
     issue: str
@@ -111,6 +122,7 @@ class RouterToolChoice(Record):
     rows: int
     left_out: dict[str, int]
     results: tuple[PolicyResult, ...]
+    comparisons: tuple[ChoiceComparison, ...]
     diagnostics: ChoiceDiagnostics
 
     def to_bytes(self) -> bytes:
@@ -251,6 +263,72 @@ def score_choices(
             )
         )
     return tuple(results)
+
+
+def _macro_f1_delta_ci(
+    truth: Sequence[str],
+    assistant: Sequence[str],
+    predicted: Sequence[str],
+    labels: Sequence[str],
+    *,
+    seed: int,
+    resamples: int,
+) -> tuple[float, float]:
+    rng = random.Random(seed)
+    n = len(truth)
+    values = []
+    for _ in range(resamples):
+        picks = [rng.randrange(n) for _ in range(n)]
+        sampled_truth = [truth[i] for i in picks]
+        values.append(
+            macro_f1(sampled_truth, [predicted[i] for i in picks], labels)
+            - macro_f1(sampled_truth, [assistant[i] for i in picks], labels)
+        )
+    values.sort()
+    low = int(0.025 * (resamples - 1))
+    high = int(0.975 * (resamples - 1))
+    return values[low], values[high]
+
+
+def _action_for_policy(policy: str, low: float, high: float) -> tuple[str, str]:
+    if low > 0:
+        return "beats_assistant", "freeze this comparison and move to the next OKR gate"
+    if high < 0:
+        return "worse_than_assistant", "read bottlenecks before retraining Router 1"
+    if policy == "two_stage":
+        return "no_clear_difference", "run the threshold sweep before retraining"
+    return "no_clear_difference", "increase clean labelled rows or retrain from bottleneck rows"
+
+
+def compare_to_assistant(
+    rows: Sequence[ChoiceRow], routed: Mapping[str, Mapping[str, str]], *, seed: int, resamples: int
+) -> tuple[ChoiceComparison, ...]:
+    """Paired Router 1 deltas against the assistant baseline over the same labelled rows."""
+    truth = [row.truth for row in rows]
+    assistant = [row.assistant for row in rows]
+    assistant_accuracy = sum(a == b for a, b in zip(truth, assistant, strict=True)) / len(rows)
+    assistant_f1_cache: dict[tuple[str, ...], float] = {}
+    comparisons: list[ChoiceComparison] = []
+    for policy, picks in routed.items():
+        predicted = [picks[row.id] for row in rows]
+        labels = tuple(label for label in ORDER if label in truth or label in assistant or label in predicted)
+        if labels not in assistant_f1_cache:
+            assistant_f1_cache[labels] = macro_f1(truth, assistant, labels)
+        policy_accuracy = sum(a == b for a, b in zip(truth, predicted, strict=True)) / len(rows)
+        policy_f1 = macro_f1(truth, predicted, labels)
+        interval = _macro_f1_delta_ci(truth, assistant, predicted, labels, seed=seed, resamples=resamples)
+        conclusion, next_action = _action_for_policy(policy, interval[0], interval[1])
+        comparisons.append(
+            ChoiceComparison(
+                policy=policy,
+                accuracy_delta_vs_assistant=policy_accuracy - assistant_accuracy,
+                macro_f1_delta_vs_assistant=policy_f1 - assistant_f1_cache[labels],
+                macro_f1_delta_ci95=interval,
+                conclusion=conclusion,
+                next_action=next_action,
+            )
+        )
+    return tuple(comparisons)
 
 
 def _counts(values: Sequence[str]) -> dict[str, int]:
@@ -423,6 +501,7 @@ def router_tool_choice(request: RouterToolChoiceRequest) -> RouterToolChoiceOutc
         rows=len(rows),
         left_out=left_out,
         results=score_choices(rows, routed, seed=request.seed, resamples=request.resamples),
+        comparisons=compare_to_assistant(rows, routed, seed=request.seed, resamples=request.resamples),
         diagnostics=diagnostics(rows, routed),
     )
     out = request.out or request.candidate / ROUTER_TOOL_CHOICE_FILE

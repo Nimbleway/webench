@@ -73,6 +73,25 @@ Useful interpretation:
 - `research_recall`: add/upweight hard research positives.
 - `stage2_threshold_too_conservative`: sweep the search-vs-research threshold on frozen labels before retraining.
 
+It also reports a paired delta against the assistant baseline:
+
+- `beats_assistant`: the Router 1 policy clears the assistant on macro F1.
+- `no_clear_difference`: the observed lift is not strong enough; use the bottlenecks as retraining targets.
+- `worse_than_assistant`: read the bottlenecks before any larger OKR run.
+
+Current generated-label smoke, not claimable:
+
+- `table` vs assistant: `+0.162` macro F1, CI `[-0.047, +0.311]`, no clear difference.
+- `two_stage` vs assistant: `+0.071` macro F1, CI `[-0.126, +0.229]`, no clear difference.
+
+If final frozen labels show the same pattern, do not say "we lost." The next training move is:
+
+1. Freeze the false negatives where truth is `research` but Router 1 chose `search`.
+2. Freeze the false positives where truth is `search` but Router 1 chose `research`.
+3. Split those rows by generator source and feature pattern.
+4. Sweep the Stage 2 threshold before retraining; only retrain if the sweep cannot recover both research recall and search precision.
+5. Add new generator recipes from the failing slice: hard research positives and simple-search negatives.
+
 ## Blockers
 
 Two keys are still missing from this shell:

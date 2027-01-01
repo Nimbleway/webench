@@ -6,6 +6,7 @@ from tests.test_router_e2e import build_candidate
 from webench.router.tool_choice import (
     ChoiceRow,
     RouterToolChoiceRequest,
+    compare_to_assistant,
     diagnostics,
     normalize_tool,
     read_rows,
@@ -63,6 +64,25 @@ def test_score_choices_compares_assistant_and_router() -> None:
     assert results[1].score.accuracy == 1
 
 
+def test_compare_to_assistant_names_clear_router_win() -> None:
+    rows = [
+        ChoiceRow(id="a", query="one", truth="search", assistant="research"),
+        ChoiceRow(id="b", query="two", truth="search", assistant="research"),
+        ChoiceRow(id="c", query="three", truth="research", assistant="research"),
+        ChoiceRow(id="d", query="four", truth="research", assistant="search"),
+    ]
+
+    report = compare_to_assistant(
+        rows, {"table": {"a": "search", "b": "search", "c": "research", "d": "research"}}, seed=0, resamples=50
+    )
+
+    assert len(report) == 1
+    assert report[0].policy == "table"
+    assert report[0].macro_f1_delta_vs_assistant > 0
+    assert report[0].macro_f1_delta_ci95[0] > 0
+    assert report[0].conclusion == "beats_assistant"
+
+
 def test_diagnostics_names_router_training_bottlenecks() -> None:
     rows = [
         ChoiceRow(id="a", query="one", truth="research", assistant="research"),
@@ -111,3 +131,4 @@ def test_tool_choice_can_score_a_packaged_data_folder(tmp_path: Path) -> None:
     assert out.rows == 1
     assert out.candidate_files.keys() == {"tool_table.json", "stage2.json"}
     assert [result.policy for result in out.results] == ["assistant", "table", "two_stage"]
+    assert [comparison.policy for comparison in out.comparisons] == ["table", "two_stage"]
