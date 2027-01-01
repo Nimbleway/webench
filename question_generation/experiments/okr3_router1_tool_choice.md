@@ -99,4 +99,3 @@ The script will:
 5. Extract assistant choices.
 6. Run `webench router tool-choice`.
 7. Print the final precision/recall/F1 and bottleneck summary.
-
