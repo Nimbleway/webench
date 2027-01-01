@@ -84,18 +84,18 @@ Do not publish a win/loss until both are done.
 
 ## Continue Command
 
-After both keys are available:
+Run this whenever a missing key lands:
 
 ```sh
 /private/tmp/okr3_continue_after_keys.sh
 ```
 
-The script will:
+The script is staged, so it can make partial progress:
 
-1. Judge the paired Exa Search/Research answers.
-2. Freeze labels with `webench router freeze-labels`.
-3. Audit labels with `question-generation audit-labels`.
-4. Run the Nimble MCP competitor baseline.
-5. Extract assistant choices.
-6. Run `webench router tool-choice`.
-7. Print the final precision/recall/F1 and bottleneck summary.
+1. With `VALAR_API_KEY`, it judges paired Exa Search/Research answers.
+2. It freezes labels with `webench router freeze-labels`.
+3. It audits labels with `question-generation audit-labels`.
+4. With `NIMBLE_API_KEY`, it runs the Nimble MCP competitor baseline.
+5. It extracts assistant choices.
+6. It runs `webench router tool-choice`.
+7. It prints the final precision/recall/F1 and bottleneck summary.
