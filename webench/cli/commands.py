@@ -42,9 +42,12 @@ from webench.cli.settings import (
     ReleaseReport,
     ReleaseRun,
     Router,
+    RouterAssistantChoices,
     RouterBuild,
     RouterE2E,
     RouterEval,
+    RouterFreezeLabels,
+    RouterToolChoice,
     Run,
     Site,
     SiteExport,
@@ -431,6 +434,12 @@ class Commands:
             return self.router_eval(cmd.eval)
         if cmd.e2e is not None:
             return self.router_e2e(cmd.e2e)
+        if cmd.tool_choice is not None:
+            return self.router_tool_choice(cmd.tool_choice)
+        if cmd.freeze_labels is not None:
+            return self.router_freeze_labels(cmd.freeze_labels)
+        if cmd.assistant_choices is not None:
+            return self.router_assistant_choices(cmd.assistant_choices)
         build = subcommand(cmd, RouterBuild)
         if build.plan_providers is not None:
             return self.plan_providers(build.plan_providers)
@@ -572,6 +581,65 @@ class Commands:
         for line in router_e2e_lines(out.result):
             print(line)
         print(f"wrote {out.file}")
+        return 0
+
+    def router_tool_choice(self, cmd: RouterToolChoice) -> int:
+        request = self.api.RouterToolChoiceRequest(
+            candidate=resolve(self.root, cmd.candidate),
+            labels=resolve(self.root, cmd.labels),
+            assistant_choices=resolve(self.root, cmd.assistant_choices) if cmd.assistant_choices else None,
+            release=resolve(self.root, cmd.release),
+            out=resolve(self.root, cmd.out) if cmd.out is not None else None,
+            seed=cmd.seed,
+            resamples=cmd.resamples,
+        )
+        out = self.api.router_tool_choice(request)
+        for result in out.result.results:
+            s = result.score
+            low, high = s.macro_f1_ci95
+            print(
+                f"{result.policy:<12} n={s.n:<4} accuracy={s.accuracy:.3f} "
+                f"macro_f1={s.macro_f1:.3f} [{low:.3f}, {high:.3f}]"
+            )
+        for comparison in out.result.comparisons:
+            low, high = comparison.macro_f1_delta_ci95
+            print(
+                f"{comparison.policy:<12} vs assistant: "
+                f"delta_f1={comparison.macro_f1_delta_vs_assistant:+.3f} "
+                f"[{low:+.3f}, {high:+.3f}] {comparison.conclusion}; "
+                f"next: {comparison.next_action}"
+            )
+        if out.result.left_out:
+            print(f"left out: {out.result.left_out}")
+        print(f"wrote {out.file}")
+        return 0
+
+    def router_freeze_labels(self, cmd: RouterFreezeLabels) -> int:
+        request = self.api.FreezeLabelsRequest(
+            run=resolve(self.root, cmd.run),
+            out=resolve(self.root, cmd.out),
+            report=resolve(self.root, cmd.report) if cmd.report is not None else None,
+            scorer_version=cmd.scorer_version,
+            search_config=cmd.search_config,
+            research_config=cmd.research_config,
+            min_margin=cmd.min_margin,
+            seed=cmd.seed,
+        )
+        out = self.api.freeze_labels(request)
+        print(f"{out.labels}: {out.result.rows_written} labels; {out.result.by_label}; left out {out.result.left_out}")
+        print(f"wrote {out.report}")
+        return 0
+
+    def router_assistant_choices(self, cmd: RouterAssistantChoices) -> int:
+        request = self.api.AssistantChoicesRequest(
+            run=resolve(self.root, cmd.run),
+            out=resolve(self.root, cmd.out),
+            report=resolve(self.root, cmd.report) if cmd.report is not None else None,
+            config=cmd.config,
+        )
+        out = self.api.assistant_choices(request)
+        print(f"{out.choices}: {out.result.rows_written} choices; {out.result.by_tool}; left out {out.result.left_out}")
+        print(f"wrote {out.report}")
         return 0
 
     def _later_plans(self, later: list[Any]) -> None:

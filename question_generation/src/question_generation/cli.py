@@ -18,7 +18,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from question_generation import builds, fit, hard, locations, merge, overlap, recipes
+from question_generation import builds, fit, hard, label_audit, locations, merge, overlap, recipes, request_selection
 from question_generation.assistants import Assistants
 from question_generation.llm import API_KEYS, LLM, Spend
 from question_generation.modes import CATEGORIES, MODES
@@ -66,6 +66,10 @@ def parser() -> argparse.ArgumentParser:
         "--exclude-runs", nargs="*", type=Path, default=[], help="skip pages these runs' questions came from"
     )
     ap.add_argument("--reselect", nargs="*", type=Path, default=None, help="merge these run folders and select again")
+    ap.add_argument("--max-usd", type=float, default=None, help="start no model work once known spend reaches this")
+    ap.add_argument(
+        "--dry-run", action="store_true", help="read feeds and pages, then print the plan without model calls"
+    )
     return ap
 
 
@@ -118,7 +122,41 @@ def merge_parser() -> argparse.ArgumentParser:
     return ap
 
 
-SUBCOMMANDS = {"feeds": feeds_parser, "fit": fit_parser, "hard": hard_parser, "merge": merge_parser}
+def rank_requests_parser() -> argparse.ArgumentParser:
+    """`rank-requests`: select real-task seeds before any model call. No key and no paid call."""
+    ap = argparse.ArgumentParser(prog="question-generation rank-requests", description=rank_requests_parser.__doc__)
+    ap.add_argument("--requests", type=Path, required=True, help="JSON Lines with id, query, tool and category")
+    ap.add_argument("--out", type=Path, required=True, help="selected request rows, still private")
+    ap.add_argument("--report", type=Path, required=True, help="private-safe report with scores and no request text")
+    ap.add_argument("--limit", type=positive, default=80, help="maximum selected requests")
+    ap.add_argument("--per-tool", type=positive, default=None, help="maximum selected requests per tool")
+    ap.add_argument(
+        "--profile",
+        choices=request_selection.PROFILES,
+        default="balanced",
+        help="selection idea to test before paid generation",
+    )
+    ap.add_argument("--seed", type=int, default=41)
+    return ap
+
+
+def audit_labels_parser() -> argparse.ArgumentParser:
+    """`audit-labels`: check offline labels before they train or evaluate routers. No key and no paid call."""
+    ap = argparse.ArgumentParser(prog="question-generation audit-labels", description=audit_labels_parser.__doc__)
+    ap.add_argument("--questions", type=Path, required=True, help="JSON Lines with frozen label_validation blocks")
+    ap.add_argument("--report", type=Path, required=True, help="JSON audit report")
+    ap.add_argument("--min-margin", type=float, default=0.02, help="minimum absolute quality margin for a clear label")
+    return ap
+
+
+SUBCOMMANDS = {
+    "feeds": feeds_parser,
+    "fit": fit_parser,
+    "hard": hard_parser,
+    "merge": merge_parser,
+    "rank-requests": rank_requests_parser,
+    "audit-labels": audit_labels_parser,
+}
 
 
 def command(argv: list[str]) -> argparse.Namespace:
@@ -248,6 +286,33 @@ def run_feeds(args: argparse.Namespace) -> None:
         sys.exit(f"{args.out}: no feed gave an event")
 
 
+def run_rank_requests(args: argparse.Namespace) -> None:
+    """Score and select request seeds without keys or model calls."""
+    try:
+        rows = request_selection.load(args.requests)
+    except request_selection.InvalidRequest as ex:
+        sys.exit(str(ex))
+    scored = [request_selection.score(row, args.profile) for row in rows]
+    chosen = request_selection.choose(scored, limit=args.limit, per_tool=args.per_tool, seed=args.seed)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text("".join(json.dumps(r.row) + "\n" for r in chosen))
+    args.report.write_text(json.dumps(request_selection.report(scored, chosen, args.profile), indent=1))
+    print(f"{args.out}: {len(chosen)} of {len(rows)} requests selected; no model calls")
+
+
+def run_audit_labels(args: argparse.Namespace) -> None:
+    """Write the label audit report and fail when labels are unsafe."""
+    rows = label_audit.read_jsonl(args.questions)
+    result = label_audit.audit(rows, min_margin=args.min_margin)
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    args.report.write_text(json.dumps(label_audit.report(result), indent=1))
+    status = "PASS" if result.passed else "FAIL"
+    print(f"{args.report}: {status}; {result.rows} rows checked; no model calls")
+    if not result.passed:
+        sys.exit(1)
+
+
 def run_build(args: argparse.Namespace) -> None:
     """A build or a re-selection."""
     if not args.v1_data:
@@ -256,7 +321,8 @@ def run_build(args: argparse.Namespace) -> None:
         rep = reselect(args.reselect, args.out, args.v1_data)
         print(json.dumps(rep["totals"], indent=1), flush=True)
         return
-    require_keys()
+    if not args.dry_run:
+        require_keys()
     opts = Options(
         mode=args.mode,
         out=args.out,
@@ -269,16 +335,31 @@ def run_build(args: argparse.Namespace) -> None:
         exclude_runs=args.exclude_runs,
         recipe=args.recipe_file,
         events=args.events,
+        max_usd=args.max_usd,
+        dry_run=args.dry_run,
     )
     try:
         rep = asyncio.run(run(opts))
     except NoEvents as ex:
         sys.exit(str(ex))
-    print(json.dumps(rep["totals"], indent=1), f"categories go: {rep['categories_go']}/{len(CATEGORIES)}", flush=True)
+    if args.dry_run:
+        print(json.dumps(rep, indent=1), flush=True)
+    else:
+        print(
+            json.dumps(rep["totals"], indent=1), f"categories go: {rep['categories_go']}/{len(CATEGORIES)}", flush=True
+        )
 
 
 def main() -> None:
     """Parse the command line and run it."""
     load_dotenv(Path.cwd() / ".env")
     args = command(sys.argv[1:])
-    {"build": run_build, "feeds": run_feeds, "fit": run_fit, "hard": run_hard, "merge": run_merge}[args.command](args)
+    {
+        "build": run_build,
+        "feeds": run_feeds,
+        "fit": run_fit,
+        "hard": run_hard,
+        "merge": run_merge,
+        "rank-requests": run_rank_requests,
+        "audit-labels": run_audit_labels,
+    }[args.command](args)
