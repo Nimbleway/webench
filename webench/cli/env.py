@@ -3,6 +3,8 @@
 import os
 from pathlib import Path
 
+from webench.api.models import WEBROUTER_CACHE_SETTING
+
 
 def parse_env_file(path: Path) -> dict[str, str]:
     """``KEY=value`` lines; blank lines, comments and ``export`` prefixes allowed; surrounding quotes dropped."""
@@ -23,8 +25,11 @@ def env_files(root: Path, home: Path | None = None) -> list[Path]:
 
 
 def run_env(root: Path, home: Path | None = None) -> dict[str, str]:
-    """The environment a command runs in: this process's, with the key files filled in underneath it."""
+    """The environment a command runs in: this process's, with the key files filled in underneath it. WebRouter's own
+    answer cache is left out, so no later export of this environment switches it back on (``api.runtime``)."""
     merged: dict[str, str] = {}
     for path in env_files(root, home):
         merged |= parse_env_file(path)
-    return merged | dict(os.environ)
+    merged |= os.environ
+    merged.pop(WEBROUTER_CACHE_SETTING, None)
+    return merged

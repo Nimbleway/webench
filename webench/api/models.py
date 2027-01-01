@@ -12,6 +12,9 @@ from webench.models import Record, Split, Tool, Vertical
 Env = Mapping[str, str]
 """The merged environment the CLI passes in (process env over ~/.config/webrouter/*.env and the repo's .env)."""
 
+WEBROUTER_CACHE_SETTING = "WEB_ROUTER_CACHE"
+"""WebRouter's own answer cache. No command runs with it: a cached reply has no raw body to judge and no price."""
+
 ExitCode = Literal[0, 1, 2]
 """0: everything asked was done. 1: it ran, but left work undone. 2: nothing ran (usage or setup error)."""
 

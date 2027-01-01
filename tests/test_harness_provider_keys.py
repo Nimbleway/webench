@@ -15,7 +15,7 @@ from web_router.constants import (
     RESEARCH_ENV_BY_PROVIDER,
 )
 from web_router.constants_live_data import EXTRACT_ALT_ENV_BY_PROVIDER
-from web_router.routing.data_driven.methods import shipped_methods
+from webrouter_data_driven.methods import shipped_methods
 
 from tests.harness_fakes import KEYS, WEBROUTER, FakeAgent, FakeEnvironment, make_root, plan_for
 from webench.api.harness_run import ask_harness

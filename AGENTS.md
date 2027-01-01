@@ -307,7 +307,7 @@ uv run webench router build plan-tools --datasets <folder or s3://bucket/prefix>
 - **`--results`** is checked before anything is built: `--out` itself or a folder inside it is refused. At the end it
   gets `candidate.json` and the files it lists, nothing else in `--out`: with `index.json` when the build succeeded,
   without one when it failed, so a failed build never looks finished.
-- **Features** are web_router's own (`web_router.routing.data_driven.features`, the pinned version).
+- **Features** are the router's own (`webrouter_data_driven.features`, the pinned version).
 - **Never commit training data:** rows may name people, so a bad row is reported by file, line, field and error type
   only. CI guards the table's bytes with a small golden fixture (`tests/data/router/`); the parity test runs only with
   `WEBENCH_V1_DATASETS` pointing at the V1 inputs: the table must equal the shipped one byte for byte.
@@ -317,7 +317,7 @@ uv run webench router build plan-tools --datasets <folder or s3://bucket/prefix>
 `uv sync --extra train` installs the fitting libraries. `webench router build plan-depth` takes the same flags as
 `plan-tools` and writes `stage2.json`. Its `[stage2]` settings name V1 inputs under `data/` and question runs under
 `v2/<run>/kept.jsonl`, all pinned by one dataset manifest. Held-out run questions are used only for de-duplication.
-The model uses WebRouter's features and word/pair splitter. Before writing, every training probability must match
+The model uses `webrouter-data-driven`'s features and word/pair splitter. Before writing, every training probability must match
 WebRouter's loaded export within 1e-9. The candidate records the fitting library versions.
 
 ```sh
@@ -355,7 +355,7 @@ refused, since a row runs on the question alone. A board written before the reco
 with `webench board`, which needs no vendor call.
 
 The builder emits the measured tiers in release order, followed by unchanged Extract and Browse rows from the
-previous table (the installed WebRouter table by default). The candidate records the board digests in argument order,
+previous table (the installed `webrouter-data-driven` table by default). The candidate records the board digests in argument order,
 the vendor settings and previous table digests, scorer, newest board date, and measured and carried row counts,
 with the carried arms by name (`carried_arms`) and the WebRouter release they came from (`carried_from_version`: the
 baseline's under `release run`, the installed one's by default, none for a `--previous` file).

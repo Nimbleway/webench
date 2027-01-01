@@ -10,7 +10,7 @@ import json
 from collections import Counter
 from datetime import date
 
-from web_router.routing.data_driven.features import featurize
+from webrouter_data_driven.features import featurize
 
 from webench.errors import UnknownTrainingSource
 from webench.models import Record

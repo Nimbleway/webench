@@ -248,7 +248,7 @@ class PlanProviders(BaseModel):
 
     boards: list[str] = Field(min_length=1, description="Judged board JSON files or run folders, local or s3://.")
     previous: Path | None = Field(
-        default=None, description="Previous method table; defaults to WebRouter's installed table."
+        default=None, description="Previous method table; defaults to the installed webrouter-data-driven table."
     )
     out: Path = Field(description="The candidate folder to write.")
     release: Path = Field(default=Path("release.toml"), description="The release settings.")

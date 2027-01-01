@@ -19,11 +19,11 @@ from webench.release import read_release
 ROOT = Path(__file__).resolve().parents[1]
 DATASETS_ENV = "WEBENCH_V1_DATASETS"
 SHIPPED_TOOL_TABLE_SHA256 = "6e993a376dd4269068b3e36dcdced9474f702453238d4145b73ec2e3bb7c8170"
-"""web_router's ``data/data_driven/tool_table.json`` (table 0.1.1, trained 2026-11-24)."""
+"""webrouter-data-driven's ``data/tool_table.json`` (table 0.1.1, trained 2026-11-24)."""
 
 
-def test_the_pinned_sha256_is_the_table_the_installed_web_router_ships() -> None:
-    shipped = files("web_router") / "data" / "data_driven" / "tool_table.json"
+def test_the_pinned_sha256_is_the_table_the_installed_router_ships() -> None:
+    shipped = files("webrouter_data_driven") / "data" / "tool_table.json"
     assert sha256_hex(shipped.read_bytes()) == SHIPPED_TOOL_TABLE_SHA256
 
 

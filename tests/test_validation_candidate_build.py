@@ -11,7 +11,7 @@ from threading import Barrier, Event
 from typing import Any
 
 import pytest
-from web_router.routing.data_driven import table as web_router_table
+from webrouter_data_driven import table as web_router_table
 
 from tests.storage_fakes import MemoryStore
 from tests.validation_fakes import (
@@ -37,7 +37,14 @@ from webench.errors import (
 from webench.hashing import file_sha256, sha256_hex
 from webench.storage import upload_folder
 from webench.validation import candidate_build, wheels
-from webench.validation.candidate_build import Baseline, BuiltCandidate, Package, build_candidate, record_candidate
+from webench.validation.candidate_build import (
+    TABLES_PACKAGE,
+    Baseline,
+    BuiltCandidate,
+    Package,
+    build_candidate,
+    record_candidate,
+)
 from webench.validation.pypi import PyPI
 
 
@@ -63,13 +70,13 @@ def test_the_candidates_files_replace_the_baselines_and_the_manifest_names_their
     assert built.build.replaced["tool_table.json"].new_sha256 == sha256_hex(golden)
 
 
-def test_the_built_manifest_loads_in_web_routers_own_reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_built_manifest_loads_in_the_routers_own_reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     wheels = FakeWheels()
     built = build(tmp_path, candidate_folder(tmp_path / "candidate"), wheels=wheels)
-    package = tmp_path / "installed" / "web_router"
-    (package / "data" / "data_driven").mkdir(parents=True)
+    package = tmp_path / "installed" / "webrouter_data_driven"
+    (package / "data").mkdir(parents=True)
     for name, data in wheels.last_tree().items():
-        (package / "data" / "data_driven" / name).write_bytes(data)
+        (package / "data" / name).write_bytes(data)
     monkeypatch.setattr(importlib.resources, "files", lambda _: package)
     web_router_table.shipped_table.cache_clear()
     try:
@@ -424,9 +431,9 @@ def test_wheel_smoke_loads_each_optional_table_the_release_names(loader: str, mo
     def bad_model() -> None:
         raise ValueError("unusable table")
 
-    monkeypatch.setattr(f"web_router.routing.data_driven.{loader}", bad_model)
+    monkeypatch.setattr(f"webrouter_data_driven.{loader}", bad_model)
     with pytest.raises(ValueError, match="unusable table"):
-        exec(wheels.SMOKES["webrouter"], {})  # noqa: S102 (the same constant script run in the isolated wheel)
+        exec(wheels.SMOKES[TABLES_PACKAGE], {})  # noqa: S102 (the same constant script run in the isolated wheel)
 
 
 def test_building_a_candidate_shows_no_key_to_the_code_it_runs(monkeypatch: pytest.MonkeyPatch) -> None:

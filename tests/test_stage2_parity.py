@@ -9,8 +9,8 @@ from importlib.resources import files
 from pathlib import Path
 
 import pytest
-from web_router.routing.data_driven import stage2 as runtime
-from web_router.routing.data_driven.stage2_features import featurize_stage2
+from webrouter_data_driven import stage2 as runtime
+from webrouter_data_driven.stage2_features import featurize_stage2
 
 from tests.router_fakes import manifest_toml
 from webench.hashing import sha256_hex
@@ -47,7 +47,7 @@ def shipped_release(folder: Path) -> Path:
 
 
 def test_the_pinned_stage2_is_the_model_the_installed_router_ships() -> None:
-    data = (files("web_router") / "data/data_driven/stage2.json").read_bytes()
+    data = (files("webrouter_data_driven") / "data/stage2.json").read_bytes()
     assert sha256_hex(data) == "5068a158d3c9cd5a23b6525c5047e448548a1aa2a8a60b47839474613afd23c3"
 
 
@@ -84,7 +84,7 @@ def test_historical_features_reproduce_the_shipped_probabilities(
         patched.setattr(stage2_fit, "featurize_stage2", historical_features)
         patched.setattr(runtime, "featurize_stage2", historical_features)
         fitted = stage2_fit.fit_stage2(rows, config)
-    shipped_data = json.loads((files("web_router") / "data/data_driven/stage2.json").read_bytes())
+    shipped_data = json.loads((files("webrouter_data_driven") / "data/stage2.json").read_bytes())
     shipped = runtime.checked_stage2(shipped_data)
     model = runtime.checked_stage2(fitted.model_dump())
     assert len(rows) == 4783

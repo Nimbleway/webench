@@ -10,8 +10,8 @@ from sklearn.exceptions import ConvergenceWarning
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import OneHotEncoder
-from web_router.routing.data_driven.stage2 import words_and_pairs
-from web_router.routing.data_driven.stage2_features import featurize_stage2
+from webrouter_data_driven.stage2 import words_and_pairs
+from webrouter_data_driven.stage2_features import featurize_stage2
 
 from webench.errors import Stage2FitFailed
 from webench.release import Stage2Release

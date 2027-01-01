@@ -14,7 +14,7 @@ from typing import Any, cast
 from webench import config, llm
 from webench.answer_writer import AnswerWriter
 from webench.api.key_probe import Search, Searcher
-from webench.api.models import Env
+from webench.api.models import WEBROUTER_CACHE_SETTING, Env
 from webench.models import Vertical
 from webench.ports import Clock, Sleeper
 from webench.scoring.checks.models import ModelClient, production_models
@@ -57,9 +57,11 @@ def _export(env: Env) -> None:
     A setting of WebRouter's own (``WEB_ROUTER_*``) counts from the shell only.
 
     The CLI does this once, before a command loads anything: the server masks credentials in its reply, so with
-    ``results_as`` ``server_reply`` a later export would change the configs' hashes halfway through the command."""
+    ``results_as`` ``server_reply`` a later export would change the configs' hashes halfway through the command.
+    WebRouter's own answer cache is switched off: a cached reply has no raw body for the judge to read and no price."""
     os.environ.update({name: value for name, value in env.items() if not name.startswith("WEB_ROUTER_")})
     os.environ.update({read: env[name] for name, read in _WEBROUTER_NAMES.items() if name in env and read not in env})
+    os.environ.pop(WEBROUTER_CACHE_SETTING, None)
 
 
 def _search_timeouts(configs: config.VendorConfigs) -> dict[str, dict[str, Any]]:

@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from web_router.routing.contract import RouteRequest
-from web_router.routing.data_driven import DataDrivenRouter
+from webrouter_data_driven import DataDrivenRouter
+from webrouter_data_driven.wire import Request
 
 from tests.router_fakes import RELEASE_TOML, row, write_datasets, write_jsonl, write_manifest, write_release
 from webench.api.router_build import BuildToolTableRequest, build_stage2, build_tool_table
@@ -508,9 +508,7 @@ def test_pick_tool_ranks_as_webrouters_data_driven_router() -> None:
         "Write a detailed report on every bank that failed since 2000",
     ]
     for query in queries:
-        expected = router._ranked(router.table.row(query), RouteRequest(prompt=query, candidates=(), deadline_s=60.0))[
-            0
-        ]
+        expected = router._ranked(router.table.row(query), Request(prompt=query, candidates=()))[0]
         assert pick_tool(router.table, query) == expected
 
 

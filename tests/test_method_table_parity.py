@@ -7,7 +7,7 @@ from importlib.resources import files
 from pathlib import Path
 
 import pytest
-from web_router.constants_data_driven import DATA_DRIVEN_DATA_DIR
+from webrouter_data_driven.constants import DATA_DRIVEN_DATA_DIR
 
 from tests.method_table_fakes import ROOT
 from webench import api
@@ -20,7 +20,7 @@ from webench.router.method_table import method_table, previous_table
 
 SITE_SHA256 = "9716fca8e03230300ccdb8a193f114667b75dc7ec51030f8ae23a97236ca6960"
 SHIPPED_SHA256 = "5121eeb8c4166d12aa684926676a6b852754598b31edec3d0de2424869507b2a"
-SHIPPED = files("web_router").joinpath(*DATA_DRIVEN_DATA_DIR, "method_table.json")
+SHIPPED = files("webrouter_data_driven").joinpath(*DATA_DRIVEN_DATA_DIR, "method_table.json")
 FIRECRAWL = "firecrawl.search@base"
 
 

@@ -14,7 +14,8 @@ dependencies = [
     "pydantic>=2.9",
     "pydantic-settings>=2.7",
     "web-evals[litellm]",
-    "webrouter==0.19.0",
+    "webrouter==0.20.0",
+    "webrouter-data-driven==0.2.0",  # the data-driven router and its tables; = the version webrouter pins
 ]
 
 [project.optional-dependencies]
@@ -66,6 +67,8 @@ max-statements = 50
 
 [tool.ruff.lint.isort]
 split-on-trailing-comma = false
+# webrouter_data_driven/ in this repo is that package's project folder, not the installed package
+known-third-party = ["webrouter_data_driven"]
 
 [tool.mypy]
 python_version = "3.12"
