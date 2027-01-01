@@ -22,12 +22,14 @@ import random
 import statistics
 from collections import Counter
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
-from webench.errors import NotAPairedRun, ReportOverwritesInput
+from webench.errors import NotAPairedRun, ReportOverwritesInput, ThresholdSweepUnavailable
 from webench.hashing import sha256_hex
 from webench.metrics import total_cost_usd
 from webench.models import ManifestVendorConfig, Response, asked
+from webench.paths import is_within
 from webench.release import parse_release, read_release_bytes
 from webench.report.board import RunData, load_run
 from webench.router.candidate import CANDIDATE_FILE, candidate_lock, read_candidate, write_atomically
@@ -40,8 +42,9 @@ from webench.router.e2e_models import (
     RouterE2EOutcome,
     RouterE2ERequest,
     Side,
+    ThresholdSweep,
 )
-from webench.router.eval import ROUTER_EVAL_FILE, RouterName, load_routers
+from webench.router.eval import ROUTER_EVAL_FILE, RouterName, Routers, load_routers
 from webench.rules import fully_correct, response_quality
 from webench.stats import PairedDiff, paired_bootstrap
 from webench.store import RunFolder
@@ -63,6 +66,7 @@ __all__ = [
     "router_e2e",
     "score_policies",
     "side",
+    "threshold_sweep",
 ]
 
 ROUTER_E2E_FILE = "router_e2e.json"
@@ -165,6 +169,35 @@ def score_policies(
     return [_policy(name, pairs, picks, seed=seed, resamples=resamples) for name, picks in every.items()]
 
 
+def _sweep_picks(pairs: Sequence[Pair], routers: Routers, threshold: float) -> dict[str, Side]:
+    """Route each pair after changing only the depth model's research threshold."""
+    if routers.depth is None:
+        raise ThresholdSweepUnavailable("threshold sweep needs a candidate with stage2.json")
+    swept = Routers(table=routers.table, depth=replace(routers.depth, threshold=threshold))
+    return {p.prompt_id: side(swept.route(p.query)["two_stage"]) for p in pairs}
+
+
+def threshold_sweep(
+    pairs: Sequence[Pair], routers: Routers, thresholds: Sequence[float], *, seed: int, resamples: int
+) -> tuple[ThresholdSweep, ...]:
+    """Score Router 1 over alternate research thresholds, without changing the candidate or making calls."""
+    rows = []
+    for threshold in thresholds:
+        if not 0 < threshold < 1:
+            raise ThresholdSweepUnavailable(f"threshold sweep value {threshold:g} is outside 0 < threshold < 1")
+        name = f"two_stage@{threshold:g}"
+        picks = _sweep_picks(pairs, routers, threshold)
+        rows.append(
+            ThresholdSweep(
+                router="two_stage",
+                threshold=threshold,
+                policy=_policy(name, pairs, picks, seed=seed, resamples=resamples),
+                random_split=random_split(pairs, picks, router=name, seed=seed, resamples=resamples),
+            )
+        )
+    return tuple(rows)
+
+
 def random_split(
     pairs: Sequence[Pair], picks: Mapping[str, Side], *, router: str, seed: int, resamples: int
 ) -> RandomSplit:
@@ -240,10 +273,7 @@ def _check_report_path(out: Path, request: RouterE2ERequest, folder: RunFolder) 
     if destination.parent.samefile(request.candidate) and destination.name.casefold() == ROUTER_EVAL_FILE.casefold():
         raise ReportOverwritesInput(f"--out {out} is reserved for the candidate's router evaluation")
     for directory in reserved_dirs:
-        resolved = directory.resolve()
-        if destination.is_relative_to(resolved) or (
-            directory.exists() and any(parent.exists() and parent.samefile(directory) for parent in destination.parents)
-        ):
+        if is_within(out, directory):
             raise ReportOverwritesInput(f"--out {out} is in the reserved run directory {directory}")
     inputs = [
         folder.manifest,
@@ -257,9 +287,7 @@ def _check_report_path(out: Path, request: RouterE2ERequest, folder: RunFolder) 
     if candidate:
         inputs.extend(request.candidate / name for name in (*candidate.files, *candidate.evaluations))
     for source in inputs:
-        if destination == source.resolve() or (
-            destination.exists() and source.exists() and destination.samefile(source)
-        ):
+        if is_within(out, source):
             raise ReportOverwritesInput(
                 f"--out {out} refers to the scoring input {source}; choose a separate report file"
             )
@@ -306,6 +334,9 @@ def router_e2e(request: RouterE2ERequest) -> RouterE2EOutcome:
         random_splits=tuple(
             random_split(pairs, picks, router=name, seed=seed, resamples=resamples) for name, picks in routed.items()
         ),
+        threshold_sweep=threshold_sweep(pairs, routers, request.threshold_sweep, seed=seed, resamples=resamples)
+        if request.threshold_sweep
+        else (),
     )
     out.parent.mkdir(parents=True, exist_ok=True)  # --out may name a folder that isn't there yet
     with candidate_lock(request.candidate):

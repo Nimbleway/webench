@@ -18,13 +18,15 @@ def rows_at(body: Any, *path: str) -> list[dict[str, Any]]:
     return [row for row in node if isinstance(row, dict)] if isinstance(node, list) else []
 
 
-def search_results(rows: list[dict[str, Any]], url: str, *content: str) -> list[SearchResult]:
-    """Each row as a ``SearchResult``: its ``title``, its ``url`` field, and the first non-empty ``content`` field."""
+def search_results(rows: list[dict[str, Any]], url: str, *content: str, date: str | None = None) -> list[SearchResult]:
+    """Each row as a ``SearchResult``: its ``title``, its ``url`` field, the first non-empty ``content`` field, and its
+    ``date`` field when the vendor has one and it is text."""
     return [
         SearchResult(
             title=row.get("title") or "",
             url=row.get(url) or "",
             content=next((text for field in content if (text := row.get(field))), ""),
+            published_date=published if date and isinstance(published := row.get(date), str) else None,
         )
         for row in rows
     ]

@@ -64,7 +64,15 @@ def runtime(router: KillableRouter) -> api.Runtime:
     async def tools(env: Mapping[str, str], configs: VendorConfigs) -> AsyncIterator[Mapping[Vertical, ToolAdapter]]:
         writer = AnswerWriter(configs.answer_writer, completion=FakeCompletion(), cost=lambda _: 0.001)
         http = FakeHttp(FakeHttpResponse(200, JINA_BODY))
-        yield build_tools(CallContext(router=router, http=http, answer_writer=writer, price_for=price_for))
+        yield build_tools(
+            CallContext(
+                router=router,
+                http=http,
+                answer_writer=writer,
+                price_for=price_for,
+                results_as=configs.answer_writer.results_as,
+            )
+        )
 
     return api.Runtime(
         tools=tools,
@@ -118,3 +126,14 @@ def test_run_kill_resume_judge_board(root: Path) -> None:
         assert row["quality"] is not None
     assert [c["pairing"] for c in board["comparisons"]] == ["all_asked", "both_scored"]  # low against high
     assert ENV["EXA_API_KEY"] not in (run_dir / "summary.md").read_text()
+
+
+def test_the_answer_writer_is_estimated_from_past_runs_that_read_results_the_same_way(root: Path) -> None:
+    req = api.RunRequest(tool="search", suite="v2-search", limit=PROMPTS, vendor_configs=CONFIGS)
+    api.run(root, req, ENV, runtime(KillableRouter()))
+    longer = req.model_copy(update={"limit": PROMPTS + 1})
+    assert api.plan(root, longer, ENV).answer_writer_estimated_cost_source == "past runs"
+
+    configs = root / "vendor_configs.toml"
+    configs.write_text(configs.read_text().replace('results_as = "page_starts"', 'results_as = "server_reply"'))
+    assert api.plan(root, longer, ENV).answer_writer_estimated_cost_source != "past runs"

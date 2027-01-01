@@ -3,6 +3,7 @@ builder."""
 
 import importlib.resources
 import json
+import sys
 import tarfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -25,6 +26,7 @@ from tests.validation_fakes import (
 )
 from webench.errors import (
     BaselineCannotRead,
+    BaselineIgnoresArrivals,
     BaselineUnavailable,
     CandidateBuildFailed,
     CandidateFolderUnusable,
@@ -35,7 +37,7 @@ from webench.errors import (
 from webench.hashing import file_sha256, sha256_hex
 from webench.storage import upload_folder
 from webench.validation import candidate_build, wheels
-from webench.validation.candidate_build import BuiltCandidate, Package, build_candidate, record_candidate
+from webench.validation.candidate_build import Baseline, BuiltCandidate, Package, build_candidate, record_candidate
 from webench.validation.pypi import PyPI
 
 
@@ -101,6 +103,24 @@ def test_a_file_the_baseline_cannot_read_is_refused(tmp_path: Path) -> None:
     folder = candidate_folder(tmp_path / "candidate", {"stage2.json": b"{}"})
     with pytest.raises(BaselineCannotRead, match="stage2.json"):
         build(tmp_path, folder)
+
+
+def test_arrival_times_are_refused_over_a_baseline_whose_router_ignores_them(tmp_path: Path) -> None:
+    timed = candidate_folder(tmp_path / "timed", {"method_table.json": b'{"rows": [{"arrivals_s": [1.0, null]}]}'})
+    untimed = candidate_folder(tmp_path / "untimed", {"method_table.json": b'{"rows": [{}]}'})
+    source = FakeBaseline(names=("method_table.json",))
+    old = source.fetch("0.18.0", tmp_path / "old")
+    reads = source.fetch("0.18.0", tmp_path / "new")
+    (reads.data.parents[1] / "methods.py").write_text('ARRIVALS = "arrivals_s"\n')
+
+    def built(folder: Path, baseline: Baseline) -> BuiltCandidate:
+        return build_candidate(
+            str(folder), baseline, cache=tmp_path / "cache", allow_identical=False, ports=ports(wheels=FakeWheels())
+        )
+
+    with pytest.raises(BaselineIgnoresArrivals, match="webrouter 0.18.0's router ignores"):
+        built(timed, old)
+    assert built(untimed, old).build.replaced and built(timed, reads).build.replaced
 
 
 def test_a_candidate_file_that_differs_from_candidate_json_is_refused(tmp_path: Path) -> None:
@@ -407,6 +427,15 @@ def test_wheel_smoke_loads_each_optional_table_the_release_names(loader: str, mo
     monkeypatch.setattr(f"web_router.routing.data_driven.{loader}", bad_model)
     with pytest.raises(ValueError, match="unusable table"):
         exec(wheels.SMOKES["webrouter"], {})  # noqa: S102 (the same constant script run in the isolated wheel)
+
+
+def test_building_a_candidate_shows_no_key_to_the_code_it_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A command exports the key files, and a wheel's build runs the code of packages it downloads."""
+    monkeypatch.setenv("EXA_API_KEY", "dummy-key-of-a-vendor")
+    monkeypatch.setenv("AWS_PROFILE", "a-profile")
+    monkeypatch.setenv("BUILD_FLAG", "kept")
+    script = "import os; print([os.environ.get(n) for n in ('EXA_API_KEY', 'AWS_PROFILE', 'BUILD_FLAG')])"
+    assert wheels._run([sys.executable, "-c", script], 60, "a build").strip() == "[None, None, 'kept']"
 
 
 def test_replay_wheel_smoke_guards_the_candidate_import(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

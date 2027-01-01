@@ -19,6 +19,7 @@ class HarnessKind:
     cli: str
     settings_section: str
     model_key: str
+    cli_key: str  # the variable the CLI itself reads that key from
     launch: Callable[[str, str, ServerLaunch, Path, HarnessSettings], Launch]
     parse: Callable[[Iterable[str]], AgentRun]
 
@@ -29,11 +30,17 @@ HARNESSES: Mapping[Harness, HarnessKind] = MappingProxyType(
             cli="claude",
             settings_section="claude_code",
             model_key="ANTHROPIC_API_KEY",
+            cli_key="ANTHROPIC_API_KEY",
             launch=claude_code_launch,
             parse=parse_claude_code,
         ),
         "codex": HarnessKind(
-            cli="codex", settings_section="codex", model_key="OPENAI_API_KEY", launch=codex_launch, parse=parse_codex
+            cli="codex",
+            settings_section="codex",
+            model_key="OPENAI_API_KEY",
+            cli_key="CODEX_API_KEY",  # ``codex exec`` doesn't read OPENAI_API_KEY
+            launch=codex_launch,
+            parse=parse_codex,
         ),
     }
 )

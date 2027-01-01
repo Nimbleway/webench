@@ -1,9 +1,10 @@
-"""question-generation: build fresh WebBench questions, filter Research ones by fit, and merge builds into a set.
+"""question-generation: build fresh WebBench questions, filter them by fit and difficulty, and merge builds into a set.
 
 question-generation --mode smoke --out runs/smoke [--v1-data path/to/vertical_dataset/data]
 question-generation --reselect runs/pilot runs/pilot_weather --out runs/pilot_merged
 question-generation fit --run runs/research
 question-generation review --questions sets/mix --out sets/mix_reviewed
+question-generation hard --run runs/research --out runs/research_hard --max-usd 20
 question-generation merge --runs runs/search runs/research --per-tool 50 --seed 2025 --out sets/mix --exclude sets/old
 """
 
@@ -12,20 +13,22 @@ import asyncio
 import json
 import os
 import sys
+from collections import Counter
 from contextlib import ExitStack
 from datetime import date
 from pathlib import Path
 
 from dotenv import load_dotenv
 
-from question_generation import fit, locations, merge, overlap, recipes
+from question_generation import builds, fit, hard, locations, merge, overlap, recipes
 from question_generation import review as reviewing
+from question_generation.assistants import Assistants
 from question_generation.llm import API_KEYS, LLM, Spend
 from question_generation.modes import CATEGORIES, MODES
-from question_generation.pipeline import Options, reselect, run
+from question_generation.pages import fetch_pages, urls_of_row, with_feed_text
+from question_generation.pipeline import NoEvents, Options, ingest, reselect, run
 from question_generation.records import Json
-
-SUBCOMMANDS = ("fit", "merge", "review")
+from question_generation.selection import read_jsonl
 
 
 def positive(text: str) -> int:
@@ -36,11 +39,22 @@ def positive(text: str) -> int:
     return n
 
 
+def recipe_file(text: str) -> builds.BuildRecipe:
+    """A build recipe read from its file, or what is wrong with it."""
+    try:
+        return builds.load(Path(text))
+    except recipes.RecipeError as ex:
+        raise argparse.ArgumentTypeError(str(ex)) from ex
+
+
 def parser() -> argparse.ArgumentParser:
     """The build command line (no subcommand)."""
     ap = argparse.ArgumentParser(prog="question-generation", description=__doc__.splitlines()[0])
-    ap.add_argument("--mode", choices=MODES, default="smoke")
+    asks = ap.add_mutually_exclusive_group()
+    asks.add_argument("--mode", choices=MODES, default="smoke")
+    asks.add_argument("--recipe-file", type=recipe_file, default=None, help="a build recipe (TOML) in place of a mode")
     ap.add_argument("--out", type=Path, required=True, help="folder for events, candidates, kept rows and the report")
+    ap.add_argument("--events", type=Path, default=None, help="use the events `feeds` wrote here; read no feed")
     ap.add_argument(
         "--v1-data", type=Path, default=None, help="V1 dataset folder (*.jsonl): dedupe against it, style exemplars"
     )
@@ -58,12 +72,36 @@ def parser() -> argparse.ArgumentParser:
     return ap
 
 
+def feeds_parser() -> argparse.ArgumentParser:
+    """`feeds`: read the feeds and keep their dated events for a later build. No key and no model call."""
+    ap = argparse.ArgumentParser(prog="question-generation feeds", description=feeds_parser.__doc__)
+    what = ap.add_mutually_exclusive_group(required=True)
+    what.add_argument("--out", type=Path, help="folder for events.jsonl and feed_stats.json")
+    what.add_argument("--list", action="store_true", help="name every feed and its category, and read none")
+    which = ap.add_mutually_exclusive_group()
+    which.add_argument("--recipe-file", type=recipe_file, default=None, help="only the feeds this recipe asks for")
+    which.add_argument("--only", nargs="+", choices=sorted(builds.every_feed()), default=None, metavar="FEED")
+    ap.add_argument("--per-feed", type=positive, default=10, help="events taken per feed")
+    ap.add_argument("--seed", type=int, default=7)
+    return ap
+
+
 def fit_parser() -> argparse.ArgumentParser:
     """`fit`: estimate pages per Research question with both families; keep it only if both say 3 or more."""
     ap = argparse.ArgumentParser(prog="question-generation fit", description=fit_parser.__doc__)
     ap.add_argument("--run", required=True, help="build folder (path or s3://) holding kept.jsonl")
     ap.add_argument("--out", type=Path, default=None, help=f"folder for {fit.FIT_FILE} (default: the run folder)")
     ap.add_argument("--concurrency", type=positive, default=16, help="model calls at once")
+    return ap
+
+
+def hard_parser() -> argparse.ArgumentParser:
+    """`hard`: keep a question only if two assistants' own web searches each leave part of its answer unfound."""
+    ap = argparse.ArgumentParser(prog="question-generation hard", description=hard_parser.__doc__)
+    ap.add_argument("--run", type=Path, required=True, help="build folder holding kept.jsonl and events.jsonl")
+    ap.add_argument("--out", type=Path, required=True, help="folder for the hard questions; the same one goes on")
+    ap.add_argument("--max-usd", type=float, required=True, help="start no question once this command spent this much")
+    ap.add_argument("--concurrency", type=positive, default=4, help="questions at once")
     return ap
 
 
@@ -98,11 +136,19 @@ def review_parser() -> argparse.ArgumentParser:
     return ap
 
 
+SUBCOMMANDS = {
+    "feeds": feeds_parser,
+    "fit": fit_parser,
+    "hard": hard_parser,
+    "merge": merge_parser,
+    "review": review_parser,
+}
+
+
 def command(argv: list[str]) -> argparse.Namespace:
-    """The parsed command line, with `command` set to build, fit, merge or review."""
+    """The parsed command line, with `command` set to build or the subcommand."""
     if argv and argv[0] in SUBCOMMANDS:
-        parsers = {"fit": fit_parser, "merge": merge_parser, "review": review_parser}
-        args = parsers[argv[0]]().parse_args(argv[1:])
+        args = SUBCOMMANDS[argv[0]]().parse_args(argv[1:])
         args.command = argv[0]
         return args
     args = parser().parse_args(argv)
@@ -145,6 +191,37 @@ def run_fit(args: argparse.Namespace) -> None:
     failures = f"; {failed} estimates failed after {fit.ATTEMPTS} calls each and count as 0 pages" if failed else ""
     fits = f"{kept} of {len(rows)} Research questions need 3+ pages per both models"
     print(f"{path}: {fits}; ${spend.total():.2f}{failures}")
+
+
+def run_hard(args: argparse.Namespace) -> None:
+    """Try the run's questions and write the hard ones; exit 1 when some have no verdict yet."""
+    require_keys()
+    rows = hard.to_try(args.run)
+    spend = Spend()
+
+    async def go() -> list[hard.HardRow]:
+        got = await fetch_pages(sorted({url for r in rows for url in urls_of_row(r)}))
+        pages = with_feed_text(got.text, read_jsonl(args.run / "events.jsonl"))  # type: ignore[arg-type]
+        return await hard.filter_run(
+            Assistants(spend),
+            LLM(spend, args.concurrency),
+            args.run,
+            args.out,
+            pages,
+            concurrency=args.concurrency,
+            may_spend=lambda: spend.total() < args.max_usd,
+        )
+
+    try:
+        verdicts = asyncio.run(go())
+    except FileExistsError as ex:
+        sys.exit(str(ex))
+    reasons = Counter("hard" if v["hard"] else v["reason"] for v in verdicts)
+    by_stage = {stage: round(usd, 2) for stage, usd in spend.usd.items()}
+    print(f"{args.out}: {reasons['hard']} of {len(rows)} questions are hard; {dict(reasons)}")
+    print(f"${spend.total():.2f}: {by_stage}")
+    if left := len(rows) - len(verdicts) + reasons["error"]:
+        sys.exit(f"{left} questions have no verdict yet: run the same command again")
 
 
 def question_rows(stack: ExitStack, uri: str) -> list[Json]:
@@ -201,6 +278,22 @@ def run_review(args: argparse.Namespace) -> None:
         sys.exit(f"{len(report['unread'])} questions unread ({report['failed']}): run the same command again")
 
 
+def run_feeds(args: argparse.Namespace) -> None:
+    """Read the chosen feeds, or list them."""
+    known = builds.every_feed()
+    if args.list:
+        for feed in known.values():
+            print(f"{feed.category:20} {feed.name}{'  (needs SEC_USER_AGENT)' if feed.sec else ''}")
+        return
+    chosen = args.recipe_file.feeds if args.recipe_file else [known[name] for name in args.only or known]
+    events, stats = ingest(args.out, chosen, args.per_feed, args.seed)
+    for name, stat in stats.items():
+        if not stat["available"]:
+            print(f"  {name}: nothing ({stat['error'] or 'no event in its window'})")
+    if not events:
+        sys.exit(f"{args.out}: no feed gave an event")
+
+
 def run_build(args: argparse.Namespace) -> None:
     """A build or a re-selection."""
     if not args.v1_data:
@@ -220,8 +313,13 @@ def run_build(args: argparse.Namespace) -> None:
         categories=args.categories,
         per_cat=args.per_cat,
         exclude_runs=args.exclude_runs,
+        recipe=args.recipe_file,
+        events=args.events,
     )
-    rep = asyncio.run(run(opts))
+    try:
+        rep = asyncio.run(run(opts))
+    except NoEvents as ex:
+        sys.exit(str(ex))
     print(json.dumps(rep["totals"], indent=1), f"categories go: {rep['categories_go']}/{len(CATEGORIES)}", flush=True)
 
 
@@ -229,4 +327,11 @@ def main() -> None:
     """Parse the command line and run it."""
     load_dotenv(Path.cwd() / ".env")
     args = command(sys.argv[1:])
-    {"build": run_build, "fit": run_fit, "merge": run_merge, "review": run_review}[args.command](args)
+    {
+        "build": run_build,
+        "feeds": run_feeds,
+        "fit": run_fit,
+        "hard": run_hard,
+        "merge": run_merge,
+        "review": run_review,
+    }[args.command](args)

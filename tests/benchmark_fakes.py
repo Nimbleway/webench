@@ -34,16 +34,28 @@ def benchmark_runtime(
     judge: FakeJudge | None = None,
     price: Callable[..., float | None] = lambda model, *tokens: None,
 ) -> api.Runtime:
-    """``router`` answers, the answer writer costs ``writer_usd`` an answer, and ``price`` prices the judge's usage."""
+    """``router`` answers, the answer writer costs ``writer_usd`` an answer, and ``price`` prices the judge's usage.
+    The tools and the searcher export ``env``, as the production ones do."""
 
     @asynccontextmanager
     async def tools(env: Mapping[str, str], configs: VendorConfigs) -> AsyncIterator[Mapping[Vertical, ToolAdapter]]:
+        api.export_env(env)
         writer = AnswerWriter(configs.answer_writer, completion=FakeCompletion(), cost=lambda _: writer_usd)
         http = FakeHttp(FakeHttpResponse(200, JINA_BODY))
-        yield build_tools(CallContext(router=router, http=http, answer_writer=writer, price_for=lambda _: None))
+        yield build_tools(
+            CallContext(
+                router=router,
+                http=http,
+                answer_writer=writer,
+                price_for=lambda _: None,
+                results_as=configs.answer_writer.results_as,
+            )
+        )
 
     @asynccontextmanager
     async def searcher(env: Mapping[str, str], configs: VendorConfigs) -> AsyncIterator[api.Search]:
+        api.export_env(env)
+
         async def search(config: VendorConfig, query: str) -> object:
             return await router.search(query, provider=config.vendor, **config.params)
 

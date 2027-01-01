@@ -3,8 +3,9 @@
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal, get_args
+from urllib.parse import unquote
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic.fields import FieldInfo
 from pydantic_settings import (
     BaseSettings,
@@ -16,6 +17,7 @@ from pydantic_settings import (
 )
 
 from webench.models import Server
+from webench.questions.register import Use
 from webench.scoring.checks import closed_book, pairwise, planted_errors
 from webench.scoring.policy import EvidencePolicy
 from webench.validation.stages import Replay, Stage
@@ -299,7 +301,20 @@ class RouterE2E(BaseModel):
     research_config: str | None = Field(
         default=None, description="The pair's Research config, when the run has several."
     )
+    threshold_sweep: list[float] | None = Field(
+        default=None,
+        description="Research thresholds to score for Router 1 offline, for example --threshold-sweep 0.5 0.6 0.7.",
+    )
     out: Path | None = Field(default=None, description="Where router_e2e.json goes; the run folder when unset.")
+
+    @model_validator(mode="after")
+    def threshold_sweep_values_are_probabilities(self) -> "RouterE2E":
+        """Thresholds are probabilities, not percentage points."""
+        bad = [threshold for threshold in self.threshold_sweep or [] if not 0 < threshold < 1]
+        if bad:
+            listed = ", ".join(f"{threshold:g}" for threshold in bad)
+            raise ValueError(f"--threshold-sweep values must be between 0 and 1, not {listed}")
+        return self
 
 
 class Router(BaseModel):
@@ -717,6 +732,102 @@ HARNESS_ONLY_FLAGS = frozenset(
 """The ``agent`` flags only ``--harness`` reads."""
 
 
+def _decoded(given: list[str] | None) -> list[str] | None:
+    """Each name as it was typed: the command line percent-encodes them (``join_lists``)."""
+    return given and [unquote(name).strip() for name in given]
+
+
+def _names_something(given: list[str] | None) -> list[str] | None:
+    """``--tests ","`` must not count as left out: it would check less."""
+    if given is not None and not any(part.strip(" ,") for part in given):
+        raise ValueError("it names nothing")
+    return given
+
+
+class QuestionSource(BaseModel):
+    """Which questions a command is about."""
+
+    questions: list[str] | None = Field(
+        default=None,
+        description="A run folder (the questions it answered), a .jsonl question file, or a suite, dataset folder or "
+        "s3:// location; several count as one list.",
+    )
+    split: str | None = Field(default=None, description="Only the questions of this split.")
+    ids: list[Path] | None = Field(default=None, description="Only the question ids in these CSVs (an id column).")
+
+    decoded = field_validator("subject", "tests", check_fields=False)(_decoded)
+    names_something = field_validator("questions", "subject", "tests", check_fields=False)(_names_something)
+
+
+class QuestionsRecord(QuestionSource):
+    """Add one use of a list of questions to a register: ids and hashes, never a question's text."""
+
+    # By its alias here and below: ``register`` itself is a method of every pydantic model's class.
+    register_file: str = Field(alias="register", description="The register, a JSONL file; its first use starts it.")
+    use: Use = Field(
+        description="built: they chose, fitted or tuned the subject. tested: they measured it. read: their results "
+        "were looked at. closed: nobody may ask, count or tune on them."
+    )
+    subject: list[str] = Field(description="What they built, tested or were read for; for a closed set, its name.")
+    on: date | None = Field(default=None, description="The day of the use, YYYY-MM-DD; today if unset.")
+    none_because: str | None = Field(
+        default=None, min_length=1, description="With --use built, instead of --questions: why no question built it."
+    )
+    note: str | None = Field(default=None, description="Anything a reader should know, e.g. used by mistake.")
+
+    @model_validator(mode="after")
+    def questions_or_the_reason_for_none(self) -> "QuestionsRecord":
+        if bool(self.questions) == bool(self.none_because) or (self.none_because and self.use != "built"):
+            raise ValueError("give --questions, or with --use built --none-because <why no question built it>")
+        return self
+
+
+class QuestionsCheck(QuestionSource):
+    """Compare questions with every use in a register, by id, wording and source page. Exits 1 when one is invalid:
+    it built what is tested, or is closed."""
+
+    questions: list[str] = Field(description=QuestionSource.model_fields["questions"].description)
+    register_file: str = Field(alias="register", description="The register, a JSONL file.")
+    tests: list[str] | None = Field(
+        default=None,
+        description="The subjects these questions are about to test, as the register names them. Without it only "
+        "closed questions are refused: for questions that train, or whose results are counted.",
+    )
+    out: str | None = Field(default=None, description="Also write every match to this JSON file.")
+
+
+class QuestionsReady(BaseModel):
+    """Whether a finished set may be used: no repeats, checked by a second pair of eyes, answers that still hold, hard
+    enough, and mixed like real use (AGENTS.md, 'Is a question set ready?'). Shows ids only. Exits 1 when it isn't."""
+
+    questions: Path = Field(description="The finished set, a .jsonl file.")
+    register_file: str = Field(alias="register", description="The register, a JSONL file.")
+    limits: Path = Field(description="What the set has to meet, a TOML file.")
+    use_on: date = Field(description="The day the questions will be asked, YYYY-MM-DD.")
+    tests: list[str] | None = Field(
+        default=None, description="The subjects the set is about to test, as the register names them."
+    )
+    out: str | None = Field(default=None, description="Also write the result to this JSON file.")
+
+    decoded = field_validator("tests")(_decoded)
+    names_something = field_validator("tests")(_names_something)
+
+
+class QuestionsUses(BaseModel):
+    """List a register's uses, one line each."""
+
+    register_file: str = Field(alias="register", description="The register, a JSONL file.")
+
+
+class Questions(BaseModel):
+    """Which questions were used for what, and whether a planned use overlaps an earlier one."""
+
+    record: CliSubCommand[QuestionsRecord] = Field(description=QuestionsRecord.__doc__)
+    check: CliSubCommand[QuestionsCheck] = Field(description=QuestionsCheck.__doc__)
+    ready: CliSubCommand[QuestionsReady] = Field(description=QuestionsReady.__doc__)
+    uses: CliSubCommand[QuestionsUses] = Field(description=QuestionsUses.__doc__)
+
+
 class Webench(BaseSettings):
     """webench: run and judge the WebBench benchmark."""
 
@@ -732,6 +843,7 @@ class Webench(BaseSettings):
     )
 
     datasets: CliSubCommand[Datasets] = Field(description=Datasets.__doc__)
+    questions: CliSubCommand[Questions] = Field(description=Questions.__doc__)
     run: CliSubCommand[Run] = Field(description=Run.__doc__)
     judge: CliSubCommand[Judge] = Field(description=Judge.__doc__)
     board: CliSubCommand[Board] = Field(description=Board.__doc__)

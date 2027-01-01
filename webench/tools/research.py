@@ -36,7 +36,7 @@ class ResearchTool:
     async def _call(self, config: VendorConfig, query: str, params: Mapping[str, Any]) -> VendorOutput:
         context = self.context
         if config.vendor in SEARCH_BACKED_RESEARCH:
-            found = await search(config, query, context.router)
+            found = await search(config, query, context.router, context.results_as)
             return found.model_copy(update={"tool": "research"})
         submitted, job = await submit_research(config, query, context.router, params)
         self._jobs[job.job_id] = (job, params)

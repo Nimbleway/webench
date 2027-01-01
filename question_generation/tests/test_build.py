@@ -4,7 +4,8 @@ import asyncio
 import json
 from pathlib import Path
 
-from conftest import FakeLLM, make_candidate
+import pytest
+from conftest import FakeLLM, make_candidate, make_event
 
 from question_generation.checking import NOWEB_MODEL
 from question_generation.feeds import event
@@ -63,6 +64,24 @@ def test_check_gates() -> None:
     assert (out["stage"], out["drop"]) == ("check", "error: API down")
 
 
+@pytest.mark.parametrize(
+    ("settled", "buried", "drop"), [(True, True, None), (False, True, "not_settled"), (True, False, "not_buried")]
+)
+def test_a_deep_question_needs_its_whole_answer_in_the_body(settled: bool, buried: bool, drop: str | None) -> None:
+    check = json.dumps(json.loads(GOOD_CHECK) | {"settled": settled, "buried": buried})
+    cand = make_candidate(recipe="full_text", effort_design=True)
+    out = build({"write": WRITE, "noweb": "?", "check": check}, cand)
+    assert out["drop"] == drop
+    written, _, checked = (call[2] for call in out["calls"])  # type: ignore[typeddict-item]
+    assert "Deep-document design" in written and "- settled:" in checked
+
+
+def test_other_questions_are_not_asked_whether_the_page_settles_them() -> None:
+    out = build({"write": WRITE, "noweb": "?", "check": GOOD_CHECK})
+    assert out["drop"] is None
+    assert "settled" not in out["calls"][2][2]  # type: ignore[typeddict-item]
+
+
 def test_style_exemplars_and_recipe_reach_the_writer() -> None:
     cand = make_candidate(
         style_source="freshqa", method="benchmark_style", effort_design=True, recipe="longtail", writer_family="openai"
@@ -86,4 +105,13 @@ def test_a_federal_register_document_an_earlier_run_used_on_the_other_host_is_le
         event("gov/legal", "fr", "New", "https://www.govinfo.gov/content/pkg/FR-2026-12-08/html/2026-54321.htm", None),
     ]
     left = usable_events(events, Options(mode="smoke", out=tmp_path, exclude_runs=[tmp_path]))
+    assert [e["title"] for e in left] == ["New"]
+
+
+def test_an_event_is_left_out_when_any_page_it_joins_was_used(tmp_path: Path) -> None:
+    earlier = {"source_url": "https://u/a", "linked_urls": ["https://u/b"]}
+    (tmp_path / "kept.jsonl").write_text(json.dumps(earlier) + "\n")
+    again, new = make_event(url="https://u/c", title="Again"), make_event(url="https://u/d", title="New")
+    again["linked_urls"], new["linked_urls"] = ["https://u/b"], ["https://u/e"]
+    left = usable_events([again, new], Options(mode="search_deep", out=tmp_path, exclude_runs=[tmp_path]))
     assert [e["title"] for e in left] == ["New"]

@@ -11,9 +11,14 @@ No gold answers are stored. No benchmarked vendor's search is called. No human r
 1. **Find a change** (`feeds`): about 35 free, public, primary feeds across 15 categories (SEC filings, press wires,
    Crossref, arXiv, NWS, Federal Register, city open data, recalls, GitHub releases, Kagi Small Web...). Up to
    `--per-feed` dated events per feed.
-2. **Fetch the page** (`pages`): the event's page as plain text (trafilatura), cut to 6,000 characters. A feed record
+2. **Fetch the page** (`pages`): the event's page as plain text (trafilatura), cut to 6,000 characters (60,000 for deep
+   sources). A feed record
    that is its own page (an NWS alert, a city licence row) is used as is; a long feed summary stands in for a page
    that won't fetch.
+   A page is read only when its site's `robots.txt` allows it, at every address it sends us on to. A site whose
+   `robots.txt` can't be read is left alone; one that has none is open. A pause it asks for between pages is kept in
+   full: once the pauses for one site would pass 10 minutes, its other pages are left out. The run prints how many
+   pages that cost. Feeds are made for programs and aren't checked.
 3. **Write** (`writing`): one question per candidate. The writer alternates between two model families:
    `claude-sonnet-5-5` and `gpt-6.1-sol`. Each candidate has a target tool, category, freshness, difficulty, and,
    depending on the mode, a public-benchmark style (with up to three V1 exemplars) and an effort recipe.
@@ -37,8 +42,9 @@ uv run question-generation --mode smoke --out runs/smoke --v1-data path/to/verti
 
 Modes: `smoke` (one per cell, 30 candidates), `pilot` (341 kept), `round1`, `round2`, `round3` (dress rehearsal,
 about 180 kept), `research_e2e` and `search_e2e` (60 kept per category), and the probes `research_v21`,
-`research_v22`, `search_v21`. Other options: `--per-feed`, `--seed`, `--concurrency`, `--categories` (a re-run of some
-categories), `--per-cat` (scale a probe), `--exclude-runs` (skip pages earlier runs used).
+`research_v22`, `search_v21`, `search_deep` and `research_deep` (below). Other options: `--per-feed`, `--seed`,
+`--concurrency`, `--categories` (a re-run of some categories), `--per-cat` (scale a probe), `--exclude-runs` (skip
+pages earlier runs used). A new kind of question needs no new mode: write a recipe file (below).
 
 To merge finished runs and select again with no model calls (a category re-run replaces that category's earlier
 candidates):
@@ -51,6 +57,63 @@ Each run folder gets `events.jsonl`, `feed_stats.json`, `candidates.jsonl`, `kep
 rows can name people from social and personal-site feeds, so `.gitignore` keeps them out of git; the aggregates can be
 committed.
 
+A kept row also says who accepted it and when: `checked_by`, `verdict`, `read_on` and `checked_sha256` (a hash of the
+question they read). With `found_share` from the `hard` step, that is all `webench questions ready` asks of a row.
+
+### A recipe file: a new kind of question without new code
+
+`--recipe-file <file.toml>` replaces `--mode`. The file says what a build asks, from which feeds and in what way;
+`recipes/` has one to start from. The build copies it to its run folder as `recipe.toml`.
+
+| Key | What it says | If left out |
+| --- | --- | --- |
+| `tool` | `search` or `research` | needed |
+| `categories` | the categories to fill | needed |
+| `kept_per_category` | questions kept in each; 2.5 times as many are written | needed |
+| `designs` | what makes a question hard: `effort`, `longtail`, `linked`, `breadth`, `depth`, `full_text`, `joined`, or your own. They win over the design a deep feed brings | needed |
+| `[own_designs]` | your designs: a name and the lines the writer is given | none |
+| `feeds` | feed names from `feeds --list`; each category needs one | every ordinary feed of the categories |
+| `styles` | benchmark styles, or `none` | `none` |
+| `difficulties` | `easy`, `medium`, `hard` | `hard` |
+| `fresh_share` | share asked as fresh, 0 to 1 | the category's own |
+
+A list's values are drawn evenly in each category. A file with a wrong key or name is refused with what fits, before
+any model call.
+
+### Feeds on their own
+
+```sh
+uv run question-generation feeds --list
+uv run question-generation feeds --recipe-file recipes/example.toml --out runs/feeds-today
+uv run question-generation --recipe-file recipes/example.toml --events runs/feeds-today --out runs/example
+```
+
+`feeds` reads the feeds and writes `events.jsonl` and `feed_stats.json`, with no key and no model call. `--events`
+builds from such a folder and reads no feed, so several recipes can be tried on the same day's events. A question
+written from a feed's own text carries the day the feed was read; one whose page is fetched carries the day of the build.
+`feeds` names each feed that gave nothing, and exits 1 when none gave an event. A category of the recipe without any
+event stops the build before a model is asked.
+
+### Deep sources
+
+`search_deep` and `research_deep` read other sources (`deep_feeds`): long documents a professional opens for a figure
+that a search result's few lines don't show.
+
+| Source | Recipe | Mode |
+| --- | --- | --- |
+| New arXiv papers at their full text (`arxiv.org/html`), not the abstract page | `full_text` | `search_deep` |
+| Federal Register rules of 4 to 8 printed pages: fees, limits, quotas, dates | `full_text` | `search_deep` |
+| U.S. import duty rates per company on one product, from two notices | `joined` | `search_deep` |
+| The same from three or four notices, one per country and kind of duty | `joined` | `research_deep` |
+
+- **Text:** a page is read to 60,000 characters instead of 6,000. A joined question's text holds every page it needs,
+  each under its address, for the writer, the checker and the hard filter's marker alike. If one page is missing, the
+  question is dropped. Its kept row lists the other pages in `linked_urls`. `--exclude-runs` and `merge` compare
+  them all.
+- **Question:** about 12 words, mostly keywords, often a short list, never about a private person.
+- **Two more checks:** the text settles the whole answer (`not_settled`), and the answer isn't in a title, abstract or
+  summary, or in one joined page alone (`not_buried`).
+
 **V1 data.** `--v1-data` is the folder of V1 dataset JSON Lines files (`data_sets/webrouter-v1/`, not part of the public
 repo). Every `*.jsonl` there is used for dedupe, and `train.jsonl` and `test.jsonl` for style exemplars.
 Without it the run still works, but nothing is deduped against V1 and style prompts say "no examples", so runs are only
@@ -58,18 +121,29 @@ comparable with the source's when it is given.
 
 ## From builds to a question set
 
-Three steps run after the builds, with no vendor or model answer involved:
+These steps run after the builds. No benchmarked vendor's answer is involved in any of them:
 
 1. **Research fit** (`fit`): Claude (`claude-sonnet-5-5`) and GPT (`gpt-6.1-sol`) each estimate how many distinct pages
    a complete answer needs. A Research question is kept only if both say 3 or more; a family that fails three times
    (three model calls, each without the client's own retries; a reply without a whole number of pages, 0 or more, is
    a failure) counts as 0 pages and its error is recorded. Writes `research_fit.jsonl` beside `kept.jsonl`; the
    summary line counts the estimates that failed.
-2. **Merge** (`merge`): every build's kept rows (Research rows only when fit) by tool, sorted by id, shuffled by one
+2. **Hard filter** (`hard`, optional): two assistants, `claude-sonnet-5-5` and `gpt-6.1-sol`, try each question with
+   their vendor's own web search. The other family marks each answer item by item against the source page. A question
+   stays only if both assistants leave more than a fifth of its answer unfound. An assistant that settles a question
+   alone does as well with any search provider behind it, so such a question can't separate providers. Before them a
+   small one, `claude-haiku-5-5` with at most 4 searches, takes a cheap first look, marked the same way. A question it
+   settles is dropped without the full searches; one it doesn't settle isn't hard yet, and the two decide. `--max-usd`
+   is required and starts no question after that spend (those under way finish), and `hard.jsonl` holds every verdict. A
+   stopped run goes on with the same command and pays for no answer twice: it asks again only where a call failed or a
+   page didn't open. The output folder can't be a build's. It has its own `kept.jsonl`, so give it to `merge` in place
+   of the build. **A set filtered this way compares providers with each other. It can't compare one with an
+   assistant's own search, because it was chosen where that search falls short.**
+3. **Merge** (`merge`): every build's kept rows (Research rows only when fit) by tool, sorted by id, shuffled by one
    random stream seeded once, in the order search, research, extract, browse; the first `--per-tool` of each are taken.
    Each row gets `tool_built`, `build` (the build folder's name) and, if given, `split`. Writes `questions.jsonl` and
    `merge_report.json` to a new output folder.
-3. **Overlap check** (inside `merge`): the set must share nothing with any `--exclude` set, by id, by normalised text
+4. **Overlap check** (inside `merge`): the set must share nothing with any `--exclude` set, by id, by normalised text
    (case, spacing, punctuation and the "Asked as of" suffix ignored), by source page, or by Federal Register document
    number (older sets stored federalregister.gov URLs, newer ones govinfo.gov). Nor may two rows of the set repeat an
    id, a text or a document. Any overlap exits 1, lists each overlapping row once and writes nothing.
@@ -154,7 +228,9 @@ uv run mypy src
   source counted it as 0.
 - `--exclude-runs` also leaves out a Federal Register document an earlier run used under its federalregister.gov URL.
 
+- `search_deep` and `research_deep` are new, with their own feeds, recipes and checks. The other modes don't change.
+
 Everything else (prompts, categories, quotas, the random draws for a given seed, model calls and their token limits,
 check gates, selection order, the kept record and its id) matches the source. A one-off comparison against the
-source code gave identical plans, selections and reports for every mode, identical prompts and model calls in
+source code gave identical plans, selections and reports for every mode it has, identical prompts and model calls in
 `build_one`, and identical feed parsing on the test fixtures.

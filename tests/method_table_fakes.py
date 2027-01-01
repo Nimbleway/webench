@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from tests.router_fakes import RELEASE_TOML
+from webench import api
 from webench.config import load_vendor_configs
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,3 +70,19 @@ def board_file(path: Path, tool: str, rows: list[dict[str, Any]], **changes: Any
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data))
     return path
+
+
+def build_request(folder: Path, arms: tuple[str, ...] = (RESEARCH, SEARCH)) -> api.BuildMethodTableRequest:
+    """A build of ``arms`` from one search board and one research board, each measuring one tier, in ``folder``."""
+    release = folder / "release.toml"
+    release.write_text(
+        RELEASE_TOML + f'\n[method_table]\nversion = "0.2.0"\nmeasured = "WebBench"\ncarried_tools = ["extract"]\n'
+        f"min_attempted_share = 0.9\nmin_judged_share = 0.9\narms = {json.dumps(arms)}\n"
+    )
+    search = board_file(folder / "search" / "board.json", "search", [metric(SEARCH)])
+    research = board_file(folder / "research.json", "research", [metric(RESEARCH)], created_at="2026-01-03T00:00:00Z")
+    previous = folder / "previous.json"
+    previous.write_text(json.dumps({"rows": [CARRIED]}))
+    return api.BuildMethodTableRequest(
+        boards=[str(search.parent), str(research)], out=folder / "out", previous=previous, release=release
+    )
