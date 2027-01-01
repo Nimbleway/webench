@@ -52,6 +52,10 @@ class Options:
     """A recipe file's settings in place of the mode's."""
     events: Path | None = None
     """A folder `feeds` wrote: its events are used and no feed is read."""
+    max_usd: float | None = None
+    """Stop starting model work once known spend reaches this amount."""
+    dry_run: bool = False
+    """Plan, read feeds and fetch pages, but make no model calls."""
 
 
 def dropped(cand: Candidate, stage: str, reason: str | None) -> Candidate:
@@ -204,13 +208,28 @@ async def run(opts: Options) -> Json:
             "with --categories"
         )
     cands, pages = await candidates_and_pages(opts, usable, tgt, random.Random(opts.seed))
+    if opts.dry_run:
+        rep = {
+            "dry_run": True,
+            "candidates": len(cands),
+            "targets": {f"{tool}/{category}": count for (tool, category), count in tgt.items()},
+            "pages_available": sum(1 for c in cands if len(pages.get(c["event"]["url"], "")) >= MIN_PAGE_CHARS),
+            "max_model_calls": len(cands) * 3,
+            "max_usd": opts.max_usd,
+        }
+        (opts.out / "dry_run.json").write_text(json.dumps(rep, indent=1))
+        return rep
     v1, examples = v1_inputs(opts.v1_data)
     spend = Spend()
     llm = LLM(spend, opts.concurrency)
     designs = RECIPE_BLOCKS | dict(opts.recipe.own_designs) if opts.recipe else RECIPE_BLOCKS
-    done = await asyncio.gather(
-        *(build_one(llm, c, pages.get(c["event"]["url"], ""), examples, designs) for c in cands)
-    )
+
+    async def guarded(cand: Candidate) -> Candidate:
+        if opts.max_usd is not None and spend.total() >= opts.max_usd:
+            return dropped(cand.copy(), "write", "stopped_max_usd")
+        return await build_one(llm, cand, pages.get(cand["event"]["url"], ""), examples, designs)
+
+    done = await asyncio.gather(*(guarded(c) for c in cands))
     print(f"[3-4] written and checked; spend so far ${spend.total():.2f}", flush=True)
     kept = select(list(done), tgt, v1)
     write_jsonl(opts.out / "candidates.jsonl", [candidate_record(c) for c in done])

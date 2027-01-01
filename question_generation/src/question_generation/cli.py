@@ -66,6 +66,10 @@ def parser() -> argparse.ArgumentParser:
         "--exclude-runs", nargs="*", type=Path, default=[], help="skip pages these runs' questions came from"
     )
     ap.add_argument("--reselect", nargs="*", type=Path, default=None, help="merge these run folders and select again")
+    ap.add_argument("--max-usd", type=float, default=None, help="start no model work once known spend reaches this")
+    ap.add_argument(
+        "--dry-run", action="store_true", help="read feeds and pages, then print the plan without model calls"
+    )
     return ap
 
 
@@ -317,7 +321,8 @@ def run_build(args: argparse.Namespace) -> None:
         rep = reselect(args.reselect, args.out, args.v1_data)
         print(json.dumps(rep["totals"], indent=1), flush=True)
         return
-    require_keys()
+    if not args.dry_run:
+        require_keys()
     opts = Options(
         mode=args.mode,
         out=args.out,
@@ -330,12 +335,19 @@ def run_build(args: argparse.Namespace) -> None:
         exclude_runs=args.exclude_runs,
         recipe=args.recipe_file,
         events=args.events,
+        max_usd=args.max_usd,
+        dry_run=args.dry_run,
     )
     try:
         rep = asyncio.run(run(opts))
     except NoEvents as ex:
         sys.exit(str(ex))
-    print(json.dumps(rep["totals"], indent=1), f"categories go: {rep['categories_go']}/{len(CATEGORIES)}", flush=True)
+    if args.dry_run:
+        print(json.dumps(rep, indent=1), flush=True)
+    else:
+        print(
+            json.dumps(rep["totals"], indent=1), f"categories go: {rep['categories_go']}/{len(CATEGORIES)}", flush=True
+        )
 
 
 def main() -> None:
