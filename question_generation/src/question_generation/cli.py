@@ -2,6 +2,7 @@
 
 question-generation --mode smoke --out runs/smoke [--v1-data path/to/vertical_dataset/data]
 question-generation --reselect runs/pilot runs/pilot_weather --out runs/pilot_merged
+question-generation requests --requests requests.jsonl --out runs/requests --max-usd 5
 question-generation fit --run runs/research
 question-generation hard --run runs/research --out runs/research_hard --max-usd 20
 question-generation merge --runs runs/search runs/research --per-tool 50 --seed 2025 --out sets/mix --exclude sets/old
@@ -9,6 +10,7 @@ question-generation merge --runs runs/search runs/research --per-tool 50 --seed 
 
 import argparse
 import asyncio
+import datetime as dt
 import json
 import os
 import sys
@@ -18,7 +20,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from question_generation import builds, fit, hard, locations, merge, overlap, recipes
+from question_generation import builds, fit, hard, locations, merge, overlap, recipes, user_requests
 from question_generation.assistants import Assistants
 from question_generation.llm import API_KEYS, LLM, Spend
 from question_generation.modes import CATEGORIES, MODES
@@ -92,6 +94,16 @@ def fit_parser() -> argparse.ArgumentParser:
     return ap
 
 
+def requests_parser() -> argparse.ArgumentParser:
+    """`requests`: write questions from requests people made: the same need, about another subject."""
+    ap = argparse.ArgumentParser(prog="question-generation requests", description=requests_parser.__doc__)
+    ap.add_argument("--requests", type=Path, required=True, help="JSON Lines file, each line with id and query")
+    ap.add_argument("--out", type=Path, required=True, help="build folder; the same one again goes on where it stopped")
+    ap.add_argument("--max-usd", type=float, required=True, help="start no request once this much is spent")
+    ap.add_argument("--concurrency", type=positive, default=12, help="model calls at once")
+    return ap
+
+
 def hard_parser() -> argparse.ArgumentParser:
     """`hard`: keep a question only if two assistants' own web searches each leave part of its answer unfound."""
     ap = argparse.ArgumentParser(prog="question-generation hard", description=hard_parser.__doc__)
@@ -118,7 +130,13 @@ def merge_parser() -> argparse.ArgumentParser:
     return ap
 
 
-SUBCOMMANDS = {"feeds": feeds_parser, "fit": fit_parser, "hard": hard_parser, "merge": merge_parser}
+SUBCOMMANDS = {
+    "feeds": feeds_parser,
+    "requests": requests_parser,
+    "fit": fit_parser,
+    "hard": hard_parser,
+    "merge": merge_parser,
+}
 
 
 def command(argv: list[str]) -> argparse.Namespace:
@@ -148,6 +166,31 @@ def require_keys() -> None:
     missing = [key for key in API_KEYS.values() if not os.environ.get(key)]
     if missing:
         sys.exit(f"missing {', '.join(missing)}: set them in the environment or in a .env file in the current folder")
+
+
+def run_requests(args: argparse.Namespace) -> None:
+    """Write the questions; exit 1 while a request has no outcome."""
+    try:
+        requests = user_requests.read_requests(args.requests)
+    except user_requests.InvalidRequests as ex:
+        sys.exit(str(ex))
+    require_keys()
+    spend = Spend()
+    outcomes = asyncio.run(
+        user_requests.build(
+            LLM(spend, args.concurrency),
+            requests,
+            args.out,
+            today=dt.date.today(),
+            concurrency=args.concurrency,
+            may_spend=lambda: spend.total() < args.max_usd,
+        )
+    )
+    reasons = Counter(made["reason"] or "kept" for made in outcomes)
+    counts = ", ".join(f"{n} {reason}" for reason, n in reasons.most_common())
+    print(f"{args.out / user_requests.KEPT_FILE}: {counts}; ${spend.total():.2f}. Read them before you use them.")
+    if unfinished := len(requests) - len(outcomes) + reasons["error"]:
+        sys.exit(f"{unfinished} of {len(requests)} requests have no outcome yet: run the same command again")
 
 
 def run_fit(args: argparse.Namespace) -> None:
@@ -281,4 +324,11 @@ def main() -> None:
     """Parse the command line and run it."""
     load_dotenv(Path.cwd() / ".env")
     args = command(sys.argv[1:])
-    {"build": run_build, "feeds": run_feeds, "fit": run_fit, "hard": run_hard, "merge": run_merge}[args.command](args)
+    {
+        "build": run_build,
+        "feeds": run_feeds,
+        "requests": run_requests,
+        "fit": run_fit,
+        "hard": run_hard,
+        "merge": run_merge,
+    }[args.command](args)

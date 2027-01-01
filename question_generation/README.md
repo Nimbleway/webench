@@ -57,6 +57,18 @@ Each run folder gets `events.jsonl`, `feed_stats.json`, `candidates.jsonl`, `kep
 rows can name people from social and personal-site feeds, so `.gitignore` keeps them out of git; the aggregates can be
 committed.
 
+**From requests people made.** `requests` starts from a JSON Lines file of real requests (`id`, `query`) instead of
+the feeds. A model labels each one; those that need several facts from several pages are written anew, with the same
+need and way of asking, about another subject. Use only requests you may use this way.
+
+```sh
+uv run question-generation requests --requests requests.jsonl --out runs/requests --max-usd 5
+```
+
+`kept.jsonl` holds the questions, for `fit` and `merge`; `requests.jsonl` says why each other request made none. The
+requests' own words are in neither. No program checks these questions against a page: read them before you use them.
+The same command goes on where it stopped.
+
 A kept row also says who accepted it and when: `checked_by`, `verdict`, `read_on` and `checked_sha256` (a hash of the
 question they read). With `found_share` from the `hard` step, that is all `webench questions ready` asks of a row.
 
