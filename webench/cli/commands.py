@@ -45,6 +45,7 @@ from webench.cli.settings import (
     RouterBuild,
     RouterE2E,
     RouterEval,
+    RouterToolChoice,
     Run,
     Site,
     SiteExport,
@@ -431,6 +432,8 @@ class Commands:
             return self.router_eval(cmd.eval)
         if cmd.e2e is not None:
             return self.router_e2e(cmd.e2e)
+        if cmd.tool_choice is not None:
+            return self.router_tool_choice(cmd.tool_choice)
         build = subcommand(cmd, RouterBuild)
         if build.plan_providers is not None:
             return self.plan_providers(build.plan_providers)
@@ -571,6 +574,29 @@ class Commands:
         out = self.api.router_e2e(request)
         for line in router_e2e_lines(out.result):
             print(line)
+        print(f"wrote {out.file}")
+        return 0
+
+    def router_tool_choice(self, cmd: RouterToolChoice) -> int:
+        request = self.api.RouterToolChoiceRequest(
+            candidate=resolve(self.root, cmd.candidate),
+            labels=resolve(self.root, cmd.labels),
+            assistant_choices=resolve(self.root, cmd.assistant_choices) if cmd.assistant_choices else None,
+            release=resolve(self.root, cmd.release),
+            out=resolve(self.root, cmd.out) if cmd.out is not None else None,
+            seed=cmd.seed,
+            resamples=cmd.resamples,
+        )
+        out = self.api.router_tool_choice(request)
+        for result in out.result.results:
+            s = result.score
+            low, high = s.macro_f1_ci95
+            print(
+                f"{result.policy:<12} n={s.n:<4} accuracy={s.accuracy:.3f} "
+                f"macro_f1={s.macro_f1:.3f} [{low:.3f}, {high:.3f}]"
+            )
+        if out.result.left_out:
+            print(f"left out: {out.result.left_out}")
         print(f"wrote {out.file}")
         return 0
 

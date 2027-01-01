@@ -77,6 +77,7 @@ from webench.harness.environment import UvEnvironment
 from webench.questions.register import read_register
 from webench.router.e2e import RouterE2EOutcome, RouterE2ERequest, router_e2e
 from webench.router.eval import RouterEvalOutcome, RouterEvalRequest, evaluate_router
+from webench.router.tool_choice import RouterToolChoiceOutcome, RouterToolChoiceRequest, router_tool_choice
 from webench.scoring.repeat import Repeat
 from webench.secrets import redactor
 from webench.validation.commands import ValidateOutcome, ValidatePlan
@@ -121,6 +122,8 @@ __all__ = [
     "RouterE2ERequest",
     "RouterEvalOutcome",
     "RouterEvalRequest",
+    "RouterToolChoiceOutcome",
+    "RouterToolChoiceRequest",
     "Runtime",
     "Search",
     "Searcher",
@@ -160,6 +163,7 @@ __all__ = [
     "judge_check",
     "plan",
     "router_e2e",
+    "router_tool_choice",
     "plan_judge",
     "plan_judge_check",
     "ask_one_arm",

@@ -317,12 +317,31 @@ class RouterE2E(BaseModel):
         return self
 
 
+class RouterToolChoice(BaseModel):
+    """Compare Router 1's primitive choice with an assistant's own tool choice on frozen labels. No call is made."""
+
+    candidate: Path = Field(description="A candidate folder `webench router build` wrote.")
+    labels: Path = Field(
+        description="JSONL rows with id, query/question, truth tool label, and optionally assistant tool."
+    )
+    assistant_choices: Path | None = Field(
+        default=None, description="Optional JSONL rows keyed by id with the assistant's chosen tool."
+    )
+    release: Path = Field(default=Path("release.toml"), description="The release settings.")
+    out: Path | None = Field(
+        default=None, description="Where router_tool_choice.json goes; the candidate folder when unset."
+    )
+    seed: int = Field(default=0, description="Bootstrap seed.")
+    resamples: int = Field(default=1000, ge=1, description="Bootstrap resamples.")
+
+
 class Router(BaseModel):
     """WebRouter's data-driven router: build the files a release candidate is made of, and score them."""
 
     build: CliSubCommand[RouterBuild] = Field(description=RouterBuild.__doc__)
     eval: CliSubCommand[RouterEval] = Field(description=RouterEval.__doc__)
     e2e: CliSubCommand[RouterE2E] = Field(description=RouterE2E.__doc__)
+    tool_choice: CliSubCommand[RouterToolChoice] = Field(description=RouterToolChoice.__doc__)
 
 
 class Validate(EvidenceFlags):
