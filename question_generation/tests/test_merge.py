@@ -2,12 +2,16 @@
 
 import json
 import random
+import tomllib
 from pathlib import Path
 
 import pytest
 
 from question_generation import cli, locations, merge, overlap
 from question_generation.records import Json
+
+READ_BY_WEBENCH = Path(__file__).parents[2] / "tests/data/generated_set"
+"""A set as `merge` writes it, which webench's own tests read as a suite: the two can't drift apart unseen."""
 
 
 def write_build(folder: Path, tool: str, n: int, fit: dict[str, bool] | None = None) -> Path:
@@ -306,3 +310,28 @@ def test_a_merge_never_renames_a_folder_onto_an_existing_one(
     out = tmp_path / "set"
     merge.merge(builds, out, per_tool=1, seed=1, exclude=[])
     assert (out / merge.QUESTIONS_FILE).exists()
+
+
+def test_a_set_with_a_webench_split_is_a_webench_dataset(builds: list[merge.Build], tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    merge.merge(builds[:2], out, per_tool=1, seed=1, exclude=[], split="test", license_name="Apache-2.0")
+    for name in (merge.QUESTIONS_FILE, merge.MANIFEST_FILE):
+        assert (out / name).read_bytes() == (READ_BY_WEBENCH / name).read_bytes(), name
+
+
+@pytest.mark.parametrize("split", [None, "lift_test"])
+def test_a_set_webench_cannot_read_gets_no_manifest(
+    builds: list[merge.Build], tmp_path: Path, capsys: pytest.CaptureFixture[str], split: str | None
+) -> None:
+    out = tmp_path / "out"
+    merge.merge(builds, out, per_tool=1, seed=1, exclude=[], split=split)
+    assert not (out / merge.MANIFEST_FILE).exists()
+    assert "--split pick or --split test" in capsys.readouterr().err
+
+
+def test_a_build_name_is_quoted_in_the_manifest(builds: list[merge.Build], tmp_path: Path) -> None:
+    odd = merge.Build('a "b"\\c é', builds[0].rows, None)
+    merge.merge([odd], tmp_path / "out", per_tool=1, seed=1, exclude=[], split="pick")
+    [entry] = tomllib.loads((tmp_path / "out" / merge.MANIFEST_FILE).read_text())["files"]
+    assert entry["source"] == 'question-generation merge, seed 1: a "b"\\c é'
+    assert (entry["split"], entry["license"]) == ("pick", "not stated")

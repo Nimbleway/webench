@@ -27,6 +27,10 @@ FIT_TOOLS = ("research",)
 """Tools whose rows must pass the research-fit filter."""
 QUESTIONS_FILE = "questions.jsonl"
 REPORT_FILE = "merge_report.json"
+MANIFEST_FILE = "manifest.toml"
+"""Makes the set a dataset `webench run --suite` reads as it is."""
+WEBENCH_SPLITS = ("pick", "test")
+"""The split names webench reads."""
 
 
 def fit_paths(folder: Path) -> tuple[Path, Path]:
@@ -144,6 +148,20 @@ def fingerprint(data: object) -> str:
     return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def dataset_manifest(rows: list[Json], questions: bytes, source: str, license_name: str) -> str:
+    """The `manifest.toml` that pins the questions file for webench. JSON strings and lists of them are valid TOML."""
+    fields = {
+        "name": QUESTIONS_FILE,
+        "sha256": hashlib.sha256(questions).hexdigest(),
+        "source": source,
+        "license": license_name,
+        "split": rows[0]["split"],
+        "tools": [t for t in BUILD_TOOLS if any(r["tool"] == t for r in rows)],
+    }
+    lines = [f"{key} = {json.dumps(value, ensure_ascii=False)}" for key, value in fields.items()]
+    return "\n".join(["[[files]]", *lines]) + "\n"
+
+
 def merge(
     builds: Sequence[Build],
     out: Path,
@@ -153,8 +171,11 @@ def merge(
     exclude: list[Json],
     split: str | None = None,
     drop_overlap: bool = False,
+    license_name: str = "not stated",
 ) -> list[Json]:
     """Draw a new set, check it against earlier sets and itself, and write its questions and report into `out`.
+
+    With a split webench reads, `out` also gets the `manifest.toml` that makes it a dataset for `webench run --suite`.
 
     Returns the written rows in file order, each tagged with `tool_built`, `build` and, when given, `split`.
     Raises FileExistsError if `out` exists (checked before the draw and again when publishing), FitMissing if a
@@ -186,7 +207,14 @@ def merge(
     with tempfile.TemporaryDirectory(dir=out.parent, prefix=overlap.STAGING_PREFIX) as tmp:
         staging = Path(tmp) / "set"
         staging.mkdir()
-        (staging / QUESTIONS_FILE).write_text("".join(json.dumps(row) + "\n" for row in rows))
+        questions = "".join(json.dumps(row) + "\n" for row in rows).encode()
+        (staging / QUESTIONS_FILE).write_bytes(questions)
+        if rows and split in WEBENCH_SPLITS:
+            source = f"question-generation merge, seed {seed}: {', '.join(b.name for b in builds)}"
+            manifest = dataset_manifest(rows, questions, source, license_name)
+            (staging / MANIFEST_FILE).write_text(manifest, encoding="utf-8")
+        else:
+            print(f"note: no {MANIFEST_FILE}: webench runs a set with --split pick or --split test", file=sys.stderr)
         (staging / REPORT_FILE).write_text(json.dumps(report, indent=1))
         # mkdir claims `out` atomically; the files then move into that empty folder of ours. Moving files, not the
         # folder, works on Windows too, where a rename never replaces an existing folder.

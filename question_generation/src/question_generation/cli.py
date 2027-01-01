@@ -106,11 +106,12 @@ def merge_parser() -> argparse.ArgumentParser:
     """`merge`: a seeded random N per tool from builds' kept (and fit) rows, checked against earlier sets."""
     ap = argparse.ArgumentParser(prog="question-generation merge", description=merge_parser.__doc__)
     ap.add_argument("--runs", nargs="+", required=True, help="build folders (paths or s3://)")
-    ap.add_argument("--out", type=Path, required=True, help="folder for questions.jsonl and merge_report.json")
+    ap.add_argument("--out", type=Path, required=True, help="folder for the set and merge_report.json")
     ap.add_argument("--recipe", choices=sorted(recipes.load()), default=None, help="take the settings of a named set")
     ap.add_argument("--per-tool", type=positive, default=None, help="questions drawn per tool")
     ap.add_argument("--seed", type=int, default=None, help="seed of the draw (default: the recipe's, else 0)")
-    ap.add_argument("--split", default=None, help="split name written on each row")
+    ap.add_argument("--split", default=None, help="split name written on each row; webench reads pick and test")
+    ap.add_argument("--license", default="not stated", help="the questions' license, for the set's manifest.toml")
     ap.add_argument(
         "--exclude", nargs="*", default=[], help="earlier sets (files or folders, paths or s3://) to share nothing with"
     )
@@ -222,7 +223,14 @@ def run_merge(args: argparse.Namespace) -> None:
         earlier = [r for u in args.exclude for r in question_rows(stack, u) if overlap.keys(r)]
         try:
             rows = merge.merge(
-                builds, args.out, per_tool=per_tool, seed=seed, exclude=earlier, split=split, drop_overlap=drop
+                builds,
+                args.out,
+                per_tool=per_tool,
+                seed=seed,
+                exclude=earlier,
+                split=split,
+                drop_overlap=drop,
+                license_name=args.license,
             )
         except (merge.FitMissing, FileExistsError, overlap.NoQuestionRows) as ex:
             sys.exit(str(ex))
