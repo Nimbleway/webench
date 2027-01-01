@@ -10,10 +10,18 @@ without one after an error.
 from dataclasses import dataclass
 from pathlib import Path
 
+from webench.api.depth_check import read_depth_model
 from webench.api.layout import VENDOR_CONFIGS_FILE
 from webench.api.models import Env
 from webench.api.release_benchmark import finished_boards
-from webench.api.release_build import TARGET_FILES, CandidateSpec, build_and_score, is_complete, is_unchanged
+from webench.api.release_build import (
+    TARGET_FILES,
+    CandidateSpec,
+    build_and_score,
+    depth_model_differences,
+    is_complete,
+    is_unchanged,
+)
 from webench.api.release_models import (
     FINISHED,
     ReleaseResult,
@@ -39,6 +47,8 @@ from webench.config import read_vendor_configs_bytes
 from webench.errors import (
     BoardsAndBenchmark,
     CorruptRecord,
+    DepthAndDepthModel,
+    DepthModelOutdated,
     OldRunFolder,
     ReleaseTargetMissing,
     SpendCapMissing,
@@ -106,6 +116,9 @@ def _checked(root: Path, request: ReleaseRunRequest, ports: BuildPorts) -> _Chec
         if request.boards:
             raise BoardsAndBenchmark("give --boards or --benchmark: the provider table is built from one of them")
         request = request.model_copy(update={"boards": finished_boards(root / request.benchmark)})
+    if request.depth and request.depth_model is not None:
+        raise DepthAndDepthModel("give --depth or --depth-model: the depth model is trained or taken as it is")
+    depth_model = None if request.depth_model is None else read_depth_model(root / request.depth_model)
     out, release = root / request.out, root / (request.release or RELEASE_FILE)
     candidate = out / CANDIDATE_FOLDER
     if request.results is not None:
@@ -124,7 +137,7 @@ def _checked(root: Path, request: ReleaseRunRequest, ports: BuildPorts) -> _Chec
     release_data = read_release_bytes(release)
     stage = stage_inputs(root, pilot, ports, release_data=release_data)
     _check_release(release_data, release, request.targets)
-    libraries = {"webrouter": web_router_version(), **(fit_library_versions() if request.depth else {})}
+    libraries = {"webrouter": web_router_version(), **(fit_library_versions() if "stage2" in request.targets else {})}
     dataset = fetch_dataset(
         request.datasets,
         cache=request.cache / "datasets",
@@ -142,7 +155,10 @@ def _checked(root: Path, request: ReleaseRunRequest, ports: BuildPorts) -> _Chec
         boards=tuple(read_board(uri, ports.store).sha256 for uri in request.boards),
         vendor_configs=sha256_hex(read_vendor_configs_bytes(root / VENDOR_CONFIGS_FILE)) if request.boards else None,
         libraries=libraries,
+        depth_model=None if depth_model is None else depth_model.sha256,
     )
+    if depth_model is not None and (changed := depth_model_differences(depth_model, inputs)):
+        raise DepthModelOutdated(str(request.depth_model), changed)
     recorded = accepted_record(out, inputs, request.baseline)
     version = recorded.baseline if recorded else request.baseline or ports.baseline.latest()
     baseline = ports.baseline.fetch(version, request.cache / BASELINES)
@@ -158,6 +174,7 @@ def _checked(root: Path, request: ReleaseRunRequest, ports: BuildPorts) -> _Chec
             boards=request.boards,
             baseline=baseline,
             cache=request.cache,
+            depth_model=depth_model,
         ),
         stage=stage,
         pilot=pilot.model_copy(update={"baseline": version}),

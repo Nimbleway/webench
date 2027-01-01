@@ -6,16 +6,16 @@ policy is then scored offline on the questions where both are judged, with no ex
 
 - ``always_search`` and ``always_research``;
 - ``table`` and, when the candidate has a depth model, ``two_stage``: the candidate's routers (``router eval``'s,
-  read the same way) pick per question; a pick other than research (extract, browse) falls back to search, since
-  these are open-web questions;
+  with browse held back, WebRouter's default) pick per question; a pick other than research (extract) falls back to
+  search, since these are open-web questions;
 - ``best``: whichever answer scored higher, search on a tie (the ceiling).
 
 Per policy: mean quality (0-1, the board's rule), the paired difference against always-search with a seeded
 bootstrap 95% interval, the share fully correct (the board's dims rule), the research share, cost per question
 (over the questions both of whose answers have a known cost) and median latency. Each router is also set against a
-random split at its own research share: in each of the seeded resamples the questions are drawn with replacement and
-as many of them as the router sent to research are sent there at random, so the interval says whether the router's
-picks carry signal or only its share does.
+random split at its own research share, averaged over every such split: in each of the seeded resamples the questions
+are drawn with replacement and the average split sends as many of them to research as the router, so the interval says
+whether the router's picks carry signal or only its share does.
 """
 
 import random
@@ -169,6 +169,14 @@ def score_policies(
     return [_policy(name, pairs, picks, seed=seed, resamples=resamples) for name, picks in every.items()]
 
 
+def _against_random(pairs: Sequence[Pair], picks: Mapping[str, Side]) -> tuple[float, float]:
+    """The router's mean quality on ``pairs``, and that of the average random split sending as many to research."""
+    share = statistics.fmean(picks[p.prompt_id] == "research" for p in pairs)
+    routed = statistics.fmean(p.answer(picks[p.prompt_id]).quality for p in pairs)
+    search = statistics.fmean(p.search.quality for p in pairs)
+    return routed, search + share * (statistics.fmean(p.research.quality for p in pairs) - search)
+
+
 def _sweep_picks(pairs: Sequence[Pair], routers: Routers, threshold: float) -> dict[str, Side]:
     """Route each pair after changing only the depth model's research threshold."""
     if routers.depth is None:
@@ -201,32 +209,22 @@ def threshold_sweep(
 def random_split(
     pairs: Sequence[Pair], picks: Mapping[str, Side], *, router: str, seed: int, resamples: int
 ) -> RandomSplit:
-    """The router against research picked at random for as many questions: per seeded resample, the questions drawn
-    with replacement, the router's mean quality on them minus a random split's sending as many of them to research
-    as the router did."""
+    """The router against research picked at random for as many questions, averaged over every such split: a single
+    split drawn per resample would add its own luck to the interval. Per seeded resample, the questions drawn with
+    replacement, the router's mean quality on them minus the average split's."""
     n = len(pairs)
-    k = sum(picks[p.prompt_id] == "research" for p in pairs)
+    routed, at_random = _against_random(pairs, picks)
     rng = random.Random(seed)
-    diffs, randoms = [], []
-    for _ in range(resamples):
-        drawn = rng.choices(pairs, k=n)
-        sides = [picks[p.prompt_id] for p in drawn]
-        to_research = set(rng.sample(range(n), sides.count("research")))
-        routed = statistics.fmean(p.answer(picked).quality for p, picked in zip(drawn, sides, strict=True))
-        at_random = statistics.fmean(
-            (p.research if i in to_research else p.search).quality for i, p in enumerate(drawn)
-        )
-        diffs.append(routed - at_random)
-        randoms.append(at_random)
-    ordered = sorted(diffs)
+    redrawn = (_against_random(rng.choices(pairs, k=n), picks) for _ in range(resamples))
+    ordered = sorted(router_quality - split_quality for router_quality, split_quality in redrawn)
     ci95 = (ordered[int(0.025 * resamples)], ordered[max(0, int(0.975 * resamples) - 1)])
     return RandomSplit(
         router=router,
-        research_share=k / n,
-        random_quality=statistics.fmean(randoms),
+        research_share=statistics.fmean(picks[p.prompt_id] == "research" for p in pairs),
+        random_quality=at_random,
         vs_random=PairedDiff(
             n=n,
-            mean_diff=statistics.fmean(diffs),
+            mean_diff=routed - at_random,
             ci95=ci95,
             significant=n > 1 and (ci95[0] > 0 or ci95[1] < 0),
             seed=seed,

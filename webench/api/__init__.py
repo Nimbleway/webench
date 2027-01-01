@@ -9,6 +9,7 @@ from webench.api.check import RunHealthOutcome, check, check_harness
 from webench.api.checks import checks
 from webench.api.commands import board, judge, plan, plan_judge, run, suites, summary
 from webench.api.costs import ReconciledConfig, ReconcileOutcome, reconcile_costs
+from webench.api.depth_check import CompareDepthOutcome, CompareDepthRequest, compare_depth
 from webench.api.exit_codes import (
     blocks_run,
     exit_code_for_check,
@@ -96,6 +97,8 @@ __all__ = [
     "CheckOutcome",
     "CheckPlan",
     "ClosedBookRequest",
+    "CompareDepthOutcome",
+    "CompareDepthRequest",
     "Env",
     "ExitCode",
     "JudgeOutcome",
@@ -145,6 +148,7 @@ __all__ = [
     "check_harness",
     "check_questions",
     "checks",
+    "compare_depth",
     "data_sets_dir",
     "exit_code_for_check",
     "exit_code_for_dry_run",

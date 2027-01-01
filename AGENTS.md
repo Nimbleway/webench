@@ -385,6 +385,39 @@ Three things the frozen 0.2.0 rows don't show:
   (`DEFAULT_DROPS_DEPTH` in `router/modes.py`).
 - **Research request shape.** The frozen export records no request shape. Its historical row comparison uses the published quality, cost and latency.
 
+### Comparing a depth model with the released one
+
+`webench router compare-depth` compares a `plan-depth` folder with the released depth model on the answers each leads to,
+both behind the released tool table. No keys, no paid call.
+
+```sh
+uv run --extra train webench router compare-depth --candidate <plan-depth folder> \
+  --datasets <folder or s3://bucket/prefix> [--baseline <version>] [--results <folder or s3://bucket/prefix>]
+```
+
+- **The rule** (`[depth_check]` in `release.toml`): both models route the same questions, with browse held back as
+  WebRouter does by default, and each takes the judged answer of the tool it picks. The new one passes when three paired
+  95% intervals all hold: quality above `-max_quality_drop`, and cost and time below `max_cost_rise` and
+  `max_latency_rise` of the released model's mean. A fail still exits 0: it is a report, and nothing is replaced. Set
+  the limits before scoring a model, never after seeing one.
+- **The versions:** the installed WebRouter's code routes for both models, so the baseline (the newest release on PyPI
+  unless `--baseline` names one) and the WebRouter the model was trained with must both be the installed version. Any
+  other is refused (`OtherWebRouterInstalled`): once PyPI has a newer release, update the `webrouter` pin first.
+- **The answers** are the dataset's `[depth_check].pairs` files, pinned by its manifest. A row holds `prompt_id`, `query`,
+  and for `search` and `research` the `quality` (0-1, the board's), `fully_correct`, `cost_usd` and `latency_s`, the fields
+  `router e2e` scores. Keep one vendor, one judge version and questions neither model trained on.
+- **What it is for:** a retrained model meant to route like the released one. Don't judge a deliberate change by it, such
+  as sending fewer questions to research: it compares one search answer with one research answer, while an assistant can
+  search again, so it can overstate what research is worth there. Test such a change with real assistants.
+- **Its limits:** it holds for the vendor and the day the answers were saved, and a set reused for many models slowly
+  stops being a fair test. Replace the answers now and then.
+- **Label accuracy** (on `[depth_check].set`) is reported and decides nothing: the tool a question was written for isn't
+  always the one that answers it better.
+- It writes `depth_check.json` beside the model: the three comparisons, the label accuracy, the verdict, both models'
+  sha256 and the release file's. `--results` uploads the folder to `<results>/<model sha256>`, so a model can be fetched
+  by its sha256.
+- `release run --depth-model <folder>` ships that exact file: see below.
+
 ### Evaluating a candidate
 
 `webench router eval` scores a candidate's tool table, and its depth model when it has one, on labelled sets. No keys,
@@ -449,13 +482,14 @@ uv run --extra train webench router e2e --run runs/v3/<folder> --candidate <fold
   the instructions and task when the vendor uses them). Each answer supplies its own
   question date (`asked_at`, falling back to `started_at`). Different renderings count as `different_questions`
   under `left_out`. The policies are `always_search`,
-  `table` and `two_stage` (the candidate's routers, read as `router eval` reads them; a pick other than research
-  falls back to search), `always_research`, `best` (the higher-scored answer, search on a tie).
+  `table` and `two_stage` (the candidate's routers, with browse held back as WebRouter does by default, so the row's
+  next tool is read; a pick other than research falls back to search), `always_research`, `best` (the higher-scored
+  answer, search on a tie).
 - **Per policy:** quality (the board's rule, 0-1; printed 0-100), the paired difference against always-search with a
   seeded bootstrap 95% interval, the share fully correct (factual accuracy, coverage and hallucination all at least
   9), research share, cost per question (over `costed`: the questions with a known cost for every step of both answers, the
   same ones for every policy) and median latency. Each router is also set against
-  a random split at its own research share (`vs_random`): if its interval holds 0, this run doesn't show that its
+  a random split at its own research share, averaged over every such split (`vs_random`): if its interval holds 0, this run doesn't show that its
   picks carry signal beyond their share (on a small run, that is not the same as showing they carry none).
 - **Output:** `router_e2e.json` in the run folder (or `--out`), with the candidate's file sha256s, the release's,
   the seed and resample count (`[router_e2e]` in `release.toml`). The report must have a path of its own, separate
@@ -587,6 +621,9 @@ uv run webench release run --datasets <folder or s3://...> --suite <suite or dat
 ```
 
 - **What is built:** the tool table always; `stage2.json` with `--depth` (which needs `uv run --extra train`);
+  `--depth-model <plan-depth folder>` puts that folder's `stage2.json` in the candidate as it is instead, and trains
+  nothing. It is refused (`DepthModelOutdated`) when it was trained on another dataset manifest, release file or library
+  version than the run's. It isn't held to `[depth_check]` here: run `router compare-depth` first;
   `method_table.json` with `--boards <board or run folder> ...`, its carried rows taken from the baseline's own table.
   `--benchmark <folder>` builds it from a finished `release benchmark` folder's boards instead, and keeps its
   `cost.json` and `benchmark_result.json` under `benchmark/`; one that isn't `complete`, or lacks a board, is refused
@@ -594,7 +631,7 @@ uv run webench release run --datasets <folder or s3://...> --suite <suite or dat
   `--baseline` names the released WebRouter, the newest on PyPI if unset.
 - **Checks come first:** before the folder is touched, a run is refused when the baseline doesn't read a file asked for
   (`BaselineCannotRead`), the release file lacks a table a step needs (`ReleaseTargetMissing`: `[tool_table]` and
-  `[router_eval]`, `[stage2]` with `--depth`, `[method_table]` with `--boards`), there is no spend cap, the suite or a
+  `[router_eval]`, `[stage2]` with `--depth` or `--depth-model`, `[method_table]` with `--boards`), there is no spend cap, the suite or a
   model is unknown, or `--results` is inside `--out` or can't be created. The models', the judge's and
   every evidence vendor's keys are checked after the free steps, before any question is asked; when the folder holds a result that
   needed a pilot, before those steps too, so a refusal leaves that result and its upload as they were.

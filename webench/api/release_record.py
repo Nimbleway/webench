@@ -8,6 +8,8 @@ from datetime import date
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
+
 from webench.errors import NotARunFolder, ReleaseInputsChanged
 from webench.models import Record
 from webench.store import read_json_record
@@ -34,12 +36,15 @@ class ReleaseInputs(Record):
     """Read only with boards."""
     libraries: dict[str, str]
     """The versions of the packages the files are trained with: the score retrains them, so it needs the same ones."""
+    depth_model: str | None = Field(default=None, exclude_if=lambda sha256: sha256 is None)
+    """The sha256 of the stage2.json given; None when the run trains it, or has none."""
 
 
 class ReleaseRecord(Record):
     schema_version: Literal[1] = 1
     trained_at: date
-    """The training date of the tool table and the depth model: a later day's would make another candidate. The
+    """The training date of the files the run trains, the tool table and the depth model: a later day's would make
+    another candidate. A depth model given with ``--depth-model`` keeps its own date, in ``candidate.json``, and the
     provider table is dated by its boards."""
     baseline: str
     inputs: ReleaseInputs

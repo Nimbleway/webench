@@ -90,6 +90,7 @@ from webench.storage import Dataset, fetch_dataset
 # fit_depth and tool_table_from_rows are named here so a test can swap the builders it calls.
 __all__ = [
     "ROUTER_EVAL_FILE",
+    "STAGE2_ARTIFACT",
     "LabelledSet",
     "RouterEval",
     "RouterEvalOutcome",
@@ -97,9 +98,11 @@ __all__ = [
     "Routers",
     "evaluate_router",
     "fit_depth",
+    "labelled_set",
     "load_routers",
     "pick_tool",
     "tool_table_from_rows",
+    "unusable_when_unreadable",
 ]
 
 ROUTER_EVAL_FILE = "router_eval.json"
@@ -209,10 +212,13 @@ class Routers(Record):
 
     table: ToolTable
     depth: Stage2 | None = None
+    browse: bool = True
+    """Whether browse is ranked. WebRouter's own default holds it back: the row's next tool runs, and the depth model is
+    asked when that is search or research."""
 
     @cached_property
     def _router(self) -> DataDrivenRouter:
-        router = DataDrivenRouter(browse=True)
+        router = DataDrivenRouter(browse=self.browse)
         router.table = self.table
         router.stage2 = self.depth
         return router
@@ -325,7 +331,7 @@ def _refuse_other_settings(path: Path, built: dict[str, object], release: dict[s
 
 
 @contextmanager
-def _unusable_when_unreadable(path: Path) -> Iterator[None]:
+def unusable_when_unreadable(path: Path) -> Iterator[None]:
     """CandidateFolderUnusable when the installed web_router can't read ``path``: a file can have the sha256 recorded
     for it and still be one this web_router has no reader for."""
     try:
@@ -338,7 +344,7 @@ def _unusable_when_unreadable(path: Path) -> Iterator[None]:
 
 def _table(folder: Path, candidate: Candidate, config: ToolTableRelease) -> ToolTable:
     path, data = _recorded_file(folder, candidate, TOOL_TABLE_ARTIFACT)
-    with _unusable_when_unreadable(path):
+    with unusable_when_unreadable(path):
         table = checked_table(candidate.artifacts[TOOL_TABLE_ARTIFACT].version, json.loads(data))
     _refuse_other_settings(
         path,
@@ -350,7 +356,7 @@ def _table(folder: Path, candidate: Candidate, config: ToolTableRelease) -> Tool
 
 def _depth(folder: Path, candidate: Candidate, config: Stage2Release) -> Stage2:
     path, data = _recorded_file(folder, candidate, STAGE2_ARTIFACT)
-    with _unusable_when_unreadable(path):
+    with unusable_when_unreadable(path):
         depth = checked_stage2(json.loads(data))
     _refuse_other_settings(
         path,
@@ -370,18 +376,20 @@ def _routers(folder: Path, candidate: Candidate, settings: _Settings) -> Routers
 def load_routers(folder: Path, release: Release, path: Path) -> tuple[Routers, dict[str, str]]:
     """The candidate's routers, read with WebRouter's code from its files once each is checked against its
     candidate.json and ``release`` (read from ``path``) it is evaluated under, and the sha256 candidate.json records
-    for each file: the ones the bytes read were checked against (``router e2e`` asks the routers as ``router eval``
-    does, and cites these). Of the release, only what the files were built by is read: ``[tool_table]`` and, for a
-    depth model, ``[stage2]`` (ReleaseTargetMissing without one); asking a router needs no ``[router_eval]``."""
+    for each file: the ones the bytes read were checked against (``router e2e`` cites these). Browse is held back, as
+    WebRouter does by default: ``router e2e`` asks what a caller who changes nothing gets. Of the release, only what the
+    files were built by is read: ``[tool_table]`` and, for a depth model, ``[stage2]`` (ReleaseTargetMissing without
+    one); asking a router needs no ``[router_eval]``."""
     candidate = _candidate(folder)
     if release.tool_table is None:
         raise ReleaseTargetMissing(str(path), "tool_table")
     table = _table(folder, candidate, release.tool_table)
     if STAGE2_ARTIFACT not in candidate.artifacts:
-        return Routers(table=table), dict(candidate.files)
+        return Routers(table=table, browse=False), dict(candidate.files)
     if release.stage2 is None:
         raise ReleaseTargetMissing(str(path), "stage2")
-    return Routers(table=table, depth=_depth(folder, candidate, release.stage2)), dict(candidate.files)
+    routers = Routers(table=table, depth=_depth(folder, candidate, release.stage2), browse=False)
+    return routers, dict(candidate.files)
 
 
 class _TrainingInputs(Record):
@@ -472,7 +480,7 @@ def _labelled_rows(labelled: TrainingInput, labels: tuple[str, ...]) -> list[_La
     return rows
 
 
-def _labelled_set(name: str, inputs: tuple[TrainingInput, ...], labels: tuple[str, ...]) -> LabelledSet:
+def labelled_set(name: str, inputs: tuple[TrainingInput, ...], labels: tuple[str, ...]) -> LabelledSet:
     """The files' rows in order, a question scored once (compared as the depth model's build compares them)."""
     rows = [row for labelled in inputs for row in _labelled_rows(labelled, labels)]
     once: dict[str, _LabelledRow] = {}
@@ -609,7 +617,7 @@ def evaluate_router(request: RouterEvalRequest) -> RouterEvalOutcome:
     held_out = _held_out_order(test)
     named = _named_sets(request, settings)
     sets = [
-        _labelled_set(name, pinned_inputs(dataset, files, f"router_eval.sets.{name}"), labels)
+        labelled_set(name, pinned_inputs(dataset, files, f"router_eval.sets.{name}"), labels)
         for name, files in named.items()
     ]
     held_out_routes, unavailable = _held_out_routes(training, settings, routers.table.version, held_out)

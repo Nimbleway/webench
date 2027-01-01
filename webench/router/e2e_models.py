@@ -6,7 +6,7 @@ from typing import Literal
 from webench.models import Record
 from webench.stats import PairedDiff
 
-ROUTER_E2E_SCHEMA = 1
+ROUTER_E2E_SCHEMA = 2  # 1: browse not held back, and compared with one random split
 Side = Literal["search", "research"]
 
 
@@ -66,9 +66,9 @@ class RandomSplit(Record):
     router: str
     research_share: float
     random_quality: float
-    """The random split's quality, averaged over the resamples."""
+    """The random split's quality, averaged over every split with that share."""
     vs_random: PairedDiff
-    """The router's quality minus the random split's, over the same resampled questions."""
+    """The router's quality minus the random split's; the interval over the same resampled questions."""
 
 
 class ThresholdSweep(Record):

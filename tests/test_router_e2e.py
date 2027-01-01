@@ -2,6 +2,7 @@
 answers, the random split at a router's own research share, and the command around them."""
 
 import json
+from collections.abc import Sequence
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -9,7 +10,15 @@ from typing import Any
 import pytest
 
 from tests.fixtures import SCORER, T0, manifest, prompt, response, verdict
-from tests.router_fakes import RELEASE_TOML, write_datasets, write_jsonl, write_manifest, write_release
+from tests.router_fakes import (
+    BENCHMARK_ROWS,
+    RELEASE_TOML,
+    row,
+    write_datasets,
+    write_jsonl,
+    write_manifest,
+    write_release,
+)
 from webench.api.router_build import BuildToolTableRequest, build_stage2, build_tool_table
 from webench.cli import __main__ as cli
 from webench.errors import NotAPairedRun, ThresholdSweepUnavailable
@@ -154,6 +163,17 @@ def test_random_split_is_seeded_and_finds_signal_in_good_picks() -> None:
     assert first.vs_random.ci95 != random_split(pairs, good, router="fixed", seed=4, resamples=300).vs_random.ci95
 
 
+def test_random_split_is_the_average_one_so_its_range_holds_no_luck_of_a_single_split() -> None:
+    """A redraw holds one question twice, and the router then equals any split, or each question once: research there
+    adds 0.5 a question to the router's pick and 0.25 to the average split that sends half of them."""
+    pairs = [pair("gains", 0.0, 1.0), pair("same", 0.0, 0.0)]
+    picks: dict[str, Side] = {"gains": "research", "same": "search"}
+    split = random_split(pairs, picks, router="fixed", seed=0, resamples=400)
+    assert split.random_quality == pytest.approx(0.25)
+    assert split.vs_random.mean_diff == pytest.approx(0.25)
+    assert split.vs_random.ci95 == pytest.approx((0.0, 0.25))
+
+
 def test_fully_correct_is_each_of_the_three_dims_at_nine() -> None:
     ok = response("q1", SEARCH)
     assert fully_correct(verdict(ok, factual_accuracy=9.0, coverage=9.0, hallucination=9.0))
@@ -295,6 +315,30 @@ class _Clock:
         return T0
 
 
+def build_candidate(
+    tmp_path: Path, settings: str = ROUTER_E2E, extra_rows: Sequence[dict[str, Any]] = (), *, depth: bool = False
+) -> tuple[Path, Path]:
+    text = RELEASE_TOML.replace("min_count = 2", "min_count = 1") + (STAGE2 if depth else "") + settings
+    release = write_release(tmp_path / "release.toml", text)
+    datasets = write_datasets(tmp_path / "data")
+    write_jsonl(datasets / "train.jsonl", [*BENCHMARK_ROWS, *extra_rows])
+    if depth:
+        datasets = _add_depth_inputs(datasets)
+    else:
+        write_manifest(datasets)
+    request = BuildToolTableRequest(
+        datasets=str(datasets),
+        cache=tmp_path / "cache",
+        out=tmp_path / "candidate",
+        release=release,
+        trained_at=date(2026, 12, 1),
+    )
+    build_tool_table(tmp_path, request)
+    if depth:
+        build_stage2(tmp_path, request)
+    return tmp_path / "candidate", release
+
+
 def _add_depth_inputs(datasets: Path) -> Path:
     questions = {
         "first": [
@@ -316,25 +360,6 @@ def _add_depth_inputs(datasets: Path) -> Path:
     return write_manifest(datasets, names)
 
 
-def build_candidate(tmp_path: Path, settings: str = ROUTER_E2E, *, depth: bool = False) -> tuple[Path, Path]:
-    text = RELEASE_TOML.replace("min_count = 2", "min_count = 1") + (STAGE2 if depth else "") + settings
-    release = write_release(tmp_path / "release.toml", text)
-    datasets = write_datasets(tmp_path / "data")
-    if depth:
-        datasets = _add_depth_inputs(datasets)
-    request = BuildToolTableRequest(
-        datasets=str(datasets),
-        cache=tmp_path / "cache",
-        out=tmp_path / "candidate",
-        release=release,
-        trained_at=date(2026, 12, 1),
-    )
-    build_tool_table(tmp_path, request)
-    if depth:
-        build_stage2(tmp_path, request)
-    return tmp_path / "candidate", release
-
-
 def test_the_command_scores_every_policy_and_writes_router_e2e_json(tmp_path: Path) -> None:
     candidate, release = build_candidate(tmp_path)
     run = write_run(tmp_path / "run")
@@ -346,6 +371,15 @@ def test_the_command_scores_every_policy_and_writes_router_e2e_json(tmp_path: Pa
     assert [s["router"] for s in data["random_splits"]] == ["table"]
     assert data["candidate_files"] and data["scorer_version"] == SCORER
     assert (data["seed"], data["resamples"]) == (0, 200)
+
+
+def test_a_question_the_table_ranks_browse_first_for_gets_its_next_tool(tmp_path: Path) -> None:
+    """WebRouter runs with browse held back unless its caller turns it on, so the row's next tool is what runs."""
+    browse_first = [row("alpha", "browse", f"Write a report comparing the top {n} tablets") for n in (6, 7)]
+    candidate, release = build_candidate(tmp_path, extra_rows=browse_first)
+    result = router_e2e(RouterE2ERequest(run=write_run(tmp_path / "run"), candidate=candidate, release=release)).result
+    table = next(p for p in result.policies if p.name == "table")
+    assert table.research_share == pytest.approx(1 / 3)
 
 
 def test_threshold_sweep_scores_depth_thresholds_without_changing_the_candidate(tmp_path: Path) -> None:
