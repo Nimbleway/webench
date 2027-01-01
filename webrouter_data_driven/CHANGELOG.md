@@ -2,7 +2,9 @@
 
 Each version is the data release the package ships.
 
-## [Unreleased]
+## [0.2.1]
+
+The data files are those of 0.2.0.
 
 ### Added
 
@@ -13,6 +15,16 @@ Each version is the data release the package ships.
   cheapest within 3 points of the best (5 for `cost`; the fastest within 5 for `speed`; the best itself for
   `quality`), and a cost budget only limits. Rows without them are ordered as before, so this data release's picks
   don't change.
+
+### Fixed
+
+- With `browse` on, a request that names no URL runs search. Before, each one started a research run, short lookups
+  too. The search-or-research model can still pick research for it, as for any search. With `browse` off, the default,
+  nothing changes.
+- Search and browse run only a vendor and mode that was measured. An unmeasured candidate with the same vendor and mode
+  could run instead.
+- A budget, a pinned tool or a `measured` flag of the wrong type raises `WireError` when the request is read, not a
+  `TypeError` while deciding.
 
 ## [0.2.0]
 

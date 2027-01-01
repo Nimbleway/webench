@@ -9,7 +9,7 @@ and it never imports webrouter.
 pip install webrouter webrouter-data-driven
 ```
 
-`optimize_for` needs a release after 0.2.0. On 0.2.0, use `prefer` (`{"prefer": "cheap"}`).
+`optimize_for` needs 0.2.1 or later. On 0.2.0, use `prefer` (`{"prefer": "cheap"}`).
 
 ```python
 from web_router import WebRouter
@@ -50,8 +50,11 @@ and a test keeps the two equal. A new release is cut in three steps:
    package's features, so there is no training code to replay: the golden file is rebuilt from the new files. The
    version defaults to the next patch above the shipped release, and the `CHANGELOG.md` section is written too, with
    what was under `[Unreleased]`.
+
+   When only the code changed, `make code-release [VERSION=0.2.1]` gives it a version of its own: the data files stay
+   as they are, and what was under `[Unreleased]` becomes the version's section.
 2. After `make release`, turn `[Unreleased]` in `CHANGELOG.md` into the version's section and add the data release to
-   it; `make import-candidate` has done this. Open a pull request and merge it.
+   it; the other two have done this. Open a pull request and merge it.
 3. Tag the merge commit `ddrm-v0.3.0` and push the tag. The release workflow
    (`.github/workflows/ddrm-release.yml`) checks the package and publishes it to PyPI. webrouter then moves
    its `webrouter-data-driven==` pin to the new version in a pull request of its own.
@@ -74,5 +77,5 @@ model decides. webrouter is a development dependency only, pinned in `pyproject.
 |---|---|
 | `src/webrouter_data_driven/` | The router: `router.py` (the plugin), `wire.py` (the wire format), the tables and models |
 | `src/webrouter_data_driven/data/` | The data release: manifest, tool, method, provider and stage-two tables |
-| `scripts/` | Offline tools: `import_release.py` (`make release`), `import_candidate.py` (`make import-candidate`) and their checks |
+| `scripts/` | Offline tools: `import_release.py` (`make release`), `import_candidate.py` (`make import-candidate`), `code_release.py` (`make code-release`) and their checks |
 | `tests/` | The router's tests, the contract kit, the equivalence check and the golden prompts (`tests/data/`) |
