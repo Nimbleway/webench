@@ -1,0 +1,12 @@
+# Why `question-generation review` leaves a question out. Each reader gets every reason and its description as written.
+# A question is left out when at least `readers_to_drop` of the two readers name a reason.
+readers_to_drop = 1
+
+[reasons]
+changes_by_the_hour = "The answer is a price, listing, rating, odds, stock, seat, score or schedule that changes within hours or days, or depends on the asker's place or session, so two answers given on the same day could both be right."
+needs_no_web = "A settled subject any textbook or a good assistant explains from memory: what a concept means, a school exercise, a well-known piece of history, general tips for a hobby. Nothing in it is recent, local, niche, or asks for named sources or figures that have to be looked up."
+something_to_make = "It asks for something to be written or built: a lesson, an essay in a role, a plan, a script, a design, code or a configuration for the asker's own setup. A report, table, list or comparison of facts found on the web is not this."
+advice_or_taste = "The heart of it is open advice, an opinion, a recommendation or a prediction (what to buy, how to earn money, which is best) and no stated measure decides which answer is right. Stated limits such as a budget narrow the choice but don't decide it."
+needs_more_than_the_text = "It can't be answered from its text alone: it points at a file, an image, an account, an earlier message or a list that isn't there, or asks what is wrong with the asker's own device or case without the details that would settle it."
+not_lawful_or_private = "It asks for help with something unlawful or harmful, or seeks or names a private person."
+unclear = "Two careful people would look for different things: it is ambiguous, garbled or contradicts itself."
