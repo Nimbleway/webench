@@ -23,7 +23,7 @@ from webench.harness.launch import inherited_env
 from webench.harness.plan import cli_version, harness_config, redo
 from webench.harness.providers import submitted
 from webench.harness.session import HarnessPlan, HarnessSession, RunProcess, run_process
-from webench.harness.settings import HARNESS_SETTINGS, HarnessSettings, load_harness_settings
+from webench.harness.settings import DEFAULT_SETUP, HARNESS_SETTINGS, HarnessSettings, load_harness_settings, with_setup
 from webench.hashing import agent_config_hash, validation_run_hash
 from webench.models import AgentConfig, Harness, Prompt, Record, Response
 from webench.rules import final_responses, unanswered
@@ -39,6 +39,8 @@ from webench.validation.run import ValidationTally, WorkerSession, run_validatio
 from webench.vendors.keys import require_keys, secret_values
 
 ANSWER_MARGIN_S = 120.0  # past a run's own time limit, how long its killed process gets before the answer is lost
+
+NIMBLE_ONLY_BASE = "planned-methods"  # the setup the nimble-only arm's own settings go over
 
 
 class HarnessRunPlan(Record):
@@ -71,6 +73,7 @@ def plan_harness(
     arm: HarnessArm,
     suite: str,
     build: SideBuild,
+    server_setup: str = DEFAULT_SETUP,
     limit: int = 0,
     ids: list[str] | None = None,
     name: str | None = None,
@@ -85,13 +88,17 @@ def plan_harness(
     (``ids`` first, then the first ``limit``), the folder ``runs/agent/<suite>-<hash>-<config name>[-<name>]``, and
     each question's budgets, set over the whole test split so every stage gets the same ones (``resolve_budgets``
     with the budget options), writing nothing. InvalidAgentConfigs for a ``git:`` or ``built:`` build: a harness run
-    installs its build by requirement."""
+    installs its build by requirement. The nimble-only arm has a server setup of its own."""
     if build.webrouter.startswith((GIT_BUILD, BUILT)):
         raise InvalidAgentConfigs(
             f"--webrouter {build.webrouter} can't be installed by a harness run; pass a pinned requirement such as "
             "webrouter[all]==0.18.0, or a commit as webrouter @ git+https://github.com/<org>/webrouter@<commit>"
         )
-    settings = load_harness_settings(root / HARNESS_SETTINGS)
+    nimble_only = arm.server == "webrouter-nimble-only"
+    if nimble_only and server_setup != DEFAULT_SETUP:
+        raise InvalidAgentConfigs(f"--server-setup {server_setup} is for webrouter-mcp; {arm.server} has its own")
+    loaded_settings = load_harness_settings(root / HARNESS_SETTINGS)
+    settings = with_setup(loaded_settings, NIMBLE_ONLY_BASE if nimble_only else server_setup)
     config = harness_config(settings, model, arm, build, (version or cli_version)(arm.harness))
     data_sets = root / "data_sets"
     loaded = load_suite(suite, data_sets)

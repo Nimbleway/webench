@@ -8,7 +8,7 @@ import pytest
 
 from webench.harness.arms import HarnessArm, QuestionBudget
 from webench.harness.launch import Programs, ServerLaunch, claude_code_launch, codex_launch, server_launch
-from webench.harness.settings import NimblePrices, load_harness_settings
+from webench.harness.settings import NimblePrices, load_harness_settings, with_setup
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -246,8 +246,19 @@ def test_server_launch_nimble_passes_a_cost_budget_only_when_the_arm_has_one(
     assert server.env == {}
 
 
-def test_server_launch_webrouter_passes_budgets_as_settings_not_flags() -> None:
+def test_server_launch_gives_a_default_installation_no_setting_and_hides_nothing() -> None:
     settings = load_harness_settings(ROOT / "harness_configs.toml")
+    arm = HarnessArm(harness="claude-code", server="webrouter-mcp")
+
+    server = server_launch(arm, QuestionBudget(), settings, PROGRAMS, LOG, ["EXA_API_KEY"])
+
+    assert server.env == {}
+    assert server.command[server.command.index("--hide-tools") + 1] == ""
+    assert "--strip-args" not in server.command
+
+
+def test_server_launch_webrouter_passes_budgets_as_settings_not_flags() -> None:
+    settings = with_setup(load_harness_settings(ROOT / "harness_configs.toml"), "planned-methods")
     command = (
         *PROXY,
         "--log",
@@ -318,7 +329,7 @@ def test_server_launch_webrouter_passes_budgets_as_settings_not_flags() -> None:
 def test_server_launch_nimble_only_and_no_launch_holds_a_key_value(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    settings = load_harness_settings(ROOT / "harness_configs.toml")
+    settings = with_setup(load_harness_settings(ROOT / "harness_configs.toml"), "planned-methods")
     arm = HarnessArm(harness="codex", server="webrouter-nimble-only", cost_budget="told", time_budget="told")
     server = server_launch(arm, QuestionBudget(cost_usd=0.25, time_s=40.0), settings, PROGRAMS, LOG, ["NIMBLE_API_KEY"])
     assert server.name == "webrouter"

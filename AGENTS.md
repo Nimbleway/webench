@@ -693,7 +693,9 @@ uv run webench check --rules harness-health --run runs/agent/<nimble> --run runs
   A resume with a question left to ask whose config hash differs from the one its folder holds under that name (a
   CLI update, say) is refused before anything is set up (`HarnessConfigChanged`): pick a new `--name`.
 - **The build** (`--webrouter`) is a pinned requirement (`webrouter[all]==0.18.0`) or a commit
-  (`webrouter @ git+https://github.com/<org>/webrouter@<commit>`); `git:` and `built:` builds are refused. Each paid
+  (`webrouter @ git+https://github.com/<org>/webrouter@<commit>`); `git:` and `built:` builds are refused. `--server-setup` names
+  how the server is set up in `harness_configs.toml`: `default` is a user's installation, `planned-methods` the
+  earlier runs'. Each paid
   run installs it once into a scratch venv (`uv venv`, `uv pip install`) before asking, and the proxy and the
   servers run from there, so no question's time includes setup (`HarnessEnvironmentFailed` when that fails).
 - **Isolation:** Claude Code runs with `--bare --strict-mcp-config`, `WebSearch`, `WebFetch` and `Bash` off; Codex with

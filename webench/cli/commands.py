@@ -923,6 +923,7 @@ class Commands:
             arm=arm,
             suite=cmd.suite,
             build=build,
+            server_setup=cmd.server_setup,
             limit=cmd.limit,
             ids=_names(cmd.ids),
             name=cmd.name,

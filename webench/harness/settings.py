@@ -42,6 +42,9 @@ class NimbleServer(Record):
 
 
 class WebRouterServer(Record):
+    """How the WebRouter server is set up. With nothing in ``served`` it gets none of these settings: a default
+    installation."""
+
     router: str
     router_config: dict[str, Any]
     served: list[str]
@@ -104,6 +107,7 @@ class HarnessSettings(Record):
     wording: Wording
     nimble: NimbleServer
     webrouter: WebRouterServer
+    webrouter_setups: dict[str, WebRouterServer] = {}
     nimble_only: NimbleOnlyServer
     claude_code: ClaudeCodeSettings
     codex: CodexSettings
@@ -125,3 +129,17 @@ def load_harness_settings(path: Path) -> HarnessSettings:
             f"{path}: {reason}; fix those settings, or pass the harness settings file"
         ),
     )
+
+
+DEFAULT_SETUP = "default"  # the [webrouter] section
+
+
+def with_setup(settings: HarnessSettings, name: str) -> HarnessSettings:
+    """``settings`` with the WebRouter server set up as ``[webrouter_setups.<name>]``. InvalidHarnessSettings for a
+    name the file doesn't have."""
+    if name == DEFAULT_SETUP:
+        return settings
+    if name not in settings.webrouter_setups:
+        known = ", ".join([DEFAULT_SETUP, *settings.webrouter_setups])
+        raise InvalidHarnessSettings(f"{HARNESS_SETTINGS} has no WebRouter setup {name}; it has {known}")
+    return settings.model_copy(update={"webrouter": settings.webrouter_setups[name]})

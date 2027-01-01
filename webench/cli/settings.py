@@ -629,6 +629,11 @@ class AgentRun(BaseModel):
         "(exit 1 if any is missing); no paid call.",
     )
     answers_only: bool = Field(default=False, description="Ask only; run again without it to judge.")
+    server_setup: str = Field(
+        default="default",
+        description="With --harness on webrouter-mcp: default (a default installation), or a "
+        "[webrouter_setups.<name>] of harness_configs.toml.",
+    )
     harness: Literal["claude-code", "codex"] | None = Field(
         default=None,
         description="Answer with a coding-agent CLI instead of the agent loop: claude-code (claude -p) or codex "
@@ -727,6 +732,7 @@ HARNESS_ONLY_FLAGS = frozenset(
         "time_budgets_file",
         "codex_auth",
         "skip_provider_check",
+        "server_setup",
     }
 )
 """The ``agent`` flags only ``--harness`` reads."""
