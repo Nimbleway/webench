@@ -1,7 +1,16 @@
 import json
+import shutil
 from pathlib import Path
 
-from webench.router.tool_choice import ChoiceRow, normalize_tool, read_rows, score_choices
+from tests.test_router_e2e import build_candidate
+from webench.router.tool_choice import (
+    ChoiceRow,
+    RouterToolChoiceRequest,
+    normalize_tool,
+    read_rows,
+    router_tool_choice,
+    score_choices,
+)
 
 
 def write_jsonl(path: Path, rows: list[dict[str, object]]) -> None:
@@ -51,3 +60,30 @@ def test_score_choices_compares_assistant_and_router() -> None:
     assert [result.policy for result in results] == ["assistant", "table"]
     assert results[0].score.accuracy == 2 / 3
     assert results[1].score.accuracy == 1
+
+
+def test_tool_choice_can_score_a_packaged_data_folder(tmp_path: Path) -> None:
+    candidate, release = build_candidate(tmp_path, depth=True)
+    package = tmp_path / "package" / "data"
+    package.mkdir(parents=True)
+    shutil.copy(candidate / "tool_table.json", package / "tool_table.json")
+    shutil.copy(candidate / "stage2.json", package / "stage2.json")
+    labels = tmp_path / "labels.jsonl"
+    choices = tmp_path / "choices.jsonl"
+    write_jsonl(labels, [{"id": "a", "query": "Compare electric cars", "tool": "research"}])
+    write_jsonl(choices, [{"id": "a", "assistant_tool": "search"}])
+
+    out = router_tool_choice(
+        RouterToolChoiceRequest(
+            candidate=package,
+            labels=labels,
+            assistant_choices=choices,
+            release=release,
+            out=tmp_path / "tool-choice.json",
+            resamples=10,
+        )
+    ).result
+
+    assert out.rows == 1
+    assert out.candidate_files.keys() == {"tool_table.json", "stage2.json"}
+    assert [result.policy for result in out.results] == ["assistant", "table", "two_stage"]

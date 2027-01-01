@@ -10,14 +10,19 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from web_router.routing.data_driven.stage2 import checked_stage2
+from web_router.routing.data_driven.table import checked_table
+
 from webench.hashing import sha256_hex
 from webench.models import Record
 from webench.release import parse_release, read_release_bytes
-from webench.router.eval import load_routers
+from webench.router.candidate import CANDIDATE_FILE
+from webench.router.eval import Routers, load_routers
 from webench.router.metrics import ORDER, SetScore, score
 
 __all__ = [
     "ROUTER_TOOL_CHOICE_FILE",
+    "ChoiceDiagnostics",
     "ChoiceRow",
     "ChoiceSource",
     "PolicyResult",
@@ -25,6 +30,7 @@ __all__ = [
     "RouterToolChoiceOutcome",
     "RouterToolChoiceRequest",
     "normalize_tool",
+    "diagnostics",
     "read_rows",
     "router_tool_choice",
     "score_choices",
@@ -79,6 +85,13 @@ class PolicyResult(Record):
     score: SetScore
 
 
+class ChoiceDiagnostics(Record):
+    truth_counts: dict[str, int]
+    policy_counts: dict[str, dict[str, int]]
+    policy_errors: dict[str, dict[str, int]]
+    retraining_hints: tuple[str, ...]
+
+
 class RouterToolChoice(Record):
     schema_version: int = ROUTER_TOOL_CHOICE_SCHEMA
     source: ChoiceSource
@@ -88,6 +101,7 @@ class RouterToolChoice(Record):
     rows: int
     left_out: dict[str, int]
     results: tuple[PolicyResult, ...]
+    diagnostics: ChoiceDiagnostics
 
     def to_bytes(self) -> bytes:
         return (self.model_dump_json(indent=2) + "\n").encode()
@@ -229,11 +243,89 @@ def score_choices(
     return tuple(results)
 
 
+def _counts(values: Sequence[str]) -> dict[str, int]:
+    return dict(sorted(Counter(values).items()))
+
+
+def _retraining_hints(errors: Mapping[str, Mapping[str, int]]) -> tuple[str, ...]:
+    hints: list[str] = []
+    research_sent_low = sum(
+        count for by_pair in errors.values() for pair, count in by_pair.items() if pair.startswith("research->")
+    )
+    search_sent_research = sum(by_pair.get("search->research", 0) for by_pair in errors.values())
+    extract_or_browse = sum(
+        count
+        for by_pair in errors.values()
+        for pair, count in by_pair.items()
+        if pair.startswith(("extract->", "browse->")) or "->extract" in pair or "->browse" in pair
+    )
+    if research_sent_low:
+        hints.append("Research recall is the first training target: add/upweight hard research positives.")
+    if search_sent_research:
+        hints.append(
+            "Research precision needs negatives: add single-fact and simple-search rows that must not escalate."
+        )
+    if extract_or_browse:
+        hints.append("Primitive boundary needs work: add browse/extract contrast rows with URL and page-action labels.")
+    return tuple(hints)
+
+
+def diagnostics(rows: Sequence[ChoiceRow], routed: Mapping[str, Mapping[str, str]]) -> ChoiceDiagnostics:
+    """Small interpretability layer: where each policy routes, where it misses, and what to train next."""
+    predictions = {"assistant": {row.id: row.assistant for row in rows}, **routed}
+    errors: dict[str, dict[str, int]] = {}
+    counts: dict[str, dict[str, int]] = {}
+    for policy, picks in predictions.items():
+        predicted = [picks[row.id] for row in rows]
+        counts[policy] = _counts(predicted)
+        errors[policy] = _counts([f"{row.truth}->{picks[row.id]}" for row in rows if row.truth != picks[row.id]])
+    return ChoiceDiagnostics(
+        truth_counts=_counts([row.truth for row in rows]),
+        policy_counts=counts,
+        policy_errors=errors,
+        retraining_hints=_retraining_hints(errors),
+    )
+
+
+def _candidate_data_file(folder: Path, name: str) -> Path | None:
+    path = folder / name
+    if path.is_file():
+        return path
+    data_path = folder / "data" / name
+    return data_path if data_path.is_file() else None
+
+
+def _load_direct_routers(folder: Path) -> tuple[Routers, dict[str, str]] | None:
+    """Read packaged WebRouter data tables when there is no build candidate manifest.
+
+    Local frozen WebRouter candidates sometimes exist as the installed data package, not as a
+    ``webench router build`` folder. This path scores the exact packaged bytes and records their
+    digests, while keeping the normal candidate-manifest path unchanged.
+    """
+    if (folder / CANDIDATE_FILE).is_file():
+        return None
+    table_path = _candidate_data_file(folder, "tool_table.json")
+    if table_path is None:
+        return None
+    table_data = json.loads(table_path.read_bytes())
+    table = checked_table(str(table_data.get("version", "")), table_data)
+    files = {"tool_table.json": sha256_hex(table_path.read_bytes())}
+    stage2_path = _candidate_data_file(folder, "stage2.json")
+    if stage2_path is None:
+        return Routers(table=table), files
+    depth = checked_stage2(json.loads(stage2_path.read_bytes()))
+    files["stage2.json"] = sha256_hex(stage2_path.read_bytes())
+    return Routers(table=table, depth=depth), files
+
+
 def router_tool_choice(request: RouterToolChoiceRequest) -> RouterToolChoiceOutcome:
     """Write the Router 1 vs assistant tool-choice classification report."""
     release_bytes = read_release_bytes(request.release)
-    routers, candidate_files = load_routers(
-        request.candidate, parse_release(release_bytes, request.release), request.release
+    loaded = _load_direct_routers(request.candidate)
+    routers, candidate_files = (
+        loaded
+        if loaded is not None
+        else load_routers(request.candidate, parse_release(release_bytes, request.release), request.release)
     )
     rows, left_out = read_rows(request.labels, request.assistant_choices)
     routed: dict[str, dict[str, str]] = {"table": {}, "two_stage": {}}
@@ -259,6 +351,7 @@ def router_tool_choice(request: RouterToolChoiceRequest) -> RouterToolChoiceOutc
         rows=len(rows),
         left_out=left_out,
         results=score_choices(rows, routed, seed=request.seed, resamples=request.resamples),
+        diagnostics=diagnostics(rows, routed),
     )
     out = request.out or request.candidate / ROUTER_TOOL_CHOICE_FILE
     out.write_bytes(result.to_bytes())
