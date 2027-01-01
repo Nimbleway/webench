@@ -335,6 +335,19 @@ class RouterToolChoice(BaseModel):
     resamples: int = Field(default=1000, ge=1, description="Bootstrap resamples.")
 
 
+class RouterFreezeLabels(BaseModel):
+    """Freeze search/research truth labels from a judged paired run. No call is made."""
+
+    run: Path = Field(description="A run folder with paired Search and Research answers, judged.")
+    out: Path = Field(description="JSONL rows with frozen label_validation blocks.")
+    report: Path | None = Field(default=None, description="Private-safe report JSON; defaults beside --out.")
+    scorer_version: str | None = Field(default=None, description="Whose verdicts count, when the run has several.")
+    search_config: str | None = Field(default=None, description="The Search config, when the run has several.")
+    research_config: str | None = Field(default=None, description="The Research config, when the run has several.")
+    min_margin: float = Field(default=0.02, ge=0, description="Minimum quality gap on the 0-1 scale.")
+    seed: int = Field(default=0, description="Recorded answer-order seed for the frozen-label audit.")
+
+
 class Router(BaseModel):
     """WebRouter's data-driven router: build the files a release candidate is made of, and score them."""
 
@@ -342,6 +355,7 @@ class Router(BaseModel):
     eval: CliSubCommand[RouterEval] = Field(description=RouterEval.__doc__)
     e2e: CliSubCommand[RouterE2E] = Field(description=RouterE2E.__doc__)
     tool_choice: CliSubCommand[RouterToolChoice] = Field(description=RouterToolChoice.__doc__)
+    freeze_labels: CliSubCommand[RouterFreezeLabels] = Field(description=RouterFreezeLabels.__doc__)
 
 
 class Validate(EvidenceFlags):

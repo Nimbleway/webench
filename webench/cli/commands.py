@@ -45,6 +45,7 @@ from webench.cli.settings import (
     RouterBuild,
     RouterE2E,
     RouterEval,
+    RouterFreezeLabels,
     RouterToolChoice,
     Run,
     Site,
@@ -434,6 +435,8 @@ class Commands:
             return self.router_e2e(cmd.e2e)
         if cmd.tool_choice is not None:
             return self.router_tool_choice(cmd.tool_choice)
+        if cmd.freeze_labels is not None:
+            return self.router_freeze_labels(cmd.freeze_labels)
         build = subcommand(cmd, RouterBuild)
         if build.plan_providers is not None:
             return self.plan_providers(build.plan_providers)
@@ -598,6 +601,22 @@ class Commands:
         if out.result.left_out:
             print(f"left out: {out.result.left_out}")
         print(f"wrote {out.file}")
+        return 0
+
+    def router_freeze_labels(self, cmd: RouterFreezeLabels) -> int:
+        request = self.api.FreezeLabelsRequest(
+            run=resolve(self.root, cmd.run),
+            out=resolve(self.root, cmd.out),
+            report=resolve(self.root, cmd.report) if cmd.report is not None else None,
+            scorer_version=cmd.scorer_version,
+            search_config=cmd.search_config,
+            research_config=cmd.research_config,
+            min_margin=cmd.min_margin,
+            seed=cmd.seed,
+        )
+        out = self.api.freeze_labels(request)
+        print(f"{out.labels}: {out.result.rows_written} labels; {out.result.by_label}; left out {out.result.left_out}")
+        print(f"wrote {out.report}")
         return 0
 
     def _later_plans(self, later: list[Any]) -> None:
