@@ -29,6 +29,12 @@ No gold answers are stored. No benchmarked vendor's search is called. No human r
 5. **Select** (`selection`): drop near-duplicates of each other and of V1 queries (word-trigram Jaccard of 0.5 or
    more), then fill each (tool, category) quota, best-rated first and evenly across recipe and style.
 
+Good questions should also separate effort tiers: for example, a provider's low tier should usually score below its
+high tier on the same question. The generator now treats this as an explicit seed-selection signal for Research-shaped
+requests. The final label must still come from an offline paired run: ask the same question at the relevant tiers,
+judge the saved answers blindly, keep only clear tier-correlated wins, and drop ambiguous rows before training or
+publishing claims.
+
 `planning` turns the quotas into candidates (2.5 written per kept question, except `smoke`), `report` writes the
 per-category funnel and go/no-go, and `pipeline` runs it all.
 
@@ -121,7 +127,7 @@ comparable with the source's when it is given.
 
 ## From builds to a question set
 
-These steps run after the builds. No benchmarked vendor's answer is involved in any of them:
+These steps run after the builds. No benchmarked vendor's answer is involved until offline label validation:
 
 1. **Research fit** (`fit`): Claude (`claude-sonnet-5-5`) and GPT (`gpt-6.1-sol`) each estimate how many distinct pages
    a complete answer needs. A Research question is kept only if both say 3 or more; a family that fails three times
@@ -150,11 +156,41 @@ These steps run after the builds. No benchmarked vendor's answer is involved in 
    `--drop-overlap` instead leaves overlapping rows out before the draw (of two rows that repeat each other, the one
    with the lowest id stays). Without `--exclude`, `merge` warns that nothing was checked; an `--exclude` set with no
    question rows (rows with an id, a text or a source page) exits 1.
+5. **Offline label validation**: before a set trains Router 1, Router 2 or public WebBench claims, run the same
+   questions on the competing arms and judge the saved answers blindly. Router 1 labels come from paired primitive
+   runs on the same provider (`search` against `research`, or `browse` against `extract` when applicable). Router 2
+   outcomes come from the same primitive across provider tiers under the same budget rule. Keep only clear wins:
+   high effort must improve quality enough to justify its cost and time, or the row is labelled Search/low tier or
+   dropped. Store the label, margin, cost, time, judge version, provider configs and split. Training, threshold tuning
+   and final proof must use disjoint splits; the final proof set is never used to tune the recipe.
+
+   To avoid leakage and judging bias, the label pass must randomise answer order per question and provider, hide the
+   arm names from the judge, and use the same answer writer prompt for every arm. Evidence for judging may not come
+   from the provider that wrote the answer, and a provider's high and low tiers are compared only on the same rendered
+   question. Labels are frozen before any router is trained from them; if the recipe changes after reading scores, the
+   changed recipe must be tested on a fresh split.
+
+The intended sequence for the next generator version is:
+
+1. Pull fresh feeds per category and preserve source lineage.
+2. Write hard candidate questions from those sources.
+3. Remove memorised, private, subjective, duplicated and one-search-easy questions.
+4. Prefer candidates likely to separate primitives, providers and effort tiers.
+5. Run offline paired arms and judge them blindly.
+6. Keep only rows with clear labels and provenance.
+7. Split into training, validation and sealed final sets.
+8. Build Router 1 labels and Router 2 provider/tier outcomes from those saved results.
+9. Export the dataset and reports so WebBench can reproduce what was selected and why.
+
+Do not run the Router 1 OKR test until steps 1-7 have passed on a fresh split. A Router 1 precision/recall/F1 result
+is meaningful only after the primitive labels are frozen, audited for leakage, and separated from the data used to
+tune the router or its thresholds.
 
 ```sh
 uv run question-generation fit --run runs/research
 uv run question-generation merge --runs runs/search runs/research --per-tool 50 --seed 2025 --split lift_test \
   --out sets/mix --exclude sets/earlier_set_a sets/earlier_set_b
+uv run question-generation audit-labels --questions sets/mix/labelled.jsonl --report sets/mix/label_audit.json
 ```
 
 `--runs`, `--exclude` and `fit --run` take a local path or an `s3://<bucket>/<prefix>` folder (`uv sync --extra s3`,
