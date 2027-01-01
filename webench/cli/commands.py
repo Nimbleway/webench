@@ -83,7 +83,7 @@ def resolve_location(root: Path, uri: str) -> str:
 
 
 def subcommand[T: BaseModel](parent: BaseModel, kind: type[T]) -> T:
-    """``parent``'s subcommand, which is a ``kind``; pydantic-settings exits with the usage when none was given."""
+    """``parent``'s subcommand, which is a ``kind``; the CLI has already refused a command line without one."""
     sub = get_subcommand(parent, is_required=True)
     if not isinstance(sub, kind):
         raise TypeError(f"{type(parent).__name__}'s subcommand is a {type(sub).__name__}, not a {kind.__name__}")
@@ -206,7 +206,7 @@ class Commands:
     def datasets(self, _: Datasets) -> int:
         suites = self.api.suites(self.root)
         if not suites:
-            print("no suites in data_sets/suites/")
+            print("no suites in data_sets/suites/; `--suite <dataset folder>` works without one")
         for suite in suites:
             rows = ", ".join(f"{split} {count}" for split, count in sorted(suite.rows_by_split.items()))
             sha256 = "ok" if suite.sha256_ok else "changed"
@@ -229,7 +229,18 @@ class Commands:
         if plan.answer_writer_calls:
             cost = estimate(plan.answer_writer_estimated_cost_usd, plan.answer_writer_estimated_cost_source)
             print(f"  {'answer writer':32} {plan.answer_writer_calls:6} calls  {cost:36}  {plan.answer_writer}")
-        print(f"Total: {sum(row.calls for row in plan.rows)} calls, {total_estimate(plan)}")
+        if plan.rows:
+            total = total_estimate(plan)
+        elif failed := done.vendor_error + done.our_error:
+            total = f"nothing left to run; --retry-failed asks the failed calls again ({failed})"
+        elif done.ok:
+            total = "nothing left to run"
+        else:
+            total = (
+                f"no {request.tool} question in this suite matches --split {request.split} "
+                "(and any --labels, --ids, --tier-hint)"
+            )
+        print(f"Total: {sum(row.calls for row in plan.rows)} calls, {total}")
         self._print_checks(checks)
         code: int = self.api.exit_code_for_dry_run(checks)
         return code

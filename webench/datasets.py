@@ -22,6 +22,7 @@ from webench.errors import (
     InvalidTierHint,
     MissingSuiteFile,
     PromptWithoutSplit,
+    SuiteNotFound,
     UnknownLabel,
     UnreadableSuite,
 )
@@ -75,9 +76,13 @@ def _suite_path(name_or_path: str, data_sets: Path) -> Path:
         raise UnreadableSuite(
             f"{path}: a dataset folder needs a {MANIFEST}; add one, or name a suite in data_sets/suites/"
         )
-    if path.suffix == ".toml" or path.is_file():
-        return path
-    return data_sets / "suites" / f"{name_or_path}.toml"
+    if path.suffix != ".toml" and not path.is_file():
+        path = data_sets / "suites" / f"{name_or_path}.toml"
+    if not path.exists():
+        raise SuiteNotFound(
+            f"{path}: the suite doesn't exist; restore it, or use one that `webench datasets` lists or a dataset folder"
+        )
+    return path
 
 
 def _checked(data_sets: Path, file: PromptFile) -> bytes:

@@ -74,6 +74,10 @@ class EmptySuite(WebenchError):
     """A suite lists no manifest."""
 
 
+class SuiteNotFound(WebenchError):
+    """The suite a command was given doesn't exist."""
+
+
 class MissingSuiteFile(WebenchError):
     """A file a suite names (a prompt file or its ids file) doesn't exist."""
 
