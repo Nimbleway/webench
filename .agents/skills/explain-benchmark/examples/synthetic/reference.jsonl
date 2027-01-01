@@ -1,0 +1,12 @@
+{"subject": "direct", "condition": "60 s", "measure": "quality", "value": 84.425, "tolerance": 0.0001}
+{"subject": "direct", "condition": "60 s", "measure": "total_cost_usd", "value": 0.03998, "tolerance": 1e-06}
+{"subject": "direct", "condition": "60 s", "measure": "latency_p50_s", "value": 17.549999999999997}
+{"subject": "router", "condition": "60 s", "measure": "quality", "value": 84.44, "tolerance": 0.0001}
+{"subject": "router", "condition": "60 s", "measure": "total_cost_usd", "value": 0.077345, "tolerance": 1e-06}
+{"subject": "router", "condition": "60 s", "measure": "latency_p50_s", "value": 25.549999999999997}
+{"subject": "direct", "condition": "300 s", "measure": "quality", "value": 88.945, "tolerance": 0.0001}
+{"subject": "direct", "condition": "300 s", "measure": "total_cost_usd", "value": 0.04054, "tolerance": 1e-06}
+{"subject": "direct", "condition": "300 s", "measure": "latency_p50_s", "value": 17.75}
+{"subject": "router", "condition": "300 s", "measure": "quality", "value": 89.64, "tolerance": 0.0001}
+{"subject": "router", "condition": "300 s", "measure": "total_cost_usd", "value": 0.083545, "tolerance": 1e-06}
+{"subject": "router", "condition": "300 s", "measure": "latency_p50_s", "value": 26.45}

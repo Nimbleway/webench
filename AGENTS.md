@@ -55,7 +55,7 @@ uv run webench run research --run runs/v3/<folder>                       # resum
 uv run webench run research --run runs/v3/<folder> --retry-failed        # also redo vendor_error calls
 uv run webench judge --run runs/v3/<folder>                              # score what isn't scored yet
 uv run webench judge --run runs/v3/<folder> --repeat-sample 100 --seed 0 # judge 100 scored answers again
-uv run webench board --run runs/v3/<folder>                              # board.json and summary.md
+uv run webench board --run runs/v3/<folder>                              # board.json, summary.md, explain.md
 uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also board-<label>.json, summary-<label>.md
 ```
 
@@ -122,6 +122,27 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   failure says what to change: about how many questions would do, or that they need to be harder. Set the limits before
   the questions are asked.
 - **One scorer version per verdict file;** `board --scorer-version` picks one when a run has several.
+
+## Explaining a result
+
+Every benchmark result that compares arms ships with its explanation: what each arm ran, exactly where its cost went,
+and which choices go with better or worse answers.
+
+```sh
+uv run webench explain --run runs/agent/<reference> --run runs/agent/<later>   # explain.md, explain.json in <later>
+uv run webench explain --input <folder> --verify <folder>/reference.jsonl      # any benchmark, in the input format
+```
+
+It reads saved runs, calls nothing and spends nothing. You rarely need to ask for it. These commands write it:
+
+- `webench board`: each vendor's higher tiers against its lowest, as `explain.md` in the run folder.
+- `webench validate`: the candidate, and the agent alone, against the base, as `stages/<stage>/explain.md`.
+- `webench check --rules`: each pair of harness runs it compares, as `explain-vs-<first>.md` in the later one's folder.
+  One harness run holds one arm, so this comparison is where its explanation comes from.
+
+When there is nothing to compare, `board` and `validate` say so and finish as usual. The `explain-benchmark` skill says how to read and write it up, `docs/explain.md` documents the input and
+the report, and `--verify` checks its totals against the benchmark's own report. Higher quality, lower total cost and
+faster answers are each a win; a tool that goes with better answers is an observation, not a cause.
 
 ## Checking the judge
 
@@ -741,8 +762,9 @@ uv run webench check --rules harness-health --run runs/agent/<nimble> --run runs
 - **Rules:** `webench check --rules <name> --run <first> --run <later> ...` runs a rule set from `harness_rules.toml`
   (per-run health gates; paired rules between the first run and each later one, by question id) and prints a paired
   report: quality, cost and p50 latency per run, each later run against the first with a bootstrap 95% interval,
-  and cost per call by method. It refuses runs of different suites, harnesses, models or scorers, and a run paired
-  with itself (`MismatchedRuns`), refuses the flags only a plain `check` reads (`--stage`, the `--min-*` gates, ...)
+  and cost per call by method. It also writes `explain-vs-<first>.md` and `.json` to each later run's folder: why the
+  two differ (see "Explaining a result"). It refuses runs of different suites, harnesses, models or scorers, and a
+  run paired with itself (`MismatchedRuns`), refuses the flags only a plain `check` reads (`--stage`, the `--min-*` gates, ...)
   and exits 1 when a rule fails. Write a rule set before looking at its runs. Rule kinds: per run `answered_share`, `judged_share`, `no_isolation_breaks`,
   `no_nimble_evidence`, `budget_kept`, `flagged_share` (below 1, any flagged call priced $0, which may be billed,
   fails it), `stopped_share`, `only_vendor`, `time_budget_told`; paired `paired_quality` (`min_pairs`, `resamples`,
@@ -812,6 +834,7 @@ answer reaches the file. Fields, rows left off and refusals: `docs/site-export.m
 | Path | What it is |
 |---|---|
 | `webench/` | `api/` (what the CLI calls), `vendors/`, `runner/`, `store/`, `scoring/`, `report/`, `cli/` |
+| `webench/explain/` | Why arms differ (`webench explain`): accounting, usage, associations, the report |
 | `tests/` | Offline tests with fake vendors and a fake judge |
 | `webench/questions/` | The question register, the overlap check and the check of a finished set (`webench questions`) |
 | `webench/router/`, `release.toml` | Building the router's files (`webench router build`) and what a release builds from |

@@ -27,6 +27,12 @@ SEARCH_BACKED_RESEARCH: frozenset[str] = frozenset({"exa"})
 VARIANT_PATTERN = r"^[a-z0-9][a-z0-9_-]*$"  # lowercase, digits, - and _: it goes into names on the command line
 
 
+def answer_writer_writes(vendor: str, tool: Vertical) -> bool:
+    """Whether the answer writer writes a vendor's responses from its results: every search, and research only by
+    search (``SEARCH_BACKED_RESEARCH``)."""
+    return tool == "search" or vendor in SEARCH_BACKED_RESEARCH
+
+
 class SiteEntry(Record):
     """How a site that shows this config's row names it: ``label`` as the page shows it, ``params`` the tier's
     setting in the vendor's own API. A config with none is left off ``webench site export``. Not hashed."""
@@ -60,9 +66,7 @@ class VendorConfig(Record):
 
     @property
     def uses_answer_writer(self) -> bool:
-        """Whether the answer writer writes this config's response from its vendor's results: every search, and
-        research only by search (``SEARCH_BACKED_RESEARCH``)."""
-        return self.tool == "search" or self.vendor in SEARCH_BACKED_RESEARCH
+        return answer_writer_writes(self.vendor, self.tool)
 
 
 class VendorConfigs(Record):

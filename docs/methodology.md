@@ -80,5 +80,5 @@ tiers separate most. A fresh reporting run is a new `webench run` of the suite, 
 ## Where the files are
 
 A run folder (`runs/v3/<suite>-<hash>[-<name>]/`, gitignored) holds `responses.jsonl` (the calls), `verdicts/` (the
-scores), `board.json`, and `summary.md`. `webench board --run <folder>` rewrites the board from what is already
+scores), `board.json`, `summary.md` and `explain.md`. `webench board --run <folder>` rewrites the board from what is already
 saved. It makes no vendor call.

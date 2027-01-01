@@ -62,9 +62,17 @@ def check(
     )
 
 
+class ComparedFolders(Record):
+    """The run folders of one pair."""
+
+    first: Path
+    later: Path
+
+
 class HarnessCheckOutcome(Record):
     results: list[RuleResult]
     report: HarnessReport
+    pairs: list[ComparedFolders]  # what ``explain_pair`` can explain, once the verdicts are out
 
 
 def check_harness(
@@ -79,4 +87,8 @@ def check_harness(
         raise InvalidHarnessSettings(f"{path} has no rule set {rule_set!r}; it has {', '.join(sorted(sets))}")
     runs = [load_run(run_dir, scorer_version) for run_dir in run_dirs]
     pairs = run_pairs(sets[rule_set], runs)
-    return HarnessCheckOutcome(results=check_rules(sets[rule_set], runs, pairs), report=paired_report(runs, pairs))
+    return HarnessCheckOutcome(
+        results=check_rules(sets[rule_set], runs, pairs),
+        report=paired_report(runs, pairs),
+        pairs=[ComparedFolders(first=pair.first.folder, later=pair.later.folder) for pair in pairs],
+    )

@@ -3,6 +3,7 @@ their schemas and calls, every call priced and logged, and a Nimble call that do
 it is sent. A call is logged before it is sent and again with its result, so one cut off by a kill is still counted."""
 
 import json
+import re
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any, Literal, Protocol
@@ -12,7 +13,7 @@ from mcp.server.lowlevel.server import Server
 from mcp.types import CallToolRequestParams, CallToolResult, ListToolsResult, PaginatedRequestParams, TextContent, Tool
 from pydantic import Field, model_validator
 
-from webench.harness.calls import CallRecord
+from webench.harness.calls import NOT_OFFERED, CallRecord
 from webench.harness.proxy.ledger import BudgetUsedUp, Ledger
 from webench.harness.proxy.pricing import (
     SETTLED_COST,
@@ -45,6 +46,9 @@ MAY_BE_BILLED = "upstream raised, may be billed"
 flagged: its cost is not known."""
 IN_FLIGHT = "in flight when the proxy stopped, may be billed"
 """A sent call's error and how it is priced, besides its price, until its result is logged; flagged."""
+
+_IMAGE = re.compile(r"!\[[^\]]*\]\([^)\s]*\)")
+_LINK_ADDRESS = re.compile(r"\]\((?:https?:|/)[^)\s]*\)")
 
 Log = Callable[[CallRecord], Awaitable[None]]
 
@@ -128,7 +132,13 @@ class _Sent(Record):
     result: CallToolResult | None = None
     error: str | None = None
     reached: bool = True  # False: it raised before the call reached the upstream
+    started: float
     seconds: float
+
+    @property
+    def given(self) -> CallToolResult:
+        """What the agent gets: the result, or the exception as an error."""
+        return self.result or _error_result(str(self.error))
 
 
 class _Proxy:
@@ -160,8 +170,11 @@ class _Proxy:
 
     async def call(self, tool: str, args: dict[str, Any]) -> CallToolResult:
         if tool not in self._offered:
-            await self._log(CallRecord(tool=tool, args=args, error="not offered", spent_usd=self._ledger.spent_usd))
-            return _error_result(f"Unknown tool: {tool}")
+            unknown = _error_result(f"Unknown tool: {tool}")
+            spent = self._ledger.spent_usd
+            record = CallRecord(tool=tool, args=args, error=NOT_OFFERED, spent_usd=spent, started=self._clock())
+            await self._log(record.model_copy(update=_size(unknown)))
+            return unknown
         stripped = self._rules.strip.get(tool, frozenset())
         call = _Call(
             tool=tool,
@@ -179,8 +192,10 @@ class _Proxy:
         try:
             self._ledger.reserve(price.usd)
         except BudgetUsedUp as e:
-            await self._log(self._record(call, price, usd=0.0, refused=True, would_cost_usd=price.usd))
-            return _error_result(BUDGET_MESSAGE.format(budget=e.budget_usd, spent=e.spent_usd, price=e.price_usd))
+            message = BUDGET_MESSAGE.format(budget=e.budget_usd, spent=e.spent_usd, price=e.price_usd)
+            refusal = _error_result(message)
+            await self._log(self._record(call, price, usd=0.0, refusal=refusal, would_cost_usd=price.usd))
+            return refusal
         sent = await self._send(call, price.model_copy(update={"how": f"{price.how}; {IN_FLIGHT}"}))
         if sent.result is None and sent.reached:
             price = price.model_copy(update={"how": f"{price.how}; {MAY_BE_BILLED}", "flagged": True})
@@ -188,7 +203,7 @@ class _Proxy:
         if not billed:
             self._ledger.refund(price.usd)
         await self._log(self._record(call, price, usd=price.usd if billed else 0.0, sent=sent))
-        return sent.result or _error_result(str(sent.error))
+        return sent.given
 
     async def _webrouter(self, call: _Call) -> CallToolResult:
         """Priced from the cost its result states, after it is sent. One that raised states none: unknown and flagged
@@ -198,7 +213,7 @@ class _Proxy:
             reached = Price(usd=None, how=MAY_BE_BILLED, flagged=True)
             raised = reached if sent.reached else Price(usd=0.0, how="upstream raised")
             await self._log(self._record(call, raised, usd=raised.usd, sent=sent))
-            return _error_result(str(sent.error))
+            return sent.given
         body = _result_body(sent.result)
         settled = self._settled(call.tool, body)
         price = settled or webrouter_price(call.tool, body, self._estimate)
@@ -253,9 +268,10 @@ class _Proxy:
                 call_id=call_id,
                 error=self._redact(f"{type(e).__name__}: {e}")[:ERROR_MAX_CHARS],
                 reached=not any(cls.__name__ in NOT_SENT for cls in type(e).__mro__),
+                started=started,
                 seconds=self._clock() - started,
             )
-        return _Sent(call_id=call_id, result=result, seconds=self._clock() - started)
+        return _Sent(call_id=call_id, result=result, started=started, seconds=self._clock() - started)
 
     def _record(
         self,
@@ -265,10 +281,11 @@ class _Proxy:
         usd: float | None,
         sent: _Sent | None = None,
         error: str | None = None,
-        refused: bool = False,
+        refusal: CallToolResult | None = None,
         would_cost_usd: float | None = None,
         attempts: list[dict[str, Any]] | None = None,
     ) -> CallRecord:
+        given = sent.given if sent else refusal
         return CallRecord(
             tool=call.tool,
             args=call.args,
@@ -281,15 +298,25 @@ class _Proxy:
             job_id=price.job_id,
             handle=price.handle,
             seconds=sent.seconds if sent else 0.0,
+            started=sent.started if sent else None,
             error=sent.error if sent else error,
             is_error=bool(sent and sent.result and sent.result.is_error),
-            refused=refused,
+            refused=refusal is not None,
             would_cost_usd=would_cost_usd,
             dropped_args=call.dropped_args,
             spent_usd=self._ledger.spent_usd,
             attempts=attempts,
             call_id=sent.call_id if sent else None,
+            **_size(given),
         )
+
+
+def _size(given: CallToolResult | None) -> dict[str, int]:
+    """The characters of the text the agent was given, and of its images and link addresses. None: nothing yet."""
+    text = "".join(block.text for block in given.content if isinstance(block, TextContent)) if given else ""
+    without_images = _IMAGE.sub("", text)
+    links = sum(len(address) for address in _LINK_ADDRESS.findall(without_images))
+    return {"result_chars": len(text), "markup_chars": len(text) - len(without_images) + links}
 
 
 def _result_body(result: CallToolResult) -> dict[str, Any]:

@@ -67,20 +67,32 @@ def paired_bootstrap(
     a: Mapping[str, float], b: Mapping[str, float], *, seed: int = 0, resamples: int = 2000
 ) -> PairedDiff:
     """Mean of a - b over the keys both have, with a seeded bootstrap interval. ValueError if none are shared."""
-    shared = sorted(a.keys() & b.keys())  # sorted, so the result doesn't depend on dict order
+    shared = a.keys() & b.keys()
     if not shared:
         raise ValueError("paired_bootstrap needs at least one key both sides have")
+    return clustered_bootstrap({key: [a[key] - b[key]] for key in shared}, seed=seed, resamples=resamples)
+
+
+def clustered_bootstrap(groups: Mapping[str, Sequence[float]], *, seed: int = 0, resamples: int = 2000) -> PairedDiff:
+    """The mean of paired differences grouped by prompt, with a seeded bootstrap interval that draws whole groups: a
+    prompt several models answered is one draw, not several. With one difference per prompt it is
+    ``paired_bootstrap``. ``n`` counts the differences. ValueError if there are none."""
+    kept = [groups[key] for key in sorted(groups) if groups[key]]  # sorted: the result doesn't depend on dict order
+    if not kept:
+        raise ValueError("clustered_bootstrap needs at least one difference")
     if resamples < 1:
         raise ValueError(f"resamples must be at least 1, got {resamples}")
-    diffs = [a[k] - b[k] for k in shared]
+    totals = [(math.fsum(diffs), len(diffs)) for diffs in kept]
     rng = random.Random(seed)
-    means = sorted(statistics.fmean(rng.choices(diffs, k=len(diffs))) for _ in range(resamples))
+    draws = (rng.choices(totals, k=len(totals)) for _ in range(resamples))
+    means = sorted(math.fsum(total for total, _ in draw) / sum(size for _, size in draw) for draw in draws)
     ci95 = (means[int(0.025 * resamples)], means[max(0, int(0.975 * resamples) - 1)])
+    n = sum(size for _, size in totals)
     return PairedDiff(
-        n=len(diffs),
-        mean_diff=statistics.fmean(diffs),
+        n=n,
+        mean_diff=math.fsum(total for total, _ in totals) / n,
         ci95=ci95,
-        significant=len(diffs) > 1 and (ci95[0] > 0 or ci95[1] < 0),
+        significant=len(kept) > 1 and (ci95[0] > 0 or ci95[1] < 0),
         seed=seed,
         resamples=resamples,
     )

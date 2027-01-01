@@ -8,7 +8,7 @@ from pydantic import Field
 
 from webench import rules
 from webench.errors import NotARunFolder
-from webench.harness.answer import TIMEOUT
+from webench.harness.answer import was_stopped
 from webench.harness.budgets import BUDGETS_FILE, BudgetsFile, model_seconds, web_cost_usd
 from webench.harness.providers import RESULTS, submitted
 from webench.models import AgentConfig, Prompt, Record, Response, ResponseStatus, Step, Verdict
@@ -35,7 +35,7 @@ class HarnessAnswer(Record):
     @property
     def stopped(self) -> bool:
         """Stopped at its time limit."""
-        return (self.error or "").startswith(TIMEOUT)
+        return was_stopped(self.error)
 
 
 class WebCall(Record):

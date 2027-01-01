@@ -2,7 +2,8 @@
 
 A stage is a pipeline: set up (``setup.set_up``: the baseline fetched and the candidate WebRouter built), open the
 folder, ask every model on both sides and alone what it hasn't answered yet, judge the answers, write the stage's
-``report.json``, gate it into ``gate.json``, write ``outcome.json``, and upload the folder to ``--results`` when
+``report.json``, gate it into ``gate.json``, write ``outcome.json`` and the explanation of the difference
+(``explain.md``), and upload the folder to ``--results`` when
 given. The stages share one folder, named for the suite unless ``--out`` names it, so a later stage keeps an earlier
 one's answers, and the same command again resumes. Each stage's own files are in ``stages/<stage>/``.
 
@@ -23,6 +24,7 @@ from pathlib import Path
 from typing import Literal
 
 from webench.errors import ModelKeyMissing, ScorerNotConfigured
+from webench.explain.standard import Explained, explain_scored
 from webench.models import AgentConfig, Record, Response
 from webench.ports import Clock
 from webench.rules import final_responses, unanswered
@@ -116,6 +118,7 @@ class ValidateOutcome(StageOutcome):
     scorer_version: str | None
     gate: GateResult
     a_a_check: bool = False  # the candidate's files were the baseline's own
+    explained: Explained = Explained()  # why the candidate and the agent alone differ from the base
 
     @property
     def exit_code(self) -> Literal[0, 1]:
@@ -360,4 +363,15 @@ def _stage(
     )
     written = outcome.model_dump_json(include=set(StageOutcome.model_fields), indent=2)
     atomic_write(stage_folder(folder.root, outcome.stage) / OUTCOME_FILE, (written + "\n").encode())
-    return outcome
+    if judged.scorer_version is None:
+        explained = Explained(skipped="this run judged no answer")  # an earlier run's verdicts aren't this one's
+    else:
+        explained = explain_scored(
+            folder.root,
+            stage_folder(folder.root, outcome.stage),
+            scorer_version=judged.scorer_version,
+            reference="base",
+            config_hashes=setup.configs,  # the folder may hold earlier candidates' agent configs too
+            prompt_ids={prompt.id for prompt in setup.staged},
+        )
+    return outcome.model_copy(update={"explained": explained})

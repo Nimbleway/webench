@@ -33,6 +33,7 @@ class AgentRun(Record):
     tokens_in: int = 0  # every input token, cached ones included
     tokens_cached: int = 0
     tokens_out: int = 0
+    turns: int | None = None  # the model turns the CLI says it made; None when it doesn't (Codex)
     cli_version: str | None = None
     tools_seen: list[str] | None = None  # the tools the CLI offered the model; None when it doesn't report them
     mcp_servers: list[str] | None = None  # the MCP servers it connected; None when it doesn't report them
@@ -65,6 +66,7 @@ class _Stream:
     answer: str | None = None  # None: no answer reported yet
     model_cost_usd: float | None = None
     tokens: _Tokens | None = None  # None: no total reported yet
+    turns: int | None = None
     cli_version: str | None = None
     tools_seen: list[str] | None = None
     mcp_servers: list[str] | None = None
@@ -85,6 +87,7 @@ class _Stream:
             tokens_in=tokens.tokens_in,
             tokens_cached=tokens.tokens_cached,
             tokens_out=tokens.tokens_out,
+            turns=self.turns,
             cli_version=self.cli_version,
             tools_seen=self.tools_seen,
             mcp_servers=self.mcp_servers,
@@ -149,6 +152,7 @@ def _claude_result(event: dict[str, Any], stream: _Stream) -> None:
         stream.error = subtype if subtype and subtype != "success" else "is_error"
     stream.answer = event.get("result") or ""
     stream.model_cost_usd = event.get("total_cost_usd")
+    stream.turns = event.get("num_turns")
     stream.tokens = _claude_tokens(event.get("usage") or {})
 
 

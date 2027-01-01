@@ -13,6 +13,7 @@ from webench.harness.kinds import HARNESSES
 from webench.harness.proxy.pricing import REPORTED_HOWS
 from webench.harness.settings import ModelPrices
 from webench.models import Harness, Record
+from webench.scoring.used import served_mode
 from webench.validation.records import EMPTY_ANSWER
 
 TIMEOUT = "timeout"  # an answer's error starts with it when the run was stopped at its time limit
@@ -23,14 +24,20 @@ FINAL_ERRORS = (TIMEOUT, ISOLATION)
 """Failed answers that are final: asking again would favour the arm that misbehaved."""
 
 
+def was_stopped(error: str | None) -> bool:
+    """Whether an answer's ``error`` says its run was stopped at its time limit."""
+    return (error or "").startswith(TIMEOUT)
+
+
 class ProcessResult(Record):
     """What the agent CLI's process gave: its stdout lines, whether it was stopped at its time limit, its exit code
-    (None when it was killed), and its wall-clock seconds."""
+    (None when it was killed), its wall-clock seconds and when it began."""
 
     lines: tuple[str, ...]
     timed_out: bool
     exit_code: int | None
     seconds: float
+    began: float | None = None  # when it started, on the clock of ``CallRecord.started``
 
 
 def answer_line(
@@ -61,6 +68,13 @@ def answer_line(
             fee_usd=fee,
             fee_source="reported" if record.how in REPORTED_HOWS else "estimated",
             flagged=record.flagged,
+            effort=record.mode or _answering_mode(record),
+            tries=len(record.attempts) if record.attempts else None,
+            start_s=None
+            if record.started is None or process.began is None
+            else max(record.started - process.began, 0.0),
+            result_chars=record.result_chars,
+            markup_chars=record.markup_chars,
             error=record.error or (REFUSED if record.refused else None) or ("tool error" if record.is_error else None),
         )
         for record, fee in zip(calls, fees, strict=True)
@@ -76,6 +90,12 @@ def answer_line(
         latency_s=process.seconds,
         latency_net_s=process.seconds,
     )
+
+
+def _answering_mode(record: CallRecord) -> str | None:
+    """The mode of the attempt that answered, the last one WebRouter lists: a stated cost comes without one."""
+    answering = record.attempts[-1].get("id") if record.attempts else None
+    return served_mode(answering) if isinstance(answering, str) else None
 
 
 def _netted_fees(calls: Sequence[CallRecord]) -> list[float | None]:
@@ -101,13 +121,13 @@ def _netted_fees(calls: Sequence[CallRecord]) -> list[float | None]:
 def _turn(run: AgentRun, prices: ModelPrices | None, seconds: float) -> Turn:
     """The run's one model turn: at the cost the CLI reported, else its tokens at ``prices``, else of unknown cost."""
     if run.model_cost_usd is not None:
-        return Turn(seconds, run.tokens_in, run.tokens_out, run.model_cost_usd, cost_source="reported")
+        return Turn(seconds, run.tokens_in, run.tokens_out, run.model_cost_usd, cost_source="reported", turns=run.turns)
     if prices is None or run.tokens_in == run.tokens_out == 0:  # no usage reported: unknown, not free
-        return Turn(seconds, run.tokens_in, run.tokens_out, None, cost_source=None)
+        return Turn(seconds, run.tokens_in, run.tokens_out, None, cost_source=None, turns=run.turns)
     uncached = run.tokens_in - run.tokens_cached
     cached_in = run.tokens_cached * prices.price_in_per_m * prices.cached_input_share
     usd = (uncached * prices.price_in_per_m + cached_in + run.tokens_out * prices.price_out_per_m) / 1e6
-    return Turn(seconds, run.tokens_in, run.tokens_out, usd, cost_source="estimated")
+    return Turn(seconds, run.tokens_in, run.tokens_out, usd, cost_source="estimated", turns=run.turns)
 
 
 def _failure(run: AgentRun, server: str, process: ProcessResult, server_started: bool) -> str | None:
