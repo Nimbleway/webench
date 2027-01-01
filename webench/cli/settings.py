@@ -348,6 +348,15 @@ class RouterFreezeLabels(BaseModel):
     seed: int = Field(default=0, description="Recorded answer-order seed for the frozen-label audit.")
 
 
+class RouterAssistantChoices(BaseModel):
+    """Extract the assistant's own primitive choices from an agent/MCP run. No call is made."""
+
+    run: Path = Field(description="An agent or harness run folder with web_call steps.")
+    out: Path = Field(description="JSONL rows keyed by id with assistant_tool.")
+    report: Path | None = Field(default=None, description="Private-safe report JSON; defaults beside --out.")
+    config: str | None = Field(default=None, description="One agent config name, when the run has several.")
+
+
 class Router(BaseModel):
     """WebRouter's data-driven router: build the files a release candidate is made of, and score them."""
 
@@ -356,6 +365,7 @@ class Router(BaseModel):
     e2e: CliSubCommand[RouterE2E] = Field(description=RouterE2E.__doc__)
     tool_choice: CliSubCommand[RouterToolChoice] = Field(description=RouterToolChoice.__doc__)
     freeze_labels: CliSubCommand[RouterFreezeLabels] = Field(description=RouterFreezeLabels.__doc__)
+    assistant_choices: CliSubCommand[RouterAssistantChoices] = Field(description=RouterAssistantChoices.__doc__)
 
 
 class Validate(EvidenceFlags):

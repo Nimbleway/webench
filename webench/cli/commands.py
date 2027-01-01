@@ -42,6 +42,7 @@ from webench.cli.settings import (
     ReleaseReport,
     ReleaseRun,
     Router,
+    RouterAssistantChoices,
     RouterBuild,
     RouterE2E,
     RouterEval,
@@ -437,6 +438,8 @@ class Commands:
             return self.router_tool_choice(cmd.tool_choice)
         if cmd.freeze_labels is not None:
             return self.router_freeze_labels(cmd.freeze_labels)
+        if cmd.assistant_choices is not None:
+            return self.router_assistant_choices(cmd.assistant_choices)
         build = subcommand(cmd, RouterBuild)
         if build.plan_providers is not None:
             return self.plan_providers(build.plan_providers)
@@ -616,6 +619,18 @@ class Commands:
         )
         out = self.api.freeze_labels(request)
         print(f"{out.labels}: {out.result.rows_written} labels; {out.result.by_label}; left out {out.result.left_out}")
+        print(f"wrote {out.report}")
+        return 0
+
+    def router_assistant_choices(self, cmd: RouterAssistantChoices) -> int:
+        request = self.api.AssistantChoicesRequest(
+            run=resolve(self.root, cmd.run),
+            out=resolve(self.root, cmd.out),
+            report=resolve(self.root, cmd.report) if cmd.report is not None else None,
+            config=cmd.config,
+        )
+        out = self.api.assistant_choices(request)
+        print(f"{out.choices}: {out.result.rows_written} choices; {out.result.by_tool}; left out {out.result.left_out}")
         print(f"wrote {out.report}")
         return 0
 

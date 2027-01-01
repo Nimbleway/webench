@@ -75,6 +75,7 @@ from webench.harness.arms import HarnessArm
 from webench.harness.build_check import CHECKED_SERVERS
 from webench.harness.environment import UvEnvironment
 from webench.questions.register import read_register
+from webench.router.assistant_choices import AssistantChoicesOutcome, AssistantChoicesRequest, assistant_choices
 from webench.router.e2e import RouterE2EOutcome, RouterE2ERequest, router_e2e
 from webench.router.eval import RouterEvalOutcome, RouterEvalRequest, evaluate_router
 from webench.router.freeze_labels import FreezeLabelsOutcome, FreezeLabelsRequest, freeze_labels
@@ -90,6 +91,8 @@ from webench.vendors.keys import missing_judge_keys, secret_values
 __all__ = [
     "VENDOR_CONFIGS_FILE",
     "BoardOutcome",
+    "AssistantChoicesOutcome",
+    "AssistantChoicesRequest",
     "BuildMethodTableRequest",
     "BuildOutcome",
     "BuildToolTableRequest",
@@ -172,6 +175,7 @@ __all__ = [
     "plan_judge_check",
     "ask_one_arm",
     "ask_harness",
+    "assistant_choices",
     "harness_bound",
     "UvEnvironment",
     "harness_checks",
