@@ -2849,7 +2849,7 @@ requires-dist = [
     { name = "mcp", specifier = "==2.3.0" },
     { name = "numpy", marker = "extra == 'train'", specifier = ">=2" },
     { name = "packaging", specifier = ">=24" },
-    { name = "pydantic", specifier = ">=2.9" },
+    { name = "pydantic", specifier = ">=2.12" },
     { name = "pydantic-settings", specifier = ">=2.7" },
     { name = "scikit-learn", marker = "extra == 'train'", specifier = ">=1.10" },
     { name = "scipy", marker = "extra == 'train'", specifier = ">=1.13" },

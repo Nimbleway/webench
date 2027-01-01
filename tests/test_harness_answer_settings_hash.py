@@ -56,6 +56,7 @@ SENT = {
     "the wording": (NIMBLE, _edited("wording", safety="Be careful.")),
     "this model's prices": (NIMBLE, _priced(MODEL)),
     "this model's cached input share": (NIMBLE, _priced(MODEL, cached_input_share=0.5)),
+    "the longest reply": (WEBROUTER, _edited("webrouter", max_chars=14000)),
     "timeout_s": (NIMBLE, SETTINGS.model_copy(update={"timeout_s": 1.0})),
     "the nimble server, on nimble-mcp": (NIMBLE, _edited("nimble", blocked_tools=[])),
     "the webrouter server, on webrouter-mcp": (WEBROUTER, _edited("webrouter", served=["web_search"])),
