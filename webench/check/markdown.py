@@ -110,6 +110,12 @@ def _quality(q: ToolQuality, labels: dict[str, str]) -> list[str]:
         + ": fully correct at each scored vendor's lowest eligible tier, or of all but one of four or more.",
     ]
     out.append(
+        "Gap between two vendors: not measured (needs two vendors on two questions)."
+        if q.gap_margin is None
+        else f"Gap between two vendors: may be off by {_pts(q.gap_margin.margin)} pts (half the 95% range, the middle "
+        f"of {q.gap_margin.pairs} pairs, on {q.gap_margin.questions} questions, each vendor at its lowest tier)."
+    )
+    out.append(
         "Vendor spread: none (needs two vendors on a question)."
         if q.spread is None
         else f"Vendor spread: {_pts(q.spread.mean)} pts on average over {q.spread.n} questions (best minus worst "

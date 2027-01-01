@@ -114,6 +114,13 @@ uv run webench board --run runs/v3/<folder> --labels finance,gtm          # also
   usage row counts toward `--max-usd`, and so do a fact-check's web calls at list price, even when another cost is
   unknown. At the cap the judge finishes answers already in flight. The noise section survives a resume with no pending calls. After running
   more calls, `board` writes it back (`judge_noise.json` stays throughout).
+- **Can the questions rank vendors?** `webench check --run <folder> --stage vendor-questions` holds a judged run's
+  questions to two limits (`release.toml`, `[check.stages.vendor-questions]`), per tool and with each vendor at its
+  lowest tier: a measured gap between two vendors may be off by at most `max_gap_margin` (half its 95% range, the
+  middle pair's; under 30 shared questions it always fails), and at most `max_saturated_share` of the questions may be
+  ones nearly every vendor answers fully. Neither limit reads who leads, so a set is never picked by its winner. A
+  failure says what to change: about how many questions would do, or that they need to be harder. Set the limits before
+  the questions are asked.
 - **One scorer version per verdict file;** `board --scorer-version` picks one when a run has several.
 
 ## Checking the judge

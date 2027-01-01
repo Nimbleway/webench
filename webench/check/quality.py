@@ -1,10 +1,11 @@
-"""Do the questions separate vendors: saturated questions, the spread between vendors, a Friedman test, and the
-spread judge noise alone would give.
+"""Do the questions separate vendors: saturated questions, how far a measured gap may be off, the spread between
+vendors, a Friedman test, and the spread judge noise alone would give.
 
 On one question a vendor is scored at its lowest tier (a vendor with no tier ladder, at ``base``),
 where a vendor_error counts 0 as on the board's headline. Spread uses each vendor's best available score instead.
 """
 
+import itertools
 import random
 import statistics
 from collections.abc import Collection, Mapping, Sequence
@@ -15,11 +16,14 @@ from webench.compare import TIER_ORDER
 from webench.models import Prompt, Record
 from webench.rules import fully_correct, headline_quality, response_quality
 from webench.runner.plan import at_its_tier
+from webench.stats import Z
 
 FRIEDMAN_MIN_PROVIDERS = 3
 FRIEDMAN_MIN_QUESTIONS = 5
 NOISE_MIN_PAIRS = 10
 NOISE_DRAWS = 4000
+MARGIN_MIN_QUESTIONS = 30
+"""Fewer give a range that luck alone can make small."""
 
 
 class Saturation(Record):
@@ -40,6 +44,15 @@ class Spread(Record):
     best_config_hashes: dict[str, list[str]] = {}  # revisions attaining a vendor maximum on a counted question
 
 
+class GapMargin(Record):
+    """How far a measured gap between two vendors may be off, each at its lowest tier: half the 95% range of the mean
+    difference per question. It says what the questions can show, never who leads."""
+
+    pairs: int  # vendor pairs with at least two questions both scored
+    questions: int  # shared by the middle pair
+    margin: float  # the middle pair's (0-1)
+
+
 class NoiseBaseline(Record):
     """How much spread judge noise alone gives: one judging's noise from a repeat pass, drawn for ``providers``
     vendors on a question, against the spread seen at the lowest tiers."""
@@ -58,6 +71,7 @@ class ToolQuality(Record):
     providers: dict[str, list[str]] = {}
     provider_hashes: dict[str, list[str]] = {}
     saturation: Saturation
+    gap_margin: GapMargin | None = None
     spread: Spread | None
     friedman: FriedmanResult | None
     noise: NoiseBaseline | None
@@ -159,6 +173,19 @@ def provider_table(
     return table
 
 
+def _gap_margin(table: Mapping[str, Mapping[str, float]]) -> GapMargin | None:
+    vendors = sorted({vendor for row in table.values() for vendor in row})
+    margins = []
+    for a, b in itertools.combinations(vendors, 2):
+        gaps = [row[a] - row[b] for row in table.values() if a in row and b in row]
+        if len(gaps) >= 2:
+            margins.append((Z * statistics.stdev(gaps) / len(gaps) ** 0.5, len(gaps)))
+    if not margins:
+        return None
+    margin, questions = sorted(margins)[len(margins) // 2]
+    return GapMargin(pairs=len(margins), questions=questions, margin=round(margin, 6))
+
+
 def _friedman(table: Mapping[str, Mapping[str, float]]) -> FriedmanResult | None:
     providers = {vendor for row in table.values() for vendor in row}
     full = sum(all(vendor in row for vendor in providers) for row in table.values())
@@ -220,6 +247,7 @@ def tool_quality(data: CheckData, prompts: Sequence[Prompt], tool: str, *, seed:
         },
         provider_hashes=dict(sorted(providers.items())),
         saturation=_saturation(data, prompts, lowest),
+        gap_margin=_gap_margin(table),
         spread=_spread(data, prompts, tool),
         friedman=_friedman(table),
         noise=noise_baseline(data, table, {prompt.id for prompt in prompts}, seed=seed),
