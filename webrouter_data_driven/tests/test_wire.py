@@ -49,6 +49,13 @@ def test_a_measured_flag_that_is_not_a_boolean_is_a_wire_error(value: Any) -> No
         request_from_wire(_wire(candidates=[candidate]))
 
 
+@pytest.mark.parametrize("value", ["0.1", True, float("nan")])
+def test_an_estimated_cost_that_is_not_a_finite_number_is_a_wire_error(value: Any) -> None:
+    candidate = {"tool": "search", "provider": "exa", "est_cost_usd": value}
+    with pytest.raises(WireError, match="est_cost_usd"):
+        request_from_wire(_wire(candidates=[candidate]))
+
+
 @pytest.mark.parametrize("unmeasured_last", [True, False])
 def test_an_unmeasured_candidate_never_stands_in_for_the_measured_one(unmeasured_last: bool) -> None:
     row = next(row for row in shipped_methods().rows if row.method == "search")

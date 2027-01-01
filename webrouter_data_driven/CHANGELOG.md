@@ -14,6 +14,13 @@ Each version is the data release the package ships.
   `quality`), and a cost budget only limits. Rows without them are ordered as before, so this data release's picks
   don't change.
 
+### Fixed
+
+- A research or browse call with a cost budget counts every backend it can use when it checks that the cheapest takes at
+  most half the budget left: one with no row in the method table costs what web-router's price list says. Before, those
+  backends counted as too expensive, so the call ran search (or extract) instead. A vendor mode pinned in the chain
+  (`browser-use:<mode>`) is now matched to its row.
+
 ## [0.2.0]
 
 ### Added

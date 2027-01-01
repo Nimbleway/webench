@@ -2,9 +2,9 @@
 
 web-router hands a router plugin's ``route()`` the JSON object its ``remote`` router posts to a router service, and
 reads the answer as a service's. This module holds the little of that format the router reads: the prompt, the
-candidates (``tool``, ``provider``, ``mode``, ``measured``, ``id``), the URLs, the budget, the pinned tool, the
-preference and the call's own goal. Fields it does not read are ignored, as the format asks, so a later web-router
-can add some.
+candidates (``tool``, ``provider``, ``mode``, ``measured``, ``id``, ``est_cost_usd``), the URLs, the budget,
+the pinned tool, the preference and the call's own goal. Fields it does not read are ignored, as the format asks,
+so a later web-router can add some.
 """
 
 from __future__ import annotations
@@ -40,6 +40,10 @@ MSG_WIRE_SHAPE = "the request is not a schema-1 router request: {why}"
 MSG_WIRE_FIELD = "{name} is {got!r}, not {want}"
 
 
+def default_id(tool: str, provider: str, mode: str | None) -> str:
+    return f"{tool}:{provider}" + (f":{mode}" if mode else "")
+
+
 @dataclass(frozen=True)
 class Candidate:
     """One backend, or one vendor mode of it, the call may run."""
@@ -51,6 +55,14 @@ class Candidate:
     """``False`` for a keyless tier or a backend with its own options: not what a benchmark measured."""
     id: str
     """``tool:provider``, or ``tool:provider:mode``: the name the decision uses."""
+    est_cost_usd: float | None = None
+    """What web-router's price list says one call costs, in US dollars; ``None`` when it doesn't say."""
+
+    @property
+    def backend(self) -> str:
+        """``tool:provider``, with the mode when there is one: how a measured row names it (``MethodRow.id``). The same
+        for a vendor mode offered as a ``mode`` and one pinned in the chain, whose ``provider`` holds it."""
+        return default_id(self.tool, self.provider, self.mode)
 
 
 @dataclass(frozen=True)
@@ -99,11 +111,11 @@ def _bad_field(name: str, got: object, want: str) -> WireError:
 
 def _candidate(data: Mapping[str, Any]) -> Candidate:
     tool, provider, mode = data["tool"], data["provider"], data.get("mode")
-    default = f"{tool}:{provider}" + (f":{mode}" if mode else "")
     measured = data.get("measured", True)
     if not isinstance(measured, bool):
         raise _bad_field("measured", measured, "a boolean")
-    return Candidate(tool, provider, mode, measured, data.get("id") or default)
+    cost = _finite(data, "est_cost_usd", name="est_cost_usd")
+    return Candidate(tool, provider, mode, measured, data.get("id") or default_id(tool, provider, mode), cost)
 
 
 def _budget(data: Mapping[str, Any] | None) -> Budget | None:
@@ -111,16 +123,18 @@ def _budget(data: Mapping[str, Any] | None) -> Budget | None:
         return None
     if not isinstance(data, Mapping):
         raise _bad_field("budget", data, "an object")
-    return Budget(_limit(data, "max_cost_usd"), _limit(data, "time_limit_s"))
+    cost, time = (_finite(data, key, name=f"budget.{key}") for key in ("max_cost_usd", "time_limit_s"))
+    return Budget(cost, time)
 
 
-def _limit(data: Mapping[str, Any], name: str) -> float | None:
-    """The budget's ``name``: unset, or a finite number (a bool is an ``int`` to Python, and no limit)."""
-    value = data.get(name)
+def _finite(data: Mapping[str, Any], key: str, *, name: str) -> float | None:
+    """The field ``key``, called ``name`` in an error: unset, or a finite number (a bool is an ``int`` to Python, and no
+    number here)."""
+    value = data.get(key)
     if value is None:
         return None
     if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
-        raise _bad_field(f"budget.{name}", value, "a finite number")
+        raise _bad_field(name, value, "a finite number")
     return value
 
 

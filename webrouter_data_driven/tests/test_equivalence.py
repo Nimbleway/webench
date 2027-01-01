@@ -10,7 +10,11 @@ One difference is intended: when an extract or browse has no URL to start from, 
 the search-or-research model decide, where the built-in runs search for an extract and research for a browse. So
 only a replaced browse, or a replaced extract the model then turned into research, may differ; any other request
 with no URL must still be equal. ``test_router.py`` checks the plugin's own choice.
-A second difference is intended: tiers whose rows have arrival times (``arrivals_s``) are ordered by the quality that
+
+A second one is intended, and no request here meets it: under a cost budget the plugin prices a backend with no measured
+row at web-router's estimate, where the built-in counts it as too expensive (``test_tiers.py``).
+
+A third difference is intended: tiers whose rows have arrival times (``arrivals_s``) are ordered by the quality that
 arrives in time, where the built-in knows no such times and keeps its older order. So the plugin is compared here on
 the same rows without their times, and ``test_in_time.py`` checks the order the times give.
 Both read this package's data files, so a data release changes the tables both decide on, not the code compared.

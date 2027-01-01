@@ -10,10 +10,11 @@ first. Two rules then refine the first method:
 - When it is extract or browse and the call names no URL it may read, search runs instead, and the
   search-or-research model then picks between the two as it does for any search.
 
-Under a cost budget, a research or browse call whose cheapest measured tier the call can run costs more than half
-the budget left runs search instead (extract, for a browse whose URL the call may read). Otherwise its tier is the
-best measured quality that fits the budget left, which can be more than half of it, or for tiers with arrival times
-the first in :mod:`.in_time`'s order that fits.
+Under a cost budget, a research or browse call whose cheapest backend costs more than half the budget left runs search
+instead (extract, for a browse whose URL the call may read). A measured tier costs what its row says, any other backend
+what web-router's price list estimates; when nothing prices any of them, the call keeps its method. Otherwise its tier
+is the best measured quality that fits the budget left, which can be more than half of it, or for tiers with arrival
+times the first in :mod:`.in_time`'s order that fits.
 
 The method that runs then has its backends ranked from what a benchmark measured, the method table
 (:mod:`.methods`), with the tier as the call's ``effort`` or a vendor mode. Rows that say how long their answers took
@@ -31,7 +32,6 @@ opts in. ``answer`` is not a method the table was trained on, so it is never pic
 
 from __future__ import annotations
 
-import math
 from typing import Any, cast, get_args
 
 from webrouter_data_driven.browse_rule import browse_rule
@@ -60,7 +60,7 @@ from webrouter_data_driven.constants import (
     MSG_PREFER,
 )
 from webrouter_data_driven.errors import RouterConfigError
-from webrouter_data_driven.lines import budgeted, runnable, search_attempts, tier_rows
+from webrouter_data_driven.lines import budgeted, cheapest_call, search_attempts, tier_rows
 from webrouter_data_driven.methods import MethodRow, MethodTable, shipped_methods
 from webrouter_data_driven.providers import ProviderTable, shipped_providers
 from webrouter_data_driven.stage2 import Stage2, shipped_stage2
@@ -202,10 +202,8 @@ class DataDrivenRouter:
             tools = [tool for tool in tools if tool != "extract"]
         cap = req.budget.max_cost_usd if req.budget is not None else None
         rows = self.methods.of(tools[0]) if tools[0] in ("research", "browse") else []
-        cheapest = min(
-            (r.budget_cost for r in runnable(req, rows)), default=math.inf
-        )  # none it can run: none fits either
-        if cap is not None and rows and cheapest > cap * DATA_DRIVEN_BIG_CALL_SHARE:
+        cheapest = cheapest_call(req, tools[0], rows) if rows else None
+        if cap is not None and cheapest is not None and cheapest > cap * DATA_DRIVEN_BIG_CALL_SHARE:
             cheaper: ToolName = "extract" if tools[0] == "browse" and req.urls else "search"
             was = tools[0]  # rejected: not left as a fallback, or a call with no usable `cheaper` would start it
             tools = _first(cheaper, [tool for tool in tools if tool != was])
@@ -221,8 +219,8 @@ class DataDrivenRouter:
         measured at that same ``effort``."""
         top = rows[0]
         if top.method in DATA_DRIVEN_MODE_TIERED:
-            ids = {(c.tool, c.provider, c.mode): c.id for c in req.candidates if c.measured}
-            attempts = list(dict.fromkeys(ids[(r.method, r.provider, r.mode)] for r in rows))
+            ids = {c.backend: c.id for c in req.candidates if c.measured}
+            attempts = list(dict.fromkeys(ids[row.id] for row in rows))
             return Decision(tools=tools, attempts=attempts, confidence=share, reason=reason, prefer=prefer)
         providers = list(dict.fromkeys(row.provider for row in rows if row.effort == top.effort))
         params: dict[ToolName, dict[str, Any]] | None = {top.method: {"effort": top.effort}} if top.effort else None
