@@ -6,82 +6,47 @@ import json
 import shutil
 import subprocess
 import sys
-from collections.abc import AsyncIterator, Mapping
-from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
+from web_router.types import SearchResponse, SearchResult
 
-from tests.fixtures import FakeClock, FakeSleeper
-from tests.judge_fakes import FakeJudge, scorer
+from tests.benchmark_fakes import ENV, benchmark_runtime, write_settings
 from tests.v2_root import SUITES, install_v2, v2_rows
-from tests.vendor_fakes import (
-    JINA_BODY,
-    FakeCompletion,
-    FakeHttp,
-    FakeHttpResponse,
-    FakeProviderError,
-    FakeRouter,
-    research_response,
-    search_response,
-)
+from tests.vendor_fakes import FakeProviderError, FakeRouter, research_response, search_response
 from webench import api
-from webench.answer_writer import AnswerWriter
 from webench.api.release_benchmark import BenchmarkPlan
-from webench.config import VendorConfig, VendorConfigs
+from webench.cli import __main__ as cli
 from webench.errors import BenchmarkNotReady, BenchmarkOverCap, UnknownVendorConfig
-from webench.models import Vertical
-from webench.tools import CallContext, ToolAdapter, build_tools
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = ("exa.search@low", "exa.search@high")
 ROWS = 63
 QUESTIONS = ROWS * len(SUITES["v2-search"])
-ENV = {
-    "EXA_API_KEY": "exa-secret-value-123456",
-    "ANTHROPIC_API_KEY": "anthropic-secret-value-123456",
-    "VALAR_API_KEY": "valar-secret-value-123456",
-    "NIMBLE_API_KEY": "nimble-secret-value-123456",
-    "PARALLEL_API_KEY": "parallel-secret-value-123456",
-}
+RESEARCH_CONFIG = """
+[[vendor_config]]
+vendor = "parallel"
+tool = "research"
+tier = "low"
+params = { effort = "low" }
+"""
 VENDOR_USD = search_response().cost_usd
 WRITER_USD = 0.001
 
 
 def _runtime(router: FakeRouter) -> api.Runtime:
-    @asynccontextmanager
-    async def tools(env: Mapping[str, str], configs: VendorConfigs) -> AsyncIterator[Mapping[Vertical, ToolAdapter]]:
-        writer = AnswerWriter(configs.answer_writer, completion=FakeCompletion(), cost=lambda _: WRITER_USD)
-        http = FakeHttp(FakeHttpResponse(200, JINA_BODY))
-        yield build_tools(CallContext(router=router, http=http, answer_writer=writer, price_for=lambda _: None))
-
-    @asynccontextmanager
-    async def searcher(env: Mapping[str, str], configs: VendorConfigs) -> AsyncIterator[api.Search]:
-        async def search(config: VendorConfig, query: str) -> object:
-            return await router.search(query, provider=config.vendor, **config.params)
-
-        yield search
-
-    return api.Runtime(
-        tools=tools,
-        searcher=searcher,
-        scorer=lambda env, policy: scorer(FakeJudge(), policy=policy),
-        clock=FakeClock(),
-        sleeper=FakeSleeper(),
-        versions=lambda: {"webench": "test"},
-    )
+    return benchmark_runtime(router, writer_usd=WRITER_USD)
 
 
 def _repo(tmp_path: Path, vendors: tuple[str, ...]) -> Path:
     shutil.copytree(ROOT / "data_sets", tmp_path / "data_sets")
     install_v2(tmp_path / "data_sets", ROWS)
-    head, *blocks = (ROOT / "vendor_configs.toml").read_text().split("[[vendor_config]]")
-    kept = [block for block in blocks if any(f'vendor = "{vendor}"' in block for vendor in vendors)]
-    kept = [block for block in kept if 'tool = "search"' in block and "opt_in" not in block]
-    (tmp_path / "vendor_configs.toml").write_text("[[vendor_config]]".join([head, *kept]))
-    (tmp_path / "release.toml").write_text(
-        '[benchmark]\nsuites = { search = "v2-search" }\njudge_estimate_usd = 0.03\n'
-    )
+
+    def keep(block: str) -> bool:
+        ours = any(f'vendor = "{vendor}"' in block for vendor in vendors)
+        return ours and 'tool = "search"' in block and "opt_in" not in block
+
+    write_settings(tmp_path, keep, 'suites = { search = "v2-search" }\njudge_estimate_usd = 0.03')
     return tmp_path
 
 
@@ -122,6 +87,19 @@ def _live_keys(plan: BenchmarkPlan) -> api.Check:
 REFUSED = FakeProviderError("HTTP 401: invalid key exa-secret-value-123456", kind="auth", status_code=401)
 
 
+def test_a_folder_started_with_another_answer_writer_is_refused_before_any_call(root: Path) -> None:
+    """Its answers would go to a run folder of their own, and the judge would read the first one and miss them."""
+    api.benchmark(root, _request(max_usd=50), ENV, _runtime(FakeRouter(search_returns=search_response())))
+    configs = root / "vendor_configs.toml"
+    configs.write_text(configs.read_text().replace("results_chars = 30000", "results_chars = 20000"))
+    router = FakeRouter(search_returns=search_response())
+
+    with pytest.raises(BenchmarkNotReady, match="run folder: .*another answer writer or suite"):
+        api.benchmark(root, _request(max_usd=50), ENV, _runtime(router))
+
+    assert router.calls == []
+
+
 def test_a_benchmark_asks_judges_and_boards_every_vendor_config_and_writes_its_spend(root: Path) -> None:
     router = FakeRouter(search_returns=search_response())
     out = api.benchmark(root, _request(max_usd=50, reserve_usd=15), ENV, _runtime(router))
@@ -140,6 +118,102 @@ def test_a_benchmark_asks_judges_and_boards_every_vendor_config_and_writes_its_s
     assert search["judge"]["estimate_usd"] == pytest.approx(QUESTIONS * len(CONFIGS) * 0.03)
     assert search["judge"]["unknown_cost_calls"] == QUESTIONS * len(CONFIGS)
     assert (out.out / "estimate.json").is_file()
+
+
+def _found() -> SearchResponse:
+    """Router fakes' ``search_response`` as WebRouter's own model, which its server needs to reply with."""
+    return SearchResponse(
+        provider="exa",
+        query="Who won?",
+        results=[SearchResult(url="https://e.com/1", title="T1", content="X won. " * 2000)],
+        cost_usd=VENDOR_USD,
+        cost_source="reported",
+    )
+
+
+def test_a_benchmark_can_have_its_answers_written_from_the_servers_reply(root: Path) -> None:
+    before = api.plan_benchmark(root, _request(max_usd=50), ENV)
+    configs = root / "vendor_configs.toml"
+    configs.write_text(configs.read_text().replace('results_as = "page_starts"', 'results_as = "server_reply"'))
+    out = api.benchmark(root, _request(max_usd=50), ENV, _runtime(FakeRouter(search_returns=_found())))
+    assert out.result.result == "complete"
+    run_dir = out.out / out.cost.tools["search"].run
+    assert run_dir.name != Path(before.estimate.tools["search"].run).name
+    recorded = json.loads((run_dir / "run.json").read_text())["answer_writer"]
+    assert (recorded["results_as"], len(recorded["server_reply_sha256"])) == ("server_reply", 64)
+    raw = [json.loads(line) for path in (run_dir / "raw").glob("*.jsonl") for line in path.read_text().splitlines()]
+    assert len(raw) == QUESTIONS * len(CONFIGS)
+    assert "reads results as server_reply" in (run_dir / "summary.md").read_text()
+
+
+def test_a_folder_whose_server_replies_differently_now_is_refused_naming_that_cause(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    configs = root / "vendor_configs.toml"
+    configs.write_text(configs.read_text().replace('results_as = "page_starts"', 'results_as = "server_reply"'))
+    api.benchmark(root, _request(max_usd=50), ENV, _runtime(FakeRouter(search_returns=_found())))
+    monkeypatch.setenv("WEB_ROUTER_MCP_MAX_CHARS", "4000")
+    router = FakeRouter(search_returns=_found())
+
+    with pytest.raises(BenchmarkNotReady, match="run folder: .*WebRouter version, WEB_ROUTER_"):
+        api.benchmark(root, _request(max_usd=50), ENV, _runtime(router))
+
+    assert router.calls == []
+
+
+@pytest.fixture
+def key_file(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The repo's .env, the only place that holds the keys and a Bright Data zone the server masks in every reply."""
+    configs = root / "vendor_configs.toml"
+    configs.write_text(configs.read_text().replace('results_as = "page_starts"', 'results_as = "server_reply"'))
+    monkeypatch.setenv("HOME", str(root / "home"))
+    for name in (*ENV, "BRIGHTDATA_ZONE"):
+        monkeypatch.delenv(name, raising=False)
+    path = root / ".env"
+    path.write_text("".join(f"{name}={value}\n" for name, value in {**ENV, "BRIGHTDATA_ZONE": "search"}.items()))
+    return path
+
+
+def _command(root: Path, router: FakeRouter, monkeypatch: pytest.MonkeyPatch, *flags: str) -> int:
+    monkeypatch.setattr("webench.api.release_benchmark.Runtime", lambda: _runtime(router))
+    return cli.run(["release", "benchmark", "--out", str(root / "bench"), "--max-usd", "50", *flags], root=root)
+
+
+@pytest.mark.parametrize("flags", [("--check-keys",), ()])
+def test_a_credential_only_in_an_env_file_leaves_the_answers_where_judging_and_boards_read(
+    root: Path, key_file: Path, monkeypatch: pytest.MonkeyPatch, flags: tuple[str, ...]
+) -> None:
+    router = FakeRouter(search_returns=_found())
+    assert _command(root, router, monkeypatch, *flags) == 0
+    (run_json,) = (root / "bench").glob("*/run.json")
+    result = json.loads((root / "bench" / "benchmark_result.json").read_text())
+    assert result["boards"] == {"search": f"{run_json.parent.name}/board.json"}
+    assert '"***-0001"' in next(iter((run_json.parent / "raw").glob("*.jsonl"))).read_text().replace("\\", "")
+
+
+def test_a_benchmark_resumes_when_its_credential_moves_from_the_env_file_to_the_shell(
+    root: Path, key_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _command(root, FakeRouter(search_returns=_found()), monkeypatch) == 0
+    monkeypatch.setenv("BRIGHTDATA_ZONE", "search")
+    key_file.write_text("".join(f"{name}={value}\n" for name, value in ENV.items()))
+    again = FakeRouter(search_returns=_found())
+    assert _command(root, again, monkeypatch) == 0
+    assert again.calls == []
+
+
+def test_a_folder_resumes_when_the_benchmarks_suites_are_listed_in_another_order(root: Path) -> None:
+    release = root / "release.toml"
+    both = 'suites = { search = "v2-search", research = "v2-research" }'
+    release.write_text(release.read_text().replace('suites = { search = "v2-search" }', both))
+    configs = root / "vendor_configs.toml"
+    configs.write_text(configs.read_text() + RESEARCH_CONFIG)
+    request = _request(max_usd=500, limit=1)
+    router = FakeRouter(search_returns=search_response(), research_returns=research_response())
+    api.benchmark(root, request, ENV, _runtime(router))
+    release.write_text(release.read_text().replace(both, 'suites = { research = "v2-research", search = "v2-search" }'))
+    plan = api.plan_benchmark(root, request, ENV)
+    assert [check for check in plan.checks if check.name == "run folder"] == []
 
 
 def test_a_benchmark_whose_estimate_and_reserve_dont_fit_the_cap_asks_nothing(root: Path) -> None:

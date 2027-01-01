@@ -251,6 +251,10 @@ def _live_keys(root: Path, out: Path, request: BenchmarkRequest, env: Env, runti
     return probe_keys(runtime.searcher, env, configs, chosen)
 
 
+def _runs(cost: BenchmarkCost) -> dict[Tool, str]:
+    return {tool: spend.run for tool, spend in cost.tools.items()}
+
+
 def plan_benchmark(root: Path, request: BenchmarkRequest, env: Env, runtime: Runtime | None = None) -> BenchmarkPlan:
     """The dry run: what is still to ask and judge in ``request.out`` and its estimate; nothing written, and no call
     but ``--check-keys``' one search per vendor."""
@@ -277,6 +281,18 @@ def plan_benchmark(root: Path, request: BenchmarkRequest, env: Env, runtime: Run
                 name="run folder",
                 ok=False,
                 detail=f"the folder was started with --limit {first.limit}: resume it with the same --limit",
+            )
+        )
+    if first is not None and _runs(first) != _runs(remaining):
+        found.append(
+            Check(
+                name="run folder",
+                ok=False,
+                detail=(
+                    "the folder was started with another answer writer or suite, or, with results_as server_reply, "
+                    "another WebRouter version, WEB_ROUTER_* shell setting or credential value: put it back, or "
+                    "use a new --out"
+                ),
             )
         )
     return BenchmarkPlan(
