@@ -1,0 +1,6 @@
+name = "example-research"
+description = "Two research questions from SealQA's hard set (vtllms/sealqa, seal_hard): a plain question and one wrapped as a job."
+source = "research.questions.jsonl"
+sha256 = "7e61ba4fdf8667886ca8baa29408823bd55867f49239a1582968e4f562e13c0b"
+tools = ["research"]
+license = "Apache-2.0"

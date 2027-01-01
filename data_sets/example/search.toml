@@ -1,0 +1,6 @@
+name = "example-search"
+description = "Three search questions from SimpleQA Verified (google/simpleqa-verified), from the minimal row to one with optional fields."
+source = "search.questions.jsonl"
+sha256 = "c8359910b8df4d853304606e1916b8204667f69903d0179e8fd9f25003a9fad4"
+tools = ["search"]
+license = "MIT"

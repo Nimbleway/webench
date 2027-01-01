@@ -1,0 +1,3 @@
+{"id": "simpleqa-verified-97", "tool": "search", "query": "What day, month, and year was Notepad++ version 7.8.8 released?", "split": "test"}
+{"id": "simpleqa-verified-744", "tool": "search", "query": "What is the maximum depth of the Mediterranean Sea in meters?", "split": "pick", "category": "Geography", "difficulty": "easy"}
+{"id": "simpleqa-verified-4276", "tool": "search", "query": "How many countries border Nigeria?", "split": "test", "category": "Geography", "difficulty": "easy", "reference_date": "2026-12-01", "schema_version": 1}

@@ -9,7 +9,7 @@ One folder per dataset:
 
 ```
 data_sets/<name>/
-  *.toml            # one manifest per data file: name, description, source, sha256, tools, license, [fields] if a guess is wrong
+  *.toml            # one manifest per data file: name, description, source, sha256, tools, license
   questions.jsonl   # the data file the manifest's `source` names, copied as-is
   README.md         # where the file came from (repo, branch, commit, path), row count, categories, tools, columns
 ```
@@ -35,4 +35,5 @@ uv run webench datasets
 
 | Folder | Status |
 |---|---|
+| [`example/`](example/README.md) | 5 public questions (3 search, MIT; 2 research, Apache-2.0) to copy for your own data |
 | [`webrouter-v2/`](webrouter-v2/README.md) | V2 scale sets behind webench.net (407, Apache-2.0): a dataset in S3, not files here |

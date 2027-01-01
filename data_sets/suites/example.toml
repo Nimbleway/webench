@@ -1,0 +1,2 @@
+# A small suite to copy for your own questions. With no `name`, a suite is named for its file.
+manifests = ["example/search.toml", "example/research.toml"]
